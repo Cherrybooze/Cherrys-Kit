@@ -7,6 +7,9 @@ QSItemFilterY     = 300;
 QSItemFilterAtStore	  = { "",zBLocale.zBagQuickSellConfigFrame.AlwaysSell,zBLocale.zBagQuickSellConfigFrame.NeverSell,""};
 QSItemFilterEntryType = { "",zBLocale.zBagQuickSellConfigFrame.Item,zBLocale.zBagQuickSellConfigFrame.ItemType,"",""};
 
+-- The Always/Never sell list. At logout the game writes only the saved tables registered in that session, so this
+-- is registered as the file loads: the list must stay when its window was not opened.
+SaveVariablesPerCharacter("zBagQSItemFilter");
 if (zBagQSItemFilter == nil) then
 	zBagQSItemFilter      = {};
 end
@@ -145,9 +148,6 @@ function zBagQuickSellConfig_Load()
 			UIDropDownMenu_Initialize   (QSItemFilterFrame_Rolling, QSItemFilter_RollmenuItems);
 			UIDropDownMenu_SetSelectedID(QSItemFilterFrame_Rolling, 1);
 			zBagQuickSellConfigVariablesLoaded = 1;
-		
-			SaveVariablesPerCharacter("zBagQSItemFilter");
-			--SaveVariables("zBagQSItemFilter");
 			
 			zBagQuickSellConfigTitleText:SetText(zBLocale.zBagQuickSellConfigFrame.zBagQuickSellConfigTitleText);
 			zBagQuickSellConfigFrameTxt1:SetText(zBLocale.zBagQuickSellConfigFrame.Options);

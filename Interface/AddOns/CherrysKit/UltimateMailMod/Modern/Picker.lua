@@ -1,8 +1,10 @@
--- Cherry's Kit: the name list under a To field of the modern window. It opens when a To field gets
--- the cursor and narrows down while you type: recently mailed names first, then your characters,
--- friends and guild. Click a name (or press Enter for the first one) to use it.
+-- Cherry's Kit: boxes for a player's name in the modern window, and the name list they open. The list
+-- opens when you click into the box or type in it (not when the page puts the cursor there) and
+-- narrows down while you type: recently mailed names first, then your characters, friends and guild.
+-- Click a name to use it; Enter takes the marked one. A click anywhere else closes the list.
 
 local M = UMMModern;
+local C = M.C;
 local K = {};
 M.Picker = K;
 
@@ -12,7 +14,15 @@ M.Default("UMM_M_PICK_MINE", "Mine");
 M.Default("UMM_M_PICK_FRIENDS", "Friends");
 M.Default("UMM_M_PICK_GUILD", "Guild");
 M.Default("UMM_M_PICK_NONE", "No name matches. Type the whole name.");
-M.Default("UMM_M_PICK_TIP", "Names: recently mailed, your characters, friends, guild. Enter takes the first one.");
+M.Default("UMM_M_CO_TO", "To");
+M.Default("UMM_M_CO_TO_HINT", "Name");
+M.Default("UMM_M_CO_PICK_TIP", "Names: recently mailed, your characters, friends, guild.");
+M.Default("UMM_M_CO_LAST", "Use last");
+M.Default("UMM_M_CO_LAST_TIP", "Puts the last name you mailed on this server in To. Shared by your characters there.");
+M.Default("UMM_M_CO_YOU", "that is you");
+M.Default("UMM_M_CO_WHO_OWN", "your character");
+M.Default("UMM_M_CO_WHO_FRIEND", "friend");
+M.Default("UMM_M_CO_WHO_GUILD", "guild");
 
 local ROWS, ROW_H, WIDTH = 10, 20, 236;
 local CHIPS = {
@@ -28,14 +38,14 @@ local entries = {};   -- { name, kind } in the order shown under "All"
 local shown = {};     -- entries matching the filter
 local source = "all";
 local offset = 0;
-local target, picked = nil, nil;
-local frame, empty;
+local target = nil;   -- the box the list is open for
+local frame, empty, mark;
 
 local function kindColor(kind)
-  if (kind == "own") then return M.C.own; end
-  if (kind == "friend") then return M.C.friend; end
-  if (kind == "guild") then return M.C.guild; end
-  return M.C.other;
+  if (kind == "own") then return C.own; end
+  if (kind == "friend") then return C.friend; end
+  if (kind == "guild") then return C.guild; end
+  return C.other;
 end
 
 -- Everyone you could mail, once per name: recent, own, friends, guild.
@@ -113,6 +123,8 @@ end
 function K.Draw()
   local total = table.getn(shown);
   offset = math.max(0, math.min(offset, total - ROWS));
+  mark:Set(offset, ROWS, total);
+  local first = K.First();
   for i = 1, ROWS do
     local row = getglobal("UMMModernPickerRow"..i);
     local entry = shown[offset + i];
@@ -120,6 +132,7 @@ function K.Draw()
       row.ummEntry = entry;
       M.SetText(row.ummName, entry.name, kindColor(kindOf(entry)));
       row.ummKind:SetText(getglobal(KIND_TEXT[entry.kind] or "UMM_M_PICK_RECENT"));
+      M.Select(row, entry.name == first);
       row:Show();
     else
       row.ummEntry = nil;
@@ -132,8 +145,8 @@ function K.Draw()
   end
 end
 
--- The name Enter takes in the To field: the one typed in full if the list has it, else the first
--- one the list offers, or nil.
+-- The name Enter takes: the one typed in full if the list has it, else the first one the list offers,
+-- or nil.
 function K.First()
   if (not frame:IsVisible()) then return nil; end
   local text = target and string.lower(target:GetText() or "") or "";
@@ -148,31 +161,123 @@ function K.IsOpenFor(box)
   return frame:IsVisible() and target == box;
 end
 
--- Opens under box. onPick(box, name) runs after a name was put in the box.
-function K.Open(box, onPick)
-  target, picked = box, onPick;
+function K.Open(box)
+  target = box;
   K.Collect();
   frame:ClearAllAnchors();
-  frame:SetAnchor("TOPLEFT", "BOTTOMLEFT", box:GetName(), -4, 2);
+  if (box.ummName.up) then
+    frame:SetAnchor("BOTTOMLEFT", "TOPLEFT", box:GetName(), -4, -2);
+  else
+    frame:SetAnchor("TOPLEFT", "BOTTOMLEFT", box:GetName(), -4, 2);
+  end
   frame:Show();
   K.Filter();
 end
 
 function K.Close()
   if (frame and frame:IsVisible()) then frame:Hide(); end
-  target, picked = nil, nil;
+  target = nil;
 end
 
-function K.Toggle(box, onPick)
-  if (K.IsOpenFor(box)) then K.Close(); else K.Open(box, onPick); box:SetFocus(); end
+function K.Toggle(box)
+  if (K.IsOpenFor(box)) then K.Close(); else K.Open(box); box:SetFocus(); end
+end
+
+-- Puts a name in a name box. The list opens for names that are typed, not for this.
+function K.Put(box, name)
+  M.SetEditText(box, name);
+  box.ummName.changed(box);
 end
 
 function K.Use(name)
-  local box, onPick = target, picked;
+  local box = target;
   K.Close();
   if (not box or not name) then return; end
-  box:SetText(name);
-  if (onPick) then onPick(box, name); end
+  K.Put(box, name);
+  box.ummName.chosen(box);
+end
+
+-- ### Name boxes ###
+
+-- Who a name is, for the label beside its box: you, one of your characters, a friend, in the guild.
+function K.Who(name)
+  if (name == "") then return "", C.dim; end
+  local player = UnitName("player");
+  if (player and string.lower(name) == string.lower(player)) then return UMM_M_CO_YOU, C.bad; end
+  local rgb, kind = M.WhoColor(name);
+  return (kind == "Character" and UMM_M_CO_WHO_OWN) or (kind == "Friend" and UMM_M_CO_WHO_FRIEND)
+    or (kind == "Guildie" and UMM_M_CO_WHO_GUILD) or "", rgb;
+end
+
+-- The box lost the cursor: to a click in the game world (then the list goes) or to the list itself.
+local function checkTarget()
+  if (not frame:IsVisible() or M.focus == target) then return; end
+  local x, y, w, h = M.LocalCursor(frame);
+  if (not x or x < 0 or y < 0 or x > w or y > h) then K.Close(); end
+end
+
+local function typed(box)
+  if (K.IsOpenFor(box)) then
+    K.Filter();
+  elseif (M.focus == box and UMMAutoNameList() and (box:GetText() or "") ~= "") then
+    K.Open(box);
+  end
+  box.ummName.changed(box);
+end
+
+local function clicked(box, key)
+  if (key and key ~= "LBUTTON" and key ~= "LeftButton") then return; end
+  if (UMMAutoNameList() and not K.IsOpenFor(box)) then K.Open(box); end
+end
+
+-- a name already in the box is selected on the way in: typing replaces it, Ctrl+C takes it
+local function entered(box)
+  if ((box:GetText() or "") ~= "") then M.SelectAll(box); end
+end
+
+local function left()
+  if (frame:IsVisible()) then M.Later(checkTarget); end
+end
+
+local function enterKey(box)
+  local first = K.IsOpenFor(box) and K.First();
+  if (first) then
+    K.Use(first);
+  else
+    K.Close();
+    box.ummName.chosen(box);
+  end
+end
+
+-- A box for a player's name. opts: hint (false: none), nextBox (Tab), changed(box) when its text
+-- changes, chosen(box) when a name was taken from the list or confirmed with Enter, up (the list opens
+-- above the box).
+function K.NameBox(e, parent, x, y, w, h, opts)
+  local hint = nil;
+  if (opts.hint ~= false) then hint = opts.hint or UMM_M_CO_TO_HINT; end
+  M.Edit(e, parent, x, y, w, h, { hint = hint, name = true, text = typed, nextBox = opts.nextBox });
+  e.ummName = opts;
+  e.ummDown, e.ummFocus, e.ummUnfocus, e.ummEnterKey, e.ummEsc = clicked, entered, left, enterKey, K.Close;
+  return e;
+end
+
+-- The button beside a name box that opens and closes its list.
+function K.ListButton(b, parent, x, y, w, h, box)
+  b.ummListOf = box;
+  return M.Button(b, parent, x, y, w, h, { icon = "Characters", iconSize = 16, style = "quiet",
+    tip = { UMM_M_CO_PICK_TIP }, click = function() K.Toggle(box); end });
+end
+
+-- "Use last": the last name mailed on this server into box.
+function K.LastButton(b, parent, x, y, w, h, box)
+  return M.Button(b, parent, x, y, w, h, { text = UMM_M_CO_LAST, size = 12, style = "quiet",
+    tip = { UMM_M_CO_LAST, UMM_M_CO_LAST_TIP }, click = function()
+      local last = UMMSettings:LastRecipient();
+      if (not last) then return; end
+      K.Close();
+      K.Put(box, last);
+      box.ummName.chosen(box);
+    end });
 end
 
 function K.Build()
@@ -180,38 +285,48 @@ function K.Build()
   local h = 34 + ROWS * ROW_H + 8;
   M.Size(frame, WIDTH, h);
   frame.ummOn = M.BUTTON;
+  frame.ummList = true;
   frame.ummWheel = function(_, delta)
     offset = offset - (delta > 0 and 3 or -3);
     K.Draw();
   end;
-  M.Panel(frame, 0, 0, WIDTH, h, M.C.bar, M.STYLES.choice.edge, 0.98);
+  M.Panel(frame, 0, 0, WIDTH, h, C.bar, M.STYLES.choice.edge, 1);
+  -- the five chips share the row: each its text, and an equal part of what is left
+  local texts, gap = {}, 3;
+  for i, chip in ipairs(CHIPS) do texts[i] = getglobal(chip.text); end
+  local widths = M.ShareWidths(texts, WIDTH - 12 - gap * (table.getn(CHIPS) - 1), 11);
   local x = 6;
-  local widths = { 34, 48, 40, 52, 44 };
   for i, chip in ipairs(CHIPS) do
     local b = getglobal("UMMModernPickerChip"..i);
-    M.Button(b, frame, x, 6, widths[i], 20, { text = getglobal(chip.text), size = 11, style = "quiet",
+    M.Button(b, frame, x, 6, widths[i], 20, { text = texts[i], size = 11, style = "quiet",
       click = function() source = chip.key; K.Filter(); if (target) then target:SetFocus(); end end });
-    b.ummWheel = frame.ummWheel;
-    x = x + widths[i] + 3;
+    b.ummWheel, b.ummList = frame.ummWheel, true;
+    x = x + widths[i] + gap;
   end
+  local rowW = WIDTH - 14;
   for i = 1, ROWS do
     local row = getglobal("UMMModernPickerRow"..i);
-    M.Button(row, frame, 4, 32 + (i - 1) * ROW_H, WIDTH - 8, ROW_H - 1, { style = "row",
+    M.Button(row, frame, 4, 32 + (i - 1) * ROW_H, rowW, ROW_H - 1, { style = "row",
       click = function(b) if (b.ummEntry) then K.Use(b.ummEntry.name); end end });
-    row.ummName = M.Label(row, 12, M.C.text, "LEFT");
-    M.Place(row.ummName, row, 6, 0, 150, ROW_H - 1);
-    row.ummKind = M.Label(row, 10, M.C.dim, "RIGHT");
-    M.Place(row.ummKind, row, 150, 0, WIDTH - 8 - 156, ROW_H - 1);
-    row.ummWheel = frame.ummWheel;
+    row.ummName = M.Label(row, 12, C.text, "LEFT");
+    M.Place(row.ummName, row, 6, 0, 146, ROW_H - 1);
+    row.ummKind = M.Label(row, 10, C.dim, "RIGHT");
+    M.Place(row.ummKind, row, 152, 0, rowW - 158, ROW_H - 1);
+    row.ummWheel, row.ummList = frame.ummWheel, true;
   end
-  empty = M.Label(frame, 11, M.C.dim, "LEFT");
+  mark = M.ScrollMark(frame, WIDTH - 8, 32, ROWS * ROW_H - 1);
+  empty = M.Label(frame, 11, C.dim, "LEFT");
   M.Place(empty, frame, 10, 34, WIDTH - 20, 20);
   frame:Hide();
 end
 
 -- Another box got the cursor: the list belongs to its own box only.
-local previousFocus = M.OnFocus;
 function M.OnFocus(box)
-  if (previousFocus) then previousFocus(box); end
   if (frame and frame:IsVisible() and box ~= target) then K.Close(); end
+end
+
+-- A mouse button went down on a part of the window: outside the list, its box and its button, that
+-- closes it.
+function M.OnDown(part)
+  if (frame and frame:IsVisible() and part ~= target and not part.ummList and part.ummListOf ~= target) then K.Close(); end
 end

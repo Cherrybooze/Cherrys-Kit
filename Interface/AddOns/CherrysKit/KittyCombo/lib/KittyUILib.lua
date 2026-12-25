@@ -172,8 +172,8 @@ Kitty.settingToComponent = function(settingData, relativeList)
 			-- Edit box
 			component:SetText(value);
 		elseif(componentType == Kitty.CHECKBUTTON) then
-			-- Check button
-			component:SetChecked(value);
+			-- Check button (SetChecked ticks for any text, so a missing setting is not passed on as its name)
+			component:SetChecked(settingData ~= nil and settingData[data] and true or false);
 		elseif(componentType == Kitty.DROPDOWNMENU) then
 			-- Dropdown
 			UIDropDownMenu_SetText(component, value);

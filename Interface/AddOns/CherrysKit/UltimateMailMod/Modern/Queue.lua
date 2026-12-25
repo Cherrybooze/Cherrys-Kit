@@ -62,8 +62,9 @@ end
 
 local function reasonText(reason)
   local key = REASONS[reason] or reason;
-  return (type(key) == "string" and _G[key]) or tostring(reason or "");
+  return (type(key) == "string" and _G[key]) or UMMReasonText(reason);
 end
+M.ReasonText = reasonText;
 
 function Q:Show()
   local step = self.steps and self.steps[self.pos];
@@ -101,22 +102,23 @@ function Q:Advance(wait)
 end
 
 -- Inbox gold mail of a take step, read fresh from the game: same sender and amount, gold only.
+-- Returns its place in the inbox and its subject.
 local function findGoldMail(step)
   local count = GetInboxNumItems() or 0;
-  local found = nil;
+  local found, foundSubject = nil, nil;
   for i = 1, count do
     local _, sender, subject, cod, mode, money, _, _, items = GetInboxHeaderInfo(i);
     if (sender == step.sender and money == step.money and not cod and (items or 0) == 0
         and string.lower(mode or "copper") == "copper") then
-      if (subject == step.subject) then return i; end
-      found = found or i;
+      if (subject == step.subject) then return i, subject; end
+      if (not found) then found, foundSubject = i, subject; end
     end
   end
-  return found;
+  return found, foundSubject;
 end
 
 function Q:StartTake(step, elapsed)
-  local index = findGoldMail(step);
+  local index, subject = findGoldMail(step);
   if (not index) then
     self:Record(step, "failed", "missing");
     self:Finish(string.format(UMM_M_Q_NOTFOUND, step.sender or "?", M.Gold(step.money)));
@@ -131,7 +133,7 @@ function Q:StartTake(step, elapsed)
     self:Finish(string.format(UMM_M_Q_CAP, M.Gold(step.money)));
     return;
   end
-  self.taking = { index = index, before = hand, money = step.money, time = 0 };
+  self.taking = { index = index, subject = subject, before = hand, money = step.money, time = 0 };
   UMMTraceAdd("take", tostring(step.sender).." "..step.money.." mail "..index);
   self:Show();
   TakeInboxItem(index);
@@ -146,11 +148,12 @@ local function arrived(t)
 end
 
 function Q:TakeDone(ok)
+  local t = self.taking;
   self.taking = nil;
   local step = self.steps[self.pos];
   if (ok) then
     self:Record(step, "ok");
-    table.insert(self.emptied, step);
+    table.insert(self.emptied, { index = t.index, sender = step.sender, subject = t.subject });
     self:Advance(0.3);
   else
     self:Record(step, "failed", "take");
@@ -263,12 +266,12 @@ function Q:SendCompleted(status, reason)
   elseif (self.fast or self.tries > UMMSendSetting("MaxRetries")) then
     self:Record(step, "failed", reason);
     local what = (step.item and step.item.name) or step.subject or "?";
-    self:Finish(string.format(UMM_MSI_GAVEUP, what, self.tries, tostring(reason)));
+    self:Finish(string.format(UMM_MSI_GAVEUP, what, self.tries, reasonText(reason)));
   else
     -- 2, 4, 8 ... seconds: a busy server gets time to catch up
     local wait = 2 * math.pow(2, self.tries - 1);
     self.wait = wait;
-    M.Status(string.format(UMM_MSI_RETRY, self.pos, self.total, tostring(reason), wait), M.C.warn);
+    M.Status(string.format(UMM_MSI_RETRY, self.pos, self.total, reasonText(reason), wait), M.C.warn);
   end
 end
 
@@ -289,20 +292,19 @@ function Q:Stop(reason)
   end
 end
 
--- Gold mails emptied by this run go, like the inbox's "delete emptied mails" setting says.
+-- Gold mails emptied by this run go, like the inbox's "delete emptied mails" setting says. The game's
+-- list moves only when a mail is deleted or returned, so each still is where its gold was taken: from
+-- the last one up, and another mail with the same sender and subject is never touched.
 local function deleteEmptied(list)
   if (not list or table.getn(list) == 0 or UMMSettings:Get("CheckTakeDeleteEmpty") == false) then return; end
+  table.sort(list, function(a, b) return a.index > b.index; end);
   local deleted = false;
-  for _, step in ipairs(list) do
-    local count = GetInboxNumItems() or 0;
-    for i = count, 1, -1 do
-      local _, sender, subject, cod, _, money, _, _, items = GetInboxHeaderInfo(i);
-      if (sender == step.sender and subject == step.subject and not cod and (money or 0) == 0 and (items or 0) == 0
-          and (not InboxItemCanDelete or InboxItemCanDelete(i))) then
-        DeleteInboxItem(i);
-        deleted = true;
-        break;
-      end
+  for _, mail in ipairs(list) do
+    local _, sender, subject, cod, _, money, _, _, items = GetInboxHeaderInfo(mail.index);
+    if (sender == mail.sender and subject == mail.subject and not cod and (money or 0) == 0 and (items or 0) == 0
+        and (not InboxItemCanDelete or InboxItemCanDelete(mail.index))) then
+      DeleteInboxItem(mail.index);
+      deleted = true;
     end
   end
   if (deleted) then

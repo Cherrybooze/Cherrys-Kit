@@ -7,7 +7,14 @@ Code
   Modern/*.lua and Modern/Modern.xml are written by Cherry for Cherry's Kit (2026). Like Cherry's
   other changes to Ultimate Mail Mod, they are offered under the GNU General Public License
   version 2, whose full text is in LICENSE.txt. tools/build_umm_modern_assets.py and
-  tools/gen_umm_modern_xml.py in the kit's repository build the pictures and Modern.xml.
+  tools/gen_umm_modern_xml.py in the kit's repository build the pictures, Modern.xml and
+  Menu/Settings.xml.
+  The Gold mail page, the ten gold presets, C.O.D. prices per item and the question before returning
+  mail follow ideas by pheenix.
+
+German texts
+  The German texts of this window, its settings and /umm (the second part of Locales/DE.lua) are by
+  pheenix, with changes for the kit's wording, and ship with pheenix's permission.
 
 Pictures (Textures/Modern/)
   - gear, history, moveup, movedown, ok, delete, collapse, expand, info: copied unchanged from

@@ -526,7 +526,7 @@
 						Kitty.protectFunction(function()
 							local index = KittyCommandConfigFrame_ScrollBar:GetValue() + this:GetParent():GetID() - 1;
 							if(IsShiftKeyDown() ~= true) then
-								Kitty.CommandConfigFrame.targetCommandList:remove(index);
+								Kitty.CommandConfigFrame.removeRow(index);
 							else
 								Kitty.CommandConfigFrame.targetCommandList:update(index, {["commandType"]="", ["commandName"]="", ["icon"]="", ["enable"]=true});
 							end

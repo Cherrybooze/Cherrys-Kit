@@ -6,7 +6,7 @@
 -- Values equal to the defaults are left out of legacy auras (they come back on import).
 -- Old "RWA1!" .. base64(data) .. "!" .. 8 hex codes are still accepted. The data is a tagged format parsed without
 -- loadstring, so pasting a code can never run Lua (custom triggers come in as text and only run
--- like any other custom trigger once the aura is loaded).
+-- once the player has allowed them in the editor: aura.codeHeld, RWA.AllowCode).
 --   T / F               boolean
 --   n<number>;          number
 --   s<length>:<bytes>   string
@@ -629,7 +629,7 @@ local function compactAura(data)
   for key,value in pairs(data) do
     -- Exclude recovery data before copying: share codes must not contain it,
     -- and building one should not allocate a second copy of the backup.
-    if key ~= "previewIcon" and key ~= "previousDefinition" then exported[key]=value end
+    if key ~= "previewIcon" and key ~= "previousDefinition" and key ~= "codeHeld" then exported[key]=value end
   end
   local copy = RWA.CopyTable(exported)
   if copy.schemaVersion == 2 or copy.schemaVersion == 3 then return copy end
@@ -837,6 +837,8 @@ function Share.Import(code)
   for _, aura in ipairs(converted) do
     aura.id = RWA.Trim(type(aura.id) == "string" and aura.id or "Imported")
     if aura.id == "" then aura.id = "Imported" end
+    -- Lua from someone else waits until the player allows it in the editor (RWA.AllowCode)
+    aura.codeHeld = RWA.Rules.HasCustomCode(aura) or nil
     ids[#ids + 1] = RWA.AddAura(aura)
   end
   if #ids == 0 then return nil, "the code has no auras in it" end

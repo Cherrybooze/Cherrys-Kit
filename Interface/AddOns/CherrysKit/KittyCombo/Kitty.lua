@@ -458,24 +458,10 @@ Kitty.rangeAttack = function()
 		end
 	-- Rogue skills
 	elseif(tostring(mainClass) == "R") then
-		if(not Kitty.isAuthor()) then
-			if(skillManager:canCast(Kitty.T("skill", "Combo Throw"))) then
-				skillName = Kitty.T("skill", "Combo Throw");
-			elseif(skillManager:canCast(Kitty.T("skill", "Throw"))) then
-				skillName = Kitty.T("skill", "Throw");
-			end
-		else
-			if(skillManager:canCast(Kitty.T("skill", "Kanches' Rend"))) then
-				skillName = Kitty.T("skill", "Kanches' Rend");
-			elseif(skillManager:canCast(Kitty.T("skill", "Phantom Stab"))) then
-				skillName = Kitty.T("skill", "Phantom Stab");
-			elseif(skillManager:canCast(Kitty.T("skill", "Shadow Step"))) then
-				skillName = Kitty.T("skill", "Shadow Step");
-			elseif(skillManager:canCast(Kitty.T("skill", "Combo Throw"))) then
-				skillName = Kitty.T("skill", "Combo Throw");
-			elseif(skillManager:canCast(Kitty.T("skill", "Throw"))) then
-				skillName = Kitty.T("skill", "Throw");
-			end
+		if(skillManager:canCast(Kitty.T("skill", "Combo Throw"))) then
+			skillName = Kitty.T("skill", "Combo Throw");
+		elseif(skillManager:canCast(Kitty.T("skill", "Throw"))) then
+			skillName = Kitty.T("skill", "Throw");
 		end
 	else
 		Kitty.sendMessage("Unsupported class. (use is possible, only when a subclass is Scout and main class is Rogue)");

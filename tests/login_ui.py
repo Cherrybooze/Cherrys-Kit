@@ -481,7 +481,6 @@ function M.LockHighlight(o) S[o].lockHighlight = true end
 function M.UnlockHighlight(o) S[o].lockHighlight = nil end
 function M.SetChecked(o, on) S[o].checked = on and true or false end
 function M.IsChecked(o) return S[o].checked end
-M.GetChecked = M.IsChecked
 
 function M.SetFocus(o) UI.focus = o end
 function M.ClearFocus(o) if UI.focus == o then UI.focus = nil end end

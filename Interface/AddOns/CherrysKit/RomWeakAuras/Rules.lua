@@ -111,6 +111,28 @@ function Rules.AddAction(data, rule, template)
   return action
 end
 
+-- The show action that owns a display, and its rule.
+function Rules.OutputOwner(data, outputId)
+  for _, rule in ipairs(data.rules or {}) do
+    for _, action in ipairs(rule.actions or {}) do
+      if action.type == "show" and type(action.output) == "table" and action.output.id == outputId then return action, rule end
+    end
+  end
+end
+
+-- Gives every display an id. Up to 0.9.34 the editor could make one without: it never drew, and its share code
+-- was refused.
+function Rules.EnsureOutputIds(data)
+  for _, rule in ipairs(data.rules or {}) do
+    for _, action in ipairs(rule.actions or {}) do
+      if action.type == "show" and type(action.output) == "table" and type(action.output.id) ~= "string" then
+        action.output.id = nextId(data, actionItems(data, true), "o", "nextOutputId")
+        action.targetId = nil
+      end
+    end
+  end
+end
+
 function Rules.FindAction(rule, actionId)
   for _, action in ipairs(type(rule) == "table" and rule.actions or {}) do
     if action.id == actionId then return action end
@@ -490,7 +512,8 @@ function Rules.Observe(data, now, env, used, into)
   end
   used = used or Rules.UsedSources(data)
   for _, source in ipairs(data.sources or {}) do
-    if type(source.id) == "string" and used[source.id] and complete(source,data) then
+    if type(source.id) == "string" and used[source.id] and complete(source,data)
+      and not (data.codeHeld and source.type == "custom") then
       local ok, state = pcall(RWA.Triggers.Observe, source, now, env, into ~= nil)
       if ok and type(state) == "table" then snapshot[source.id] = state end
     end
@@ -1118,11 +1141,28 @@ function Rules.ConvertLegacy(original)
   return converted
 end
 
+-- Does this aura bring its own Lua (custom checks, "Run Lua" actions)? The built-in KittyCombo mode check doesn't count.
+function Rules.HasCustomCode(data)
+  local own = RWA.Trim(RWA.KITTY_MODE_CODE)
+  for _, source in ipairs(type(data) == "table" and data.sources or {}) do
+    if source.type == "custom" and type(source.code) == "string" then
+      local code = RWA.Trim(source.code)
+      if code ~= "" and code ~= own then return true end
+    end
+  end
+  for _, rule in ipairs(type(data) == "table" and data.rules or {}) do
+    for _, action in ipairs(rule.actions or {}) do
+      if action.type == "code" and type(action.code) == "string" and RWA.Trim(action.code) ~= "" then return true end
+    end
+  end
+  return false
+end
+
 -- Decode old definitions before saving or importing. Conversion is data-only;
 -- errors leave the original available for recovery and never start an engine.
 function Rules.Normalize(data)
   if type(data)~="table" then return nil,"Invalid aura definition." end
-  if data.schemaVersion==3 then return normalizeCooldownChecks(data) end
+  if data.schemaVersion==3 then Rules.EnsureOutputIds(data); return normalizeCooldownChecks(data) end
   if data.schemaVersion==2 then return Rules.ConvertV2(data) end
   if data.schemaVersion==nil or data.schemaVersion==1 then return Rules.ConvertLegacy(data) end
   return nil,"This aura requires a newer version."
@@ -1826,9 +1866,11 @@ function Rules.CheckResult(data,check,result,snapshot)
   if check.sourceId and not snapshot[check.sourceId] then return nil end
   return match(check,snapshot,result)
 end
+Rules.HELD_TEXT="Its Lua came with a share code and is off. Read it, then press Allow its Lua if you trust the sender."
 function Rules.PreviewExplanation(data,result,snapshot,prepared,gates)
   if data.enabled==false then return "Disabled","Turn on this aura to display it." end
   if gates==false then return "Not loaded","The aura's Load restrictions do not match." end
+  if data.codeHeld then return "Its Lua is off","Click its Lua line to read and allow it." end
   local function kittyReason(rule)
     for _,check in ipairs(rule.when and rule.when.checks or {}) do
       local source=Rules.FindSource(data,check.sourceId)
@@ -1852,7 +1894,8 @@ function Rules.PreviewExplanation(data,result,snapshot,prepared,gates)
     if result.matches[r.id] then
       for _,a in ipairs(r.actions or {}) do
         if prepared.actionValid[a] then
-          local id=a.type=="show" and a.output.id or a.targetId
+          -- a converted rule can show another rule's display: then it has a target instead of its own output
+          local id=a.type=="show" and a.output and a.output.id or a.targetId
           if a.type=="show" or a.type=="hide" then visibility[id]={rule=r,action=a}
           elseif a.type=="color" then colour[id]=r end
         end

@@ -178,16 +178,16 @@ end)
 -- casting = true while its cast bar is still up.
 ---------------------------------------------------------------------------
 
-local sets = setmetatable({}, { __mode = "k" })
+local sets = setmetatable({}, { __mode = "k" }) -- [trigger] = { names = the text it was made from, set = ... }
 
 Triggers.evaluators.lastcast = function(trigger, now, env, into)
   local unit = trigger.unit or "target"
-  local set = sets[trigger]
-  if set == nil then
-    set = RWA.Recent and RWA.Recent.SkillSet and RWA.Recent.SkillSet(trigger.names) or false
-    sets[trigger] = set
+  local filter = sets[trigger]
+  if not filter or filter.names ~= trigger.names then
+    filter = { names = trigger.names, set = RWA.Recent and RWA.Recent.SkillSet and RWA.Recent.SkillSet(trigger.names) or nil }
+    sets[trigger] = filter
   end
-  local name, ago, castTime, t = LC.Get(unit, set or nil)
+  local name, ago, castTime, t = LC.Get(unit, filter.set)
   local state = Triggers.Fresh(into)
   state.unit, state.progressType, state.value, state.total = unit, "static", 0, 1
   if name then

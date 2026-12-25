@@ -508,12 +508,17 @@ ConvertTo-Json -InputObject $rows -Compress
     def test_refuses_paths_outside_its_folders_and_its_own_folders(self):
         (self.addons / 'CherrysKit' / 'GlobalBank').mkdir()
         out = self.run_ps("""
-foreach ($case in @(@('kit', '..'), @('kit', 'GlobalBank'), @('kit', 'Setup'), @('addons', 'CherrysKit'), @('addons', '..\\AddOns'), @('offloaded', '../x'), @('offloaded', 'CherrysKit addons'), @('elsewhere', 'zBag'))) {
+foreach ($case in @(@('kit', '..'), @('kit', 'GlobalBank'), @('kit', 'Setup'), @('addons', 'CherrysKit'), @('addons', 'CherrysKit.'), @('addons', 'CHERRY~1'), @('addons', '..\\AddOns'), @('offloaded', '../x'), @('offloaded', 'CherrysKit addons'), @('elsewhere', 'zBag'))) {
     try { [void](Resolve-AddonsTarget $paths $case[0] $case[1]); Write-Output ('ALLOWED ' + ($case -join ' ')) } catch { Write-Output 'refused' }
 }
 """)
         self.assertNotIn('ALLOWED', out)
-        self.assertEqual(out.count('refused'), 8)
+        self.assertEqual(out.count('refused'), 10)
+        # A folder is only what its parent lists: Windows would also open CherrysKit as "CherrysKit." or CHERRY~1.
+        source = ADDONS.read_text(encoding='utf-8')
+        target = re.search(r'function Resolve-AddonsTarget.*?\n\}', source, re.S).group(0)
+        self.assertIn('Where-Object { $_.Name -ieq $leaf }).Count -ne 1', target)
+        self.assertNotIn('Test-Path', target)
 
 
 if __name__ == '__main__':

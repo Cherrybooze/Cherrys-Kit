@@ -52,6 +52,10 @@ class CascadeWiringTests(unittest.TestCase):
         self.assertIn('CherrysKit', task)
         # The task's copy of the script is only changeable by administrators.
         self.assertIn('SetAccessRuleProtection($true, $false)', task)
+        # Python reads no PYTHON... variable or package of the player's there, and a task made without that is made again.
+        self.assertIn("@('-I', (& $quote $copy), 'cascade',", task)
+        self.assertIn("function Get-GBCascadeTaskLine($python) { return $python.quiet + ' -I' }", windows)
+        self.assertEqual(windows.count('(Get-GBCascadeTaskLine $python)'), 2)
 
     def test_host_routes_the_choice_and_cascade_now(self):
         host = (HELPER / 'GlobalBank-NativeHost.ps1').read_text(encoding='utf-8-sig')

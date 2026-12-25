@@ -437,18 +437,24 @@ function GET.salves(unit, cfg)
   return fromList(unit, G.P.salveList, cfg)
 end
 
--- "14+ 6x2" style line of the heals over time on the member (as GridCliqueIt showed them)
+-- "14+ 6x2" style line of the heals over time on the member (as GridCliqueIt showed them).
+-- One set of tables for every member: each draw is done with them before the next begins.
+local hotFound, hotParts, hotList = {}, {}, nil
+local function hotOrder(a, b)
+  return (G.Auras.InList(hotList, a) or 99) < (G.Auras.InList(hotList, b) or 99)
+end
+
 function GET.hotTimers(unit, cfg)
   local c2 = G.Auras.Get(unit)
-  local list = G.Auras.ParseList(G.P.hotList)
-  local found = G.Auras.AllFromList(c2.buffs, list)
+  hotList = G.Auras.ParseList(G.P.hotList)
+  local found, parts = G.Auras.AllFromList(c2.buffs, hotList, hotFound), hotParts
   if #found == 0 then
     return nil
   end
-  table.sort(found, function(a, b)
-    return (G.Auras.InList(list, a) or 99) < (G.Auras.InList(list, b) or 99)
-  end)
-  local parts = {}
+  table.sort(found, hotOrder)
+  for i = #parts, 1, -1 do
+    parts[i] = nil
+  end
   for _, a in ipairs(found) do
     local left = G.Auras.TimeLeft(a)
     local t = left and G.Auras.FormatTime(left) or "+"

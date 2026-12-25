@@ -69,18 +69,22 @@ Kitty.ComboManager.playerEffectType = function(self, condition)
 end;
 --------------------------------------------------------------------------------
 -- Condition: Player Non Effect
+-- "Don't have it" reads seconds below 0 as 0, as its text does ("5 s or less left" is for "have it")
+local function missingThreshold(threshold)
+	return math.max(tonumber(threshold) or 0, 0);
+end
 Kitty.ComboManager.playerNonEffect = function(self, condition)
 	local result = true;
 	for index, value in ipairs(condition) do
 		if(value.effectType == "name") then
 			-- Name
-			result = result and (not self.playerBuffManager:hasEffectByName(value.name, value.threshold));
+			result = result and (not self.playerBuffManager:hasEffectByName(value.name, missingThreshold(value.threshold)));
 		elseif(value.effectType == "id") then
 			-- ID
-			result = result and (not self.playerBuffManager:hasEffectById(value.name, value.threshold));
+			result = result and (not self.playerBuffManager:hasEffectById(value.name, missingThreshold(value.threshold)));
 		elseif(value.effectType == "original") then
 			-- Original
-			result = result and (not self.playerBuffManager:hasEffect(value.name, value.threshold));
+			result = result and (not self.playerBuffManager:hasEffect(value.name, missingThreshold(value.threshold)));
 		else
 			error("Invalid EffectType. EffectType:[" .. tostring(value.effectType) .. "]");
 		end
@@ -248,13 +252,13 @@ Kitty.ComboManager.targetNonEffect = function(self, condition)
 	for index, value in ipairs(condition) do
 		if(value.effectType == "name") then
 			-- Name
-			result = result and (not self.targetBuffManager:hasEffectByName(value.name, value.threshold));
+			result = result and (not self.targetBuffManager:hasEffectByName(value.name, missingThreshold(value.threshold)));
 		elseif(value.effectType == "id") then
 			-- ID
-			result = result and (not self.targetBuffManager:hasEffectById(value.name, value.threshold));
+			result = result and (not self.targetBuffManager:hasEffectById(value.name, missingThreshold(value.threshold)));
 		elseif(value.effectType == "original") then
 			-- Original
-			result = result and (not self.targetBuffManager:hasEffect(value.name, value.threshold));
+			result = result and (not self.targetBuffManager:hasEffect(value.name, missingThreshold(value.threshold)));
 		else
 			error("Invalid EffectType. EffectType:[" .. tostring(value.effectType) .. "]");
 		end

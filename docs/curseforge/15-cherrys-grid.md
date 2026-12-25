@@ -13,9 +13,9 @@
 
 ## Recent changes
 
+- **1.1.7**: the frames stay where they are when you change **Grow from**, and `/grid reset` puts them in the middle of the screen from any corner. The Debuffs and Buffs pages change the profile of the group you are in now, and **All classes** on the Clicks page shows its own bindings. The mana bar for healers follows a class swap, a new player in a raid slot is not shown as damage, and of two pets with one name only your target is marked.
 - **1.1.6**: much less memory churn in fights. Drawing a member no longer makes new tables, and the member list only rebuilds when someone or a setting changed: in a simulated 36-member raid, about 580 KB of new memory a second fell to almost nothing. Its XML file went from 598 KB to 105 KB, with the same frames, so the game has less to read at login.
 - **1.1.5**: **Mouse 4** is one of the click buttons on your frames, with any mix of Shift, Ctrl and Alt, and a check box, off by default, can also make it a game keybind.
-- **1.1.4**: less memory churn in fights. Damage and heal flashes fade 20 times a second and reuse their tables.
 
 ## Features
 
@@ -36,7 +36,7 @@
 - `/grid`: options window (also right click the tab above the frames)
 - `/grid test`: show 36 made-up members; again to stop
 - `/grid lock`, `/grid unlock`: lock or unlock the frames
-- `/grid reset`: put the frames back in place
+- `/grid reset`: put the frames in the middle of the screen
 - `/grid probe`: checks range, mouse buttons, menus and KittyCombo (send it with bug reports)
 
 ## Install

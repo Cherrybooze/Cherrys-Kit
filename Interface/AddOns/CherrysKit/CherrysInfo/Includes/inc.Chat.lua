@@ -16,7 +16,11 @@ function pbInfo.Chat(chatframe)
 		if (not UnitIsPlayer("target")) then
 			pbInfo.MobDB.Update("target");
 			healthRatio = UnitHealth("target");
-			health = (((type(pbInfo.MobDB.Mobs[name]) == "table" and type(pbInfo.MobDB.Mobs[name][mL]) == "table") and type(pbInfo.MobDB.Mobs[name][mL][mC]) == "table") and pbInfo.MobDB.Mobs[name][mL][mC]["healthpoints"]) and math.ceil(pbInfo.MobDB.Mobs[name][mL][mC]["healthpoints"] * healthRatio / 100)) or UnitChangeHealth("target");
+			local seen = pbInfo.MobDB.Mobs[name];
+			seen = type(seen) == "table" and seen[mL];
+			seen = type(seen) == "table" and seen[mC];
+			local most = type(seen) == "table" and seen["healthpoints"];
+			health = (most and math.ceil(most * healthRatio / 100)) or UnitChangeHealth("target");
 		else
 			health = UnitHealth("target");
 			healthRatio = math.ceil(1000 * UnitHealth("target")/UnitMaxHealth("target")) / 10;

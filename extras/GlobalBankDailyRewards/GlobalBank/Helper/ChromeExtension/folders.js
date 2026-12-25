@@ -115,7 +115,9 @@ const GBFolders = (() => {
         }
       }
       for (const record of (savedString(save.text, 'GlobalBank_Removed') || '').split('`')) {
-        const [name, date] = record.split('~');
+        const [name, stamp] = record.split('~');
+        // A database written on a Finnish Windows before Global Bank 1.6.16 said 08.12, and the game kept that
+        const date = (stamp || '').replace(/^(\d{4}-\d\d-\d\d \d\d)\.(\d\d)$/, '$1:$2');
         if (name && date && (!removed.has(name) || date > removed.get(name))) removed.set(name, date);
       }
     }

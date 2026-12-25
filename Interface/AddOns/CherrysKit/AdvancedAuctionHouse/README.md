@@ -1,10 +1,10 @@
 # Advanced AuctionHouse
 
-Version **6.2.6** · Kit release **0.11.117** · [All addons / hub](../README.md)
+Version **6.2.7** · Kit release **0.11.121** · [All addons / hub](../README.md)
 
 **A bigger, smarter auction house: resizable window, an added-stats column, six filter dropdowns and stat ranges.**
 
-Advanced AuctionHouse 6.0.2 by Mavoc, TellTod, Noguai and Graves, updated to 6.2.6 for Cherry's Kit. Saved searches, price history and settings carry over from 6.0.2.
+Advanced AuctionHouse 6.0.2 by Mavoc, TellTod, Noguai and Graves, updated to 6.2.7 for Cherry's Kit. Saved searches, price history and settings carry over from 6.0.2.
 
 <!-- requirements: tools/curseforge_pages.py writes this -->
 
@@ -21,6 +21,10 @@ Advanced AuctionHouse 6.0.2 by Mavoc, TellTod, Noguai and Graves, updated to 6.2
 > **Other addons:** AddonManager lists it when you have that addon.
 
 <!-- end of requirements -->
+
+## Updated in 6.2.7
+
+**Switched off in the hub, it keeps its data.** At logout the game writes only the saved tables an addon registered in that session and drops the others from the save file. This addon registered its tables once it had started, so one session with it switched off in `/ck` lost its settings, price history, last prices and saved searches. They are registered as the files load now. Simulated-client coverage only so far; it still needs an in-game check.
 
 ## Updated in 6.2.6
 

@@ -78,7 +78,7 @@
 			<Button name="LogNextCharFrameLock" inherits="UIPanelButtonTemplate" text="Unlock login next char buttons"><Size><AbsDimension x="268" y="26" /></Size><Anchors><Anchor point="TOPLEFT" relativeTo="$parent" relativePoint="TOPLEFT"><Offset><AbsDimension x="16" y="40" /></Offset></Anchor></Anchors><Scripts><OnClick>LogNextChar.SetLocked(not LogNextChar.Get("lock"));</OnClick></Scripts></Button>
 			<CheckButton name="LogNextCharFrameShow" inherits="UIPanelCheckButtonTemplate"><Size><AbsDimension x="27" y="27" /></Size><Anchors><Anchor point="TOPLEFT" relativeTo="$parent" relativePoint="TOPLEFT"><Offset><AbsDimension x="16" y="70" /></Offset></Anchor></Anchors>
 				<Layers><Layer level="BACKGROUND"><FontString name="$parentLabel" inherits="GameFontHighlight" text="Show the buttons"><FontHeight><AbsValue val="13" /></FontHeight><Anchors><Anchor point="LEFT" relativeTo="$parent" relativePoint="RIGHT"><Offset><AbsDimension x="5" y="0" /></Offset></Anchor></Anchors></FontString></Layer></Layers>
-				<Scripts><OnClick>LogNextChar.SetShown(this:GetChecked() and true or false);</OnClick></Scripts>
+				<Scripts><OnClick>LogNextChar.SetShown(this:IsChecked() and true or false);</OnClick></Scripts>
 			</CheckButton>
 			<Button name="LogNextCharFrameReset" inherits="UIPanelButtonTemplate" text="Put them back in the default spot"><Size><AbsDimension x="268" y="26" /></Size><Anchors><Anchor point="TOPLEFT" relativeTo="$parent" relativePoint="TOPLEFT"><Offset><AbsDimension x="16" y="102" /></Offset></Anchor></Anchors><Scripts><OnClick>LogNextChar.ResetPlace();</OnClick></Scripts></Button>
 		</Frames>

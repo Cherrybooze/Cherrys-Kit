@@ -87,21 +87,25 @@ local function attachRegionHover(a, region)
   W.EnableMouse(region.frame, true)
 end
 
+local function releaseAura(a)
+  releasePlacement(a)
+  for _, output in ipairs(a.outputs or {}) do
+    clearRegionHandlers(output.region)
+    resetConditionVisuals(output.region)
+    output.region:Release()
+  end
+end
+
 function RWA.UnloadAura(id)
   local a = loaded[id]
   if a then
-    releasePlacement(a)
-    for _, output in ipairs(a.outputs) do
-      clearRegionHandlers(output.region)
-      resetConditionVisuals(output.region)
-      output.region:Release()
-    end
+    releaseAura(a)
     loaded[id] = nil
   end
 end
 
-function RWA.LoadAura(id)
-  RWA.UnloadAura(id)
+local loading -- the aura being built, so a failed one can give its displays back
+local function buildAura(id)
   local data = ((optionsPreview or editMode) and RWA.GetEditingAura and RWA.GetEditingAura(id)) or RWA.GetAura(id)
   if not data or data.schemaVersion ~= 3 or (not data.enabled and not (optionsPreview or editMode)) then
     if data and (data.schemaVersion == 2 or data.schemaVersion == 3) then RWA.ResetRuleSoundHistory(id) end
@@ -111,6 +115,7 @@ function RWA.LoadAura(id)
     Triggers.Reset(source)
   end
   local a = { data = data, env = { id = id }, states = {}, active = false }
+  loading = a
   local cache = compiledActions[id]
   if cache then
     local used = {}
@@ -158,6 +163,18 @@ function RWA.LoadAura(id)
   dirty = true
 end
 
+function RWA.LoadAura(id)
+  RWA.UnloadAura(id)
+  loading = nil
+  local ok, err = pcall(buildAura, id)
+  if not ok then
+    if loading then pcall(releaseAura, loading) end
+    loaded[id] = nil
+    RWA.Error(tostring(id) .. " could not be loaded: " .. tostring(err))
+  end
+  loading = nil
+end
+
 function RWA.ReloadAll()
   for id in pairs(loaded) do
     RWA.UnloadAura(id)
@@ -199,7 +216,8 @@ local function shouldLoad(load)
       if normalize(main or "") ~= want and normalize(sub or "") ~= want then return false end
     end
   end
-  if load.level and UnitLevel and (UnitLevel("player") or 0) < load.level then
+  local level = tonumber(load.level)
+  if level and UnitLevel and (UnitLevel("player") or 0) < level then
     return false
   end
   return true
@@ -220,7 +238,9 @@ function RWA.ApplyConditionVisuals(region, effects, now)
     if not effects then effects = {}; region.plainEffects = effects end
     effects.color, effects.alpha, effects.grow = data.color, data.alpha or 1, 1
   end
-  if effects.color ~= region.color then region:SetColor(effects.color) end
+  -- An aura without a colour keeps its display's own one, which the layout filled in
+  local color = effects.color or data.color
+  if color ~= region.color then region:SetColor(color) end
   if not region.conditionBaseScale then
     local ok, scale = RWA.Try(region.frame, "GetScale")
     region.conditionBaseScale = ok and tonumber(scale) or 1
@@ -569,6 +589,8 @@ local function evaluateActionEffects(a, effects, now)
           if loop then state.nextAt = now + interval end
         end
       end
+    elseif action.type == "code" and a.realData.codeHeld then
+      nextEdges[key] = nil -- it hasn't run: once allowed it runs if its rule still applies
     elseif action.type == "code" and not previous and not muted and type(action.code) == "string" and action.code ~= "" then
       local compiled = cache[key]
       if not compiled or compiled.source ~= action.code or compiled.env ~= a.env then
@@ -678,6 +700,62 @@ local function dragging()
   return false
 end
 
+-- Everything one aura needs in a frame.
+local function drawAura(a, now, reevaluate, resized, viewportWidth, viewportHeight, gripScale)
+  if resized and (viewportWidth~=a.viewportWidth or viewportHeight~=a.viewportHeight) then
+    applyAuraTransform(a,viewportWidth,viewportHeight)
+  end
+  if reevaluate then
+    evaluate(a, now)
+  end
+  if a.dragUpdate then a.dragUpdate() end
+  for _, output in ipairs(a.outputs) do
+    local alpha = RWA.ApplyConditionVisuals(output.region, output.conditionEffects, now)
+    -- The native child frame inherits its parent's disabled fade as well.
+    if not a.data.enabled and not output.parent then alpha = alpha * 0.4 end
+    if optionsPreview then
+      -- Steady placement markers must remain visible between polls, including
+      -- while the real aura is disabled, unloaded, hidden or fading out.
+      output.region.elementPhase=nil
+      output.region:Show()
+      output.region:Update(now)
+      output.region:SetAlpha(math.max(a.data.enabled==false and 0.4 or 0.5,alpha))
+    elseif output.parent then
+      if output.parent.region.shown then
+        output.region:Update(now)
+        Regions.AnimateElement(output.region, now,
+          output.active and output.region.contentShown ~= false, alpha)
+      end
+    else
+      if (output.active or output.anim) and output.region.shown then
+        output.region:Update(now)
+        output.region:UpdateElements(now, a.states)
+        animate(output, now, alpha)
+      end
+      if not output.region.shown and alpha ~= output.region.alpha then
+        output.region:SetAlpha(alpha)
+      end
+    end
+  end
+  if a.grip then updatePlacementGrip(a,viewportWidth,viewportHeight,gripScale) end
+end
+
+-- An aura that fails must not take the others with it (one bad value, or custom Lua that returns odd states):
+-- it hides, chat names it once, and it is tried again after REST seconds.
+local REST = 10
+local function rest(a, err, now)
+  a.restUntil = now + REST
+  a.active, a.realActive = false, false
+  for _, output in ipairs(a.outputs) do
+    output.active, output.anim = false, nil
+    pcall(output.region.Hide, output.region)
+  end
+  if a.restError ~= err then
+    a.restError = err
+    RWA.Error(tostring(a.data.id) .. " is paused: " .. tostring(err))
+  end
+end
+
 local function frame(now)
   -- The window can close without our button (Escape, another addon), so edit mode follows it.
   if optionsPreview and RWA.IsOptionsOpen and not RWA.IsOptionsOpen() then
@@ -702,43 +780,12 @@ local function frame(now)
   end
   for _, a in pairs(loaded) do
     -- The screen size rarely changes: check it on poll ticks, not every frame.
-    if a.data.autoScaleScreen==true and (poll or viewportRead) then
-      if not viewportRead then viewportWidth,viewportHeight=RWA.ViewportSize();viewportRead=true end
-      if viewportWidth~=a.viewportWidth or viewportHeight~=a.viewportHeight then applyAuraTransform(a,viewportWidth,viewportHeight) end
+    local resized = a.data.autoScaleScreen==true and (poll or viewportRead)
+    if resized and not viewportRead then viewportWidth,viewportHeight=RWA.ViewportSize();viewportRead=true end
+    if not a.restUntil or now >= a.restUntil then
+      local ok, err = pcall(drawAura, a, now, reevaluate, resized, viewportWidth, viewportHeight, gripScale)
+      if not ok then rest(a, err, now) else a.restUntil = nil end
     end
-    if reevaluate then
-      evaluate(a, now)
-    end
-    if a.dragUpdate then a.dragUpdate() end
-    for _, output in ipairs(a.outputs) do
-      local alpha = RWA.ApplyConditionVisuals(output.region, output.conditionEffects, now)
-      -- The native child frame inherits its parent's disabled fade as well.
-      if not a.data.enabled and not output.parent then alpha = alpha * 0.4 end
-      if optionsPreview then
-        -- Steady placement markers must remain visible between polls, including
-        -- while the real aura is disabled, unloaded, hidden or fading out.
-        output.region.elementPhase=nil
-        output.region:Show()
-        output.region:Update(now)
-        output.region:SetAlpha(math.max(a.data.enabled==false and 0.4 or 0.5,alpha))
-      elseif output.parent then
-        if output.parent.region.shown then
-          output.region:Update(now)
-          Regions.AnimateElement(output.region, now,
-            output.active and output.region.contentShown ~= false, alpha)
-        end
-      else
-        if (output.active or output.anim) and output.region.shown then
-          output.region:Update(now)
-          output.region:UpdateElements(now, a.states)
-          animate(output, now, alpha)
-        end
-        if not output.region.shown and alpha ~= output.region.alpha then
-          output.region:SetAlpha(alpha)
-        end
-      end
-    end
-    if a.grip then updatePlacementGrip(a,viewportWidth,viewportHeight,gripScale) end
   end
   if RWA.UpdatePreview and RWA.IsOptionsOpen and RWA.IsOptionsOpen() then
     RWA.UpdatePreview(now)
@@ -955,6 +1002,7 @@ function RWA.MakeMovable(a)
     local drag=a.placementDrag
     if not drag then return end
     a.dragUpdate();a.placementDrag=nil
+    if drag.changed and RWA.Editor and RWA.Editor.Placed then RWA.Editor.Placed(a.data) end
     if grip then RWA.Try(grip.scaleText,"Hide") end
     if valid() and RWA.OnAuraMoved then RWA.OnAuraMoved(a.data.id,drag.kind,drag.changed==true) end
   end
@@ -1047,9 +1095,9 @@ function RWA.NormalizeSavedAuras()
   -- Provider examples are installed before this handler. Normalize once, before
   -- loading any runtime state; retain an unconvertible definition unchanged.
   for id, data in pairs(RWA_DB.auras) do
-    local converted, err = Rules.Normalize(data)
-    if converted then RWA_DB.auras[id] = RWA.ApplyAuraDefaults(converted)
-    else RWA.Error(id .. ": could not convert aura: " .. tostring(err or "unsupported definition")) end
+    local ok, converted, err = pcall(Rules.Normalize, data)
+    if ok and converted then RWA_DB.auras[id] = RWA.ApplyAuraDefaults(converted)
+    else RWA.Error(id .. ": could not convert aura: " .. tostring(not ok and converted or err or "unsupported definition")) end
   end
 end
 

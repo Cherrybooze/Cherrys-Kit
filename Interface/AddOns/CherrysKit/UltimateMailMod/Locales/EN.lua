@@ -111,7 +111,7 @@ UMM_COMPOSER_SENDGOLD               = "Send Gold";
 UMM_COMPOSER_SENDCOD                = "C.O.D.";
 
 UMM_COMPOSER_CONFIRM_TEXT1          = "Are you sure you want to send the amount";
-UMM_COMPOSER_CONFIRM_TEXT2          = "shown bellow to %s ?";
+UMM_COMPOSER_CONFIRM_TEXT2          = "shown below to %s ?";
 UMM_COMPOSER_CONFIRM_YES            = "Yes";
 UMM_COMPOSER_CONFIRM_NO             = "No";
 

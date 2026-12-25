@@ -115,7 +115,7 @@ UMM_COMPOSER_SENDGOLD               	= "envoi d'or";						--	= "Gold senden";
 UMM_COMPOSER_SENDCOD                	= "paiement à la livraison";		--	= "Nachnahme";
 				
 UMM_COMPOSER_CONFIRM_TEXT1          	= "Etes vous sûre de vouloir envoyer la somme en or";		--	= "Sind sie sicher, das sie die angezeigte Anzahl Gold";
-UMM_COMPOSER_CONFIRM_TEXT2          	= "à %d?";						--	= "an %s schicken wollen?";
+UMM_COMPOSER_CONFIRM_TEXT2          	= "à %s ?";						--	= "an %s schicken wollen?";
 UMM_COMPOSER_CONFIRM_YES            	= "oui";						--	= "Ja";
 UMM_COMPOSER_CONFIRM_NO             	= "non";						--	= "Nein";
 				
@@ -257,7 +257,7 @@ UMM_MSI_BUTTON_SEND                 	= "envoi";															--	= "Senden";
 UMM_MSI_BUTTON_COD                  	= "paiement à la livraison";										--	= "Nachnahme";
 UMM_MSI_BUTTON_CANCEL               	= "annuler";														--	= "Abbrechen";
 UMM_MSI_SEND_STATUS                 	= "envoi %d de %d – veuillez attendre …";							--	= "Versenden %d von %d - Bitte warten...";
-UMM_MSI_SEND_MAILBODY               	= "Salut %s\n\nj'utilise Ultimate Mail Mod pour t'envoyer cet objet. \n\namuse toi bien et bon loot.n\n\cordialement";		--	= "Hallo %s\n\nIch benutze Ultimate Mail Mod um dir diesen Gegenstand zu schicken.\n\nViel Spass und guten Loot.\n\nFreundliche Grüße\n%s\n\n%s"; -- release 4.0.8.2506
+UMM_MSI_SEND_MAILBODY               	= "Salut %s\n\nj'utilise Ultimate Mail Mod pour t'envoyer cet objet.\n\nAmuse-toi bien et bon loot.\n\nCordialement\n%s\n\n%s";		--	= "Hallo %s\n\nIch benutze Ultimate Mail Mod um dir diesen Gegenstand zu schicken.\n\nViel Spass und guten Loot.\n\nFreundliche Grüße\n%s\n\n%s"; -- release 4.0.8.2506
 
 
 

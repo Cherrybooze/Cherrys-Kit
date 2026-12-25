@@ -794,21 +794,45 @@ end
 -- Custom Lua triggers
 ---------------------------------------------------------------------------
 
--- Functions custom code may not call, in the spirit of WeakAuras' AuraEnvironment blocklist.
+-- Functions custom code may not call, in the spirit of WeakAuras' AuraEnvironment blocklist. The last ones
+-- would hand it the real globals again. No list can cover everything a client function can do, so Lua that comes
+-- with a share code also waits for the player's OK (Rules.HasCustomCode, RWA.AllowCode).
 local BLOCKED = {
   "SaveVariables",
   "SaveVariablesPerCharacter",
   "SendChatMessage",
   "DeleteCharacter",
   "RWA_DB",
+  "getfenv",
+  "setfenv",
+  "loadstring",
+  "loadfile",
+  "dofile",
+  "RunScript",
 }
+local isBlocked = {}
+for _, name in ipairs(BLOCKED) do isBlocked[name] = true end
+
+-- _G as custom code sees it: reads and writes the real globals, except the blocked ones.
+local globals
+globals = setmetatable({}, {
+  __index = function(_, name)
+    if isBlocked[name] then return false end
+    if name == "_G" then return globals end
+    return _G[name]
+  end,
+  __newindex = function(_, name, value)
+    if not isBlocked[name] then _G[name] = value end
+  end,
+  __metatable = false,
+})
 
 local function makeEnv(auraEnv)
-  local env = { aura_env = auraEnv }
+  local env = { aura_env = auraEnv, _G = globals }
   for _, name in ipairs(BLOCKED) do
     env[name] = false
   end
-  return setmetatable(env, { __index = _G })
+  return setmetatable(env, { __index = _G, __metatable = false })
 end
 
 -- Custom code is the body of a function; it returns show, and optionally a table of state fields:
@@ -855,6 +879,11 @@ evaluators.custom = function(trigger, now, auraEnv, into)
   if type(extra) == "table" then
     for k, v in pairs(extra) do
       state[k] = v
+    end
+    -- a timer needs its end time; without one the display would fail on every draw
+    if state.progressType == "timed" then
+      state.duration, state.expirationTime = tonumber(state.duration), tonumber(state.expirationTime)
+      if not state.expirationTime then state.progressType = "static" end
     end
   end
   return state

@@ -11,6 +11,7 @@ F.slotOf = {}    -- unit -> slot
 F.flash = {}     -- unit -> { kind = "damage" | "heal", alpha = }
 F.flashes = {}   -- unit -> its flash table, kept for the next flash instead of a new one
 F.lastHealth = {} -- unit -> health last seen (flash)
+F.lastName = {}  -- unit -> whose health that was
 F.hover = nil    -- slot under the mouse
 
 F.TEXTURES = {
@@ -108,7 +109,7 @@ local function showsMana(unit, entry)
     return false
   end
   if P.manaWho == "me" then
-    return G.U.IsUnit(unit, "player")
+    return G.U.IsUnit(unit, "player") and true or false
   elseif P.manaWho == "healers" then
     local main, sub = G.U.Class(unit)
     return main == "AUGUR" or main == "DRUID" or sub == "AUGUR" or sub == "DRUID"
@@ -338,6 +339,10 @@ function F.Draw(slot)
   end
   local P = G.P
   local entry = G.Roster.byUnit[unit]
+  -- who has a mana bar can depend on the class, and a class swap doesn't change the roster
+  if entry and (o.mana ~= nil) ~= showsMana(unit, entry) then
+    F.Style(slot, entry)
+  end
   local ind = G.Statuses.Evaluate(unit, entry)
 
   -- health bar
@@ -539,6 +544,12 @@ function F.NoteHealth(unit)
   local cur, max = G.U.Health(gridUnit)
   local last = F.lastHealth[gridUnit]
   F.lastHealth[gridUnit] = cur
+  -- when another player takes a raid slot, the difference between the two is not damage
+  local who = G.U.Name(gridUnit)
+  if F.lastName[gridUnit] ~= who then
+    F.lastName[gridUnit] = who
+    last = nil
+  end
   if not last or max <= 0 or G.U.IsDead(gridUnit) then
     return
   end

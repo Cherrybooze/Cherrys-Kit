@@ -34,18 +34,22 @@ M.Default("UMM_M_IN_TAKE", "Take %d");
 M.Default("UMM_M_IN_TAKE_TIP", "Takes gold and items from the ticked mails, or from every mail the list shows when none is ticked. C.O.D. mails are left out, and so is gold that would take this character past 999,999,999.");
 M.Default("UMM_M_IN_RETURN", "Return %d");
 M.Default("UMM_M_IN_RETURN_TIP", "Sends the ticked mails back to their senders, with everything still attached.");
+M.Default("UMM_M_IN_RETURN_ASK", "Everything attached goes back to: %s");
 M.Default("UMM_M_IN_DELETE", "Delete %d");
 M.Default("UMM_M_IN_DELETE_TIP", "Deletes the ticked mails that are empty. With none ticked: every mail the list shows that is empty and already read.");
 M.Default("UMM_M_IN_CLEAN", "Delete emptied");
 M.Default("UMM_M_IN_CLEAN_TIP", "When on, Take deletes the mails it emptied once it is done (the same setting as the classic window's).");
 M.Default("UMM_M_IN_MAILS", "%d mails");
+M.Default("UMM_M_IN_MAILS1", "%d mail");
 M.Default("UMM_M_IN_UNREADN", "%d unread");
 M.Default("UMM_M_IN_GOLDN", "%s gold");
 M.Default("UMM_M_IN_GEMSN", "%s diamonds");
 M.Default("UMM_M_IN_CODN", "%d C.O.D.");
 M.Default("UMM_M_IN_NONE", "No mail matches.");
 M.Default("UMM_M_IN_SKIPCAP", "%d gold mails stay in the inbox: taking them would take this character past 999,999,999 gold.");
+M.Default("UMM_M_IN_SKIPCAP1", "%d gold mail stays in the inbox: taking it would take this character past 999,999,999 gold.");
 M.Default("UMM_M_IN_SKIPCOD", "%d C.O.D. mails stay in the inbox: open one and pay to take it.");
+M.Default("UMM_M_IN_SKIPCOD1", "%d C.O.D. mail stays in the inbox: open it and pay to take it.");
 M.Default("UMM_M_IN_NOTHING", "Nothing to do for these mails.");
 M.Default("UMM_M_IN_DONE", "Done.");
 M.Default("UMM_M_RD_FROM", "From");
@@ -59,8 +63,8 @@ M.Default("UMM_M_RD_UNREADNOTE", "Not read yet. The text shows once you read it.
 M.Default("UMM_M_RD_SHOW", "Read this mail");
 M.Default("UMM_M_RD_SHOW_TIP", "Shows the text and every item. Reading a mail cuts the time it stays in the inbox to 3 days (the game's rule), so the list never reads mails on its own.");
 M.Default("UMM_M_RD_ATTACHED", "Attached");
-M.Default("UMM_M_RD_ITEMS1", "1 item");
 M.Default("UMM_M_RD_ITEMS", "%d items");
+M.Default("UMM_M_RD_ITEMS1", "%d item");
 M.Default("UMM_M_RD_MORE", "+%d more");
 M.Default("UMM_M_RD_NOTHING", "Nothing attached.");
 M.Default("UMM_M_RD_COD", "C.O.D.: pay %s gold for it");
@@ -84,11 +88,12 @@ local TAKE_TIMEOUT = 6;
 -- No diamonds filter: players can't mail diamonds. A row still shows them if a mail ever has some.
 local KINDS = { "all", "gold", "items", "unread" };
 local KIND_TEXT = { all = "UMM_M_IN_ALL", gold = "UMM_M_IN_GOLD", items = "UMM_M_IN_ITEMS", unread = "UMM_M_IN_UNREAD" };
--- Across the list and its scroll bar: the filter chips, Tick all and From; under them the search
--- box (as wide as the chips and Tick all) and Take all (as wide as From). Delete emptied, Delete and
--- Return start the bottom row at the left, so Take all is nowhere near Return.
+-- Across the list and its scroll bar: the filter chips, Tick all and From; under them the search box and
+-- Take all. Delete emptied, Delete and Return start the bottom row at the left, so Take all is nowhere
+-- near Return. The widths are for the English texts; longer ones share the row (M.RowWidths).
 local ROW_RIGHT, GAP = LIST_X + LIST_W + BAR_W + 2, 4;
-local CHIP_W, CHECK_W = 62, 74;   -- From takes the rest (104)
+local TOP_W = { 62, 62, 62, 62, 74, 104 };   -- the four chips, Tick all, From
+local READER_W = { 64, 64, 66, 64 };         -- Take, Reply, Return, Delete
 local FROMS = { "any", "Character", "Friend", "Guildie", "Other" };
 local FROM_TEXT = { any = "UMM_M_IN_FROM_ANY", Character = "UMM_M_IN_FROM_OWN", Friend = "UMM_M_IN_FROM_FRIEND",
                     Guildie = "UMM_M_IN_FROM_GUILD", Other = "UMM_M_IN_FROM_OTHER" };
@@ -112,6 +117,10 @@ local summary, emptyList, chips;
 
 local function attached(mail)
   return mail.AttachedMoney + mail.AttachedItems + mail.AttachedDiamonds;
+end
+
+local function canReturn(mail)
+  return attached(mail) + mail.CODAmount > 0 and mail.CanReply and not mail.WasReturned;
 end
 
 -- What identifies a mail across a reload of the inbox (the game renumbers mails when one goes).
@@ -235,7 +244,7 @@ local function pick(action, tag)
           end
         end
       elseif (action == "return") then
-        ok = attached(mail) + mail.CODAmount > 0 and mail.CanReply and not mail.WasReturned;
+        ok = canReturn(mail);
       elseif (action == "delete") then
         ok = attached(mail) + mail.CODAmount == 0 and (ticked or mail.WasRead);
       end
@@ -334,7 +343,7 @@ local function drawSummary()
     if (mail and not mail.WasRead) then unread = unread + 1; end
     if (mail and mail.CODAmount > 0) then cod = cod + 1; end
   end
-  local text = string.format(UMM_M_IN_MAILS, MM.MailCount);
+  local text = UMMCount(MM.MailCount, "UMM_M_IN_MAILS", MM.MailCount);
   if (unread > 0) then text = text.."  ·  "..string.format(UMM_M_IN_UNREADN, unread); end
   if (MM.InboxTotalMoney > 0) then text = text.."  ·  "..string.format(UMM_M_IN_GOLDN, M.Gold(MM.InboxTotalMoney)); end
   if (MM.InboxTotalDiamonds > 0) then text = text.."  ·  "..string.format(UMM_M_IN_GEMSN, M.Gold(MM.InboxTotalDiamonds)); end
@@ -440,7 +449,7 @@ local function drawReader()
     if (mail.AttachedItems > 0) then
       -- the header has the first item's icon; the rest shows once the mail is read
       setItem(1, mail.Icon, nil, nil);
-      reader.more:SetText(mail.AttachedItems == 1 and UMM_M_RD_ITEMS1 or string.format(UMM_M_RD_ITEMS, mail.AttachedItems));
+      reader.more:SetText(UMMCount(mail.AttachedItems, "UMM_M_RD_ITEMS", mail.AttachedItems));
     end
   end
 
@@ -473,7 +482,7 @@ local function drawReader()
   local hasStuff = attached(mail) > 0 or (mail.CODAmount > 0 and mail.AttachedItems > 0);
   M.Enable(UMMModernReaderTake, hasStuff and not busy and (mail.CODAmount == 0 or payCOD));
   M.Enable(UMMModernReaderReply, mail.CanReply and not busy);
-  M.Enable(UMMModernReaderReturn, attached(mail) + mail.CODAmount > 0 and mail.CanReply and not mail.WasReturned and not busy);
+  M.Enable(UMMModernReaderReturn, canReturn(mail) and not busy);
   M.Enable(UMMModernReaderDelete, attached(mail) + mail.CODAmount == 0 and not busy);
   for k = 1, READER_ITEMS do
     M.Enable(getglobal("UMMModernReaderItem"..k), not busy);
@@ -547,12 +556,40 @@ local function run(action)
     draw();
     return;
   end
-  if (capped > 0) then UMMPrompt("|r|cff"..UMMColor.Yellow..string.format(UMM_M_IN_SKIPCAP, capped)); end
-  if (cod > 0) then UMMPrompt("|r|cff"..UMMColor.Yellow..string.format(UMM_M_IN_SKIPCOD, cod)); end
+  if (capped > 0) then UMMPrompt("|r|cff"..UMMColor.Yellow..UMMCount(capped, "UMM_M_IN_SKIPCAP", capped)); end
+  if (cod > 0) then UMMPrompt("|r|cff"..UMMColor.Yellow..UMMCount(cod, "UMM_M_IN_SKIPCOD", cod)); end
   checked = {};
   anchorPos = nil;
   MM:StartAutomation(action);
   draw();
+end
+
+-- Mail goes back only after a yes, unless the settings say not to ask. go() looks at the list again:
+-- it may have changed while the question stood there.
+local function askReturn(count, names, go)
+  if (UMMAskReturn()) then
+    M.Ask(UMMReturnQuestion(count), string.format(UMM_M_IN_RETURN_ASK, names), UMM_M_RD_RETURN, go);
+  else
+    go();
+  end
+end
+
+local function returnTicked()
+  if (blocked()) then return; end
+  local names, seen, n = {}, {}, 0;
+  for i = 1, MM.MailCount do
+    local mail = MM.Mails[i];
+    if (mail and checked[i] and canReturn(mail)) then
+      n = n + 1;
+      if (not seen[mail.Author]) then
+        seen[mail.Author] = true;
+        table.insert(names, mail.Author);
+      end
+    end
+  end
+  if (n == 0) then return; end
+  local list = table.concat(names, ", ", 1, math.min(8, table.getn(names)))..(table.getn(names) > 8 and ", ..." or "");
+  askReturn(n, list, function() run("return"); end);
 end
 
 local function checkAll()
@@ -657,14 +694,20 @@ local function readerShow()
 end
 
 local function readerReturn()
-  local index = current;
-  if (not index or blocked()) then return; end
-  local pos = positionOf(index) or 1;
-  if (MM:ReturnMail(index)) then
-    current = nil;
-    reload();
-    showAt(pos);
-  end
+  local mail = current and MM.Mails[current];
+  if (not mail or blocked()) then return; end
+  local asked = sig(mail);
+  askReturn(1, mail.Author, function()
+    local index = current;
+    local now = index and MM.Mails[index];
+    if (not now or sig(now) ~= asked or blocked()) then return; end
+    local pos = positionOf(index) or 1;
+    if (MM:ReturnMail(index)) then
+      current = nil;
+      reload();
+      showAt(pos);
+    end
+  end);
 end
 
 local function readerDelete()
@@ -757,20 +800,27 @@ end
 
 local function buildTools()
   local f = I.frame;
+  local texts, whose = {}, {};
+  for i, k in ipairs(KINDS) do texts[i] = getglobal(KIND_TEXT[k]).."  100"; end
+  table.insert(texts, M.Widest({ UMM_M_IN_CHECKALL, string.format(UMM_M_IN_UNCHECK, 100) }, 12));
+  for i, value in ipairs(FROMS) do whose[i] = string.format(UMM_M_IN_FROM, getglobal(FROM_TEXT[value])); end
+  table.insert(texts, M.Widest(whose, 12));
+  local widths, size = M.RowWidths(TOP_W, texts, 12);
   chips = {};
   local x = LIST_X;
   for i, k in ipairs(KINDS) do
     local chip = getglobal("UMMModernInboxFilter"..i);
     chips[i] = chip;
-    M.Button(chip, f, x, 6, CHIP_W, 22, { text = getglobal(KIND_TEXT[k]), size = 12, style = "quiet",
+    M.Button(chip, f, x, 6, widths[i], 22, { text = getglobal(KIND_TEXT[k]), size = size, style = "quiet",
       tip = { getglobal(KIND_TEXT[k]), UMM_M_IN_CHIP_TIP },
       click = function() kind = k; offset = 0; I.Refresh(); end });
-    x = x + CHIP_W + GAP;
+    x = x + widths[i] + GAP;
   end
-  M.Button(UMMModernInboxSelect, f, x, 6, CHECK_W, 22, { text = UMM_M_IN_CHECKALL, size = 12, style = "quiet",
+  local checkW = widths[table.getn(widths) - 1];
+  M.Button(UMMModernInboxSelect, f, x, 6, checkW, 22, { text = UMM_M_IN_CHECKALL, size = size, style = "quiet",
     tip = { UMM_M_IN_CHECKALL, UMM_M_IN_CHECK_TIP }, click = checkAll });
-  x = x + CHECK_W + GAP;
-  M.Button(UMMModernInboxFrom, f, x, 6, ROW_RIGHT - x, 22, { text = "", size = 12, style = "quiet",
+  x = x + checkW + GAP;
+  M.Button(UMMModernInboxFrom, f, x, 6, ROW_RIGHT - x, 22, { text = "", size = size, style = "quiet",
     tip = { UMM_M_IN_FROM_TIP }, click = function()
       for i, value in ipairs(FROMS) do
         if (value == from) then from = FROMS[(i % table.getn(FROMS)) + 1]; break; end
@@ -778,6 +828,7 @@ local function buildTools()
       offset = 0;
       I.Refresh();
     end });
+  x = ROW_RIGHT - M.FitWidth(string.format(UMM_M_IN_TAKEALL, 100), TOP_W[6], 12, 14);
   M.Edit(UMMModernInboxSearch, f, LIST_X, 34, x - GAP - LIST_X, 22, { hint = UMM_M_IN_SEARCH, text = function(e)
     search = string.lower(e:GetText() or "");
     offset = 0;
@@ -792,15 +843,20 @@ local function buildTools()
 
   -- the bottom row from the left: the Delete emptied toggle, Delete, then Return
   local y = LIST_Y + BAR_H + 24;
-  M.Button(UMMModernInboxClean, f, LIST_X, y, 134, 24, { text = UMM_M_IN_CLEAN, icon = "CheckboxOn", iconSize = 14,
+  local w = M.FitWidth(UMM_M_IN_CLEAN, 134, 12, 14);
+  M.Button(UMMModernInboxClean, f, LIST_X, y, w, 24, { text = UMM_M_IN_CLEAN, icon = "CheckboxOn", iconSize = 14,
     size = 12, style = "quiet", tip = { UMM_M_IN_CLEAN, UMM_M_IN_CLEAN_TIP }, click = function()
       UMMSettings:Set("CheckTakeDeleteEmpty", UMMSettings:Get("CheckTakeDeleteEmpty") == false);
       drawButtons();
     end });
-  M.Button(UMMModernInboxDelete, f, LIST_X + 138, y, 98, 24, { text = UMM_M_RD_DELETE, icon = "Trash", iconSize = 14,
+  x = LIST_X + w + GAP;
+  w = M.FitWidth(string.format(UMM_M_IN_DELETE, 100), 98, 12, 14);
+  M.Button(UMMModernInboxDelete, f, x, y, w, 24, { text = UMM_M_RD_DELETE, icon = "Trash", iconSize = 14,
     size = 12, style = "danger", tip = { UMM_M_RD_DELETE, UMM_M_IN_DELETE_TIP }, click = function() run("delete"); end });
-  M.Button(UMMModernInboxReturn, f, LIST_X + 240, y, 98, 24, { text = UMM_M_RD_RETURN, icon = "Reload", iconSize = 14,
-    size = 12, style = "quiet", tip = { UMM_M_RD_RETURN, UMM_M_IN_RETURN_TIP }, click = function() run("return"); end });
+  x = x + w + GAP;
+  w = M.FitWidth(string.format(UMM_M_IN_RETURN, 100), 98, 12, 14);
+  M.Button(UMMModernInboxReturn, f, x, y, w, 24, { text = UMM_M_RD_RETURN, icon = "Reload", iconSize = 14,
+    size = 12, style = "quiet", tip = { UMM_M_RD_RETURN, UMM_M_IN_RETURN_TIP }, click = returnTicked });
 end
 
 local function buildReader()
@@ -854,14 +910,18 @@ local function buildReader()
   M.Button(UMMModernReaderCOD, r, 8, 340, 150, 22, { text = UMM_M_RD_PAY, icon = "CheckboxOff", iconSize = 14, size = 12,
     style = "quiet", tip = { UMM_M_RD_PAY, UMM_M_RD_PAY_TIP }, click = function() payCOD = not payCOD; drawReader(); end });
 
-  local y = H - 30;
-  M.Button(UMMModernReaderTake, r, 8, y, 64, 24, { text = UMM_M_RD_TAKE, size = 12, style = "action",
+  local widths, size = M.RowWidths(READER_W, { UMM_M_RD_TAKE, UMM_M_RD_REPLY, UMM_M_RD_RETURN, UMM_M_RD_DELETE }, 12);
+  local x, y = 8, H - 30;
+  M.Button(UMMModernReaderTake, r, x, y, widths[1], 24, { text = UMM_M_RD_TAKE, size = size, style = "action",
     tip = { UMM_M_RD_TAKE, UMM_M_RD_TAKE_TIP }, click = readerTake });
-  M.Button(UMMModernReaderReply, r, 76, y, 64, 24, { text = UMM_M_RD_REPLY, size = 12, style = "choice",
+  x = x + widths[1] + GAP;
+  M.Button(UMMModernReaderReply, r, x, y, widths[2], 24, { text = UMM_M_RD_REPLY, size = size, style = "choice",
     click = function() if (current) then MM:ReplyToMail(current); end end });
-  M.Button(UMMModernReaderReturn, r, 144, y, 66, 24, { text = UMM_M_RD_RETURN, size = 12, style = "quiet",
+  x = x + widths[2] + GAP;
+  M.Button(UMMModernReaderReturn, r, x, y, widths[3], 24, { text = UMM_M_RD_RETURN, size = size, style = "quiet",
     tip = { UMM_M_RD_RETURN, UMM_M_IN_RETURN_TIP }, click = readerReturn });
-  M.Button(UMMModernReaderDelete, r, 214, y, 64, 24, { text = UMM_M_RD_DELETE, size = 12, style = "danger",
+  x = x + widths[3] + GAP;
+  M.Button(UMMModernReaderDelete, r, x, y, widths[4], 24, { text = UMM_M_RD_DELETE, size = size, style = "danger",
     click = readerDelete });
   hideReaderDetail();
 end

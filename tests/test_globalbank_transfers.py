@@ -179,6 +179,10 @@ assert.equal(state.list[0].state, 'moved');
 list.push({name: 'Zuuzuuhehtne', server: 'Kadmos', roster: ['Zuuzuuhehtne'], saved: saved(after + 2 * H)});
 changes = plain(GBT.evidence(state.list, list, {now: after + 3 * H}));
 assert.deepEqual(changes.map(change => change.state), ['done']);
+// ... also where the helper wrote the time as a Finnish Windows does (before 1.6.16)
+const finnish = list.map(item => ({...item, saved: item.saved.replace(':', '.')}));
+assert.match(finnish.at(-1).saved, / \d\d\.\d\d$/);
+assert.deepEqual(plain(GBT.evidence(state.list, finnish, {now: after + 3 * H})), changes);
 state = GBT.applyChanges(state, GBT.cleanChanges(changes), after + 3 * H).state;
 assert.deepEqual([state.list[0].state, state.list[0].done], ['done', new Date(after + 2 * H).toISOString()]);
 assert.deepEqual(plain(GBT.evidence(state.list, list, {now: after + 3 * H})), []);

@@ -385,6 +385,15 @@ Kitty.CommandConditionFrame.open = function(commandList, index, callbackFunc)
 	KittyCommandConditionFrame:Show();
 end;
 
+-- Minus on a condition. The plus buttons are on the rows, so the last one leaves an empty row in its place.
+Kitty.CommandConditionFrame.removeRow = function(index)
+	local list = Kitty.CommandConditionFrame.targetConditionList;
+	list:remove(index);
+	if(#list == 0) then
+		table.insert(list, {["conditionType"]=""});
+	end
+end;
+
 Kitty.CommandConditionFrame.save = function()
 	-- Merge
 	local mergedList = Kitty.CommandConditionFrame.merge(Kitty.CommandConditionFrame.targetConditionList);
