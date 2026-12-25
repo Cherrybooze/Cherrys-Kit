@@ -192,6 +192,31 @@ class BroadCacheTests(unittest.TestCase):
         self.lua.execute('now=220+3*86400')
         self.assertEqual(len(self.lua.globals().C.List()), 2)
 
+    def test_the_outbox_of_the_character_before_is_not_taken_over(self):
+        # After a character change the game still holds the last one's value while the new one's
+        # save file has none.
+        self.lua.execute('r=C.Begin({});C.Observe(r,listing())')
+        self.outbox()
+        self.lua.execute('function UnitName() return "Other" end')
+        self.reload()
+        self.assertIsNone(self.lua.globals().AAH_BroadOutbox)
+        self.assertEqual(len(self.lua.globals().C.List()), 0)
+        self.lua.execute('r=C.Begin({});C.Observe(r,listing(nil,"Mine"))')
+        wire = self.outbox()
+        self.assertEqual(wire['charName'], 'Other')
+        self.assertEqual([entry['data']['seller'] for entry in wire['entries']], ['Mine'])
+
+    def test_a_name_not_known_yet_at_login_is_waited_for(self):
+        self.lua.execute('r=C.Begin({});C.Observe(r,listing())')
+        sent = self.lua.globals().C.Flush()
+        self.lua.execute('AAH.BroadCache.RuntimePending=nil;known=UnitName;function UnitName() return nil end')
+        self.reload()
+        self.assertEqual(len(self.lua.globals().C.List()), 0)
+        self.assertEqual(self.lua.globals().C.Flush(), sent)
+        self.lua.execute('UnitName=known')
+        self.assertEqual(len(self.lua.globals().C.List()), 1)
+        self.assertEqual(self.lua.globals().C.Flush(), sent)
+
     def test_an_auction_leaves_when_its_time_is_up(self):
         self.lua.execute('''
           beat=1800000000;now=110;C.RefreshClock()

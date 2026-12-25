@@ -334,8 +334,8 @@ Filters.Register({coms = AAHLocale.Commands.EGGAPTITUDE, func = Filters.EggAptit
 Filters.Register({coms = "-", func = Filters.Empty})
 
 function Filters.Vendor(param, listing)--Search for items that can be vendored for a profit
-	if listing.isBuyer or listing.worth == 0 then
-		return false
+	if listing.isBuyer or listing.worth == 0 or (listing.moneyMode or "copper") ~= "copper" then
+		return false -- a vendor pays in gold
 	end
 	local minprofit = 1
 	if param[2] then
@@ -345,9 +345,10 @@ function Filters.Vendor(param, listing)--Search for items that can be vendored f
 	if param[3] then
 		maxtime = tonumber(string.match(param[3], "%d+")) or 4320
 	end
-	if listing.worth > listing.buyppu and listing.buyppu > 0 then
+	-- not bidppu and buyppu: with "white value" on they are prices for a part of the item
+	if listing.buyoutPrice > 0 and listing.worth - listing.buyoutPrice / listing.count >= minprofit then
 		return true
-	elseif listing.worth - listing.bidppu >= minprofit and listing.leftTime <= maxtime then
+	elseif listing.worth - listing.bidPrice / listing.count >= minprofit and listing.leftTime <= maxtime then
 		return true
 	end
 	return false
@@ -369,12 +370,17 @@ function Filters.Bargain(param, listing)--Search for items that can be reauction
 	if param[3] then
 		maxtime = tonumber(string.match(param[3], "%d+")) or 4320
 	end
-	if avgcost * percent >= listing.bidppu and maxtime >= listing.leftTime then
-		return true
-	elseif avgcost * percent >= listing.buyppu and listing.buyppu > 0 then
+	avgcost = avgcost / AAH.Tools.GetWhiteValue(listing.itemid) -- as bidppu and buyppu are
+	local function cheap(price)
+		if listing.itemid == 200000 then
+			return price * percent >= avgcost -- gold: how much of it for one diamond
+		end
+		return price <= avgcost * percent
+	end
+	if cheap(listing.bidppu) and maxtime >= listing.leftTime then
 		return true
 	end
-	return false
+	return listing.buyppu > 0 and cheap(listing.buyppu)
 end
 Filters.Register({coms = AAHLocale.Commands.BARGAIN, func = Filters.Bargain, desc = AAHLocale.Messages.COMMAND_BARGAIN_DESCRIPTION})
 
@@ -513,8 +519,21 @@ function Filters.CheckFilter(listing)
 end
 
 
+-- Is the phrase in this line? As it was typed; pattern is the same as a Lua pattern (nil if it has
+-- none of their characters), which 6.0.2 took it for. A pattern with a mistake in it finds nothing.
+local function inLine(line, phrase, pattern)
+	line = AAH.Tools.StringLower(line)
+	if string.find(line, phrase, 1, true) then
+		return true
+	elseif not pattern then
+		return false
+	end
+	local ok, found = pcall(string.find, line, pattern)
+	return ok and found ~= nil
+end
+
 function Filters.SearchInTooltip(searchString, listing)
-	local lowerString = AAH.Tools.StringLower(string.gsub(searchString, "-", "%%-"))
+	local lowerString = AAH.Tools.StringLower(searchString)
 	local text
 	if string.sub(lowerString, 1, 1) == "$" then
 		lowerString = lowerString.."/"
@@ -530,20 +549,17 @@ function Filters.SearchInTooltip(searchString, listing)
 			return Filters.Registered[param[1]](param, listing)
 		end
 	else
+		local pattern = string.find(lowerString, "[%^%$%(%)%%%.%[%]%*%+%?]") and string.gsub(lowerString, "-", "%%-") or nil
 		for i = 1, 40 do
 			--Search for text in left sides
 			text = getglobal("AAH_TooltipTextLeft"..i):GetText()
-			if text ~= nil and getglobal("AAH_TooltipTextLeft"..i):IsVisible() then
-				if string.find(AAH.Tools.StringLower(text), lowerString) then
-					return true
-				end
+			if text ~= nil and getglobal("AAH_TooltipTextLeft"..i):IsVisible() and inLine(text, lowerString, pattern) then
+				return true
 			end
 			--Search for text in right sides
 			text = getglobal("AAH_TooltipTextRight"..i):GetText()
-			if text ~= nil and getglobal("AAH_TooltipTextRight"..i):IsVisible() then
-				if string.find(AAH.Tools.StringLower(text), lowerString) then
-					return true
-				end
+			if text ~= nil and getglobal("AAH_TooltipTextRight"..i):IsVisible() and inLine(text, lowerString, pattern) then
+				return true
 			end
 		end
 	end

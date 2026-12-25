@@ -78,24 +78,11 @@ class SnapshotUITests(unittest.TestCase):
         self.assertEqual(len(self.lua.globals().requests),0)
 
     def test_integrated_snapshot_scan_target_refresh_and_complete_rescan_cleanup(self):
-        self.lua.execute('''
-          now=100;perCharacter={}
-          function GetTime()return now end;function UnitName()return "Tester"end;function GetServerName()return "Realm"end
-          function SaveVariables()error("shared save forbidden")end
-          function SaveVariablesPerCharacter(name)perCharacter[name]=true end
-          GlobalBank={ReadBeat=function()GlobalBank_AAHCacheProtocol=1;return 1700000000+now end}
-          function loadfile()return nil,"no prior mirror"end
-        ''')
+        self.lua.execute('perCharacter={};function SaveVariables()error("shared save forbidden")end')
         self.lua.execute((SOURCE/'AAH_BroadCache.lua').read_text(encoding='utf-8-sig'))
-        self.lua.execute('AAH.BroadCache.Init();now=130;assert(AAH.BroadCache.State()=="running")')
+        self.lua.execute('AAH.BroadCache.Init();now=now+30;assert(AAH.BroadCache.State()=="running")')
         self.lua.execute((SOURCE/'AAH_BroadUI.lua').read_text(encoding='utf-8-sig'))
         self.lua.execute('''
-          local nativeInfo=GetAuctionBrowseItemInfo
-          function GetAuctionBrowseItemInfo(page,index)
-            local fields={nativeInfo(page,index)}
-            if fields[1]then fields[1]=tostring((page-1)*50+index);return unpack(fields)end
-          end
-          function GetAuctionBrowseItemLink(id)return "item:"..current[tonumber(id)].id end
           makeRecords(1300,2);start();drain()
           local b=AAH.Browse;local ui=AAH.BroadUI
           assert(#b.Scan.items==1300 and b.DataView=="broad")
@@ -106,7 +93,7 @@ class SnapshotUITests(unittest.TestCase):
           assert(b.DataView=="normal" and not b.Scan.broad and ui.views.broad.scan==broad)
           assert(b.LastSearch.name==target.name)
           assert(b.Scan.items[1]._nativeGeneration==b.NativeGeneration and not b.Scan.items[1].readonly)
-          for i=1,100 do table.remove(records,1)end
+          for i=1,100 do table.remove(auctions,1)end
           start();drain()
           assert(b.DataView=="broad" and #b.Scan.items==1200)
           ui.Switch("normal")
@@ -275,34 +262,36 @@ class SnapshotUITests(unittest.TestCase):
           AAH.Main.sessionOpen=false;ui.UpdateHelperState();assert(not AAH_BrowseBroadSearchButton.enabled)
         ''')
 
-    def test_pay_entry_points_reject_snapshots_closed_sessions_and_stale_confirmations(self):
+    def test_only_a_result_of_the_latest_search_can_be_paid_for(self):
         self.lua.execute('''
-          StaticPopupDialogs={};AAH_SavedSettings.BidAlertLimit=1000
-          payments={};popups={}
-          function StaticPopup_Show(name)popups[#popups+1]=name end
+          StaticPopupDialogs={};AAH_SavedSettings.BidAlertLimit=1000;asked={}
+          function StaticPopup_Show(name)asked[#asked+1]=name end
           function GetPlayerMoney()return 100000 end
-          function AuctionBrowseBuyItem(...)payments[#payments+1]={...}end
-          function AuctionBidBuyItem(...)payments[#payments+1]={bid=true,...}end
+          AAH.Tools.AuctionOver=function()end
         ''')
         self.lua.execute((SOURCE/'AAH_CustomPay.lua').read_text(encoding='utf-8-sig'))
         self.lua.execute('''
           local p,b=AAH.Pay,AAH.Browse
-          local broad=attach(true);broad.query={};local m=AAH.BroadUI.Remember(broad,quote("snapshot-native",200))
-          p.PayAuction(m,100,true,0);p.BidItem(0,m.auctionid,100);p.BuyItem(0,m.auctionid)
-          assert(#payments==0 and #popups==0)
-          local normal=attach(false);local q=quote("live",200);normal.items={q};normal.byId.live=q
-          p.PayAuction(q,100,true,0);assert(#popups==1)
-          b.NativeGeneration=2;p.BuyItem(0,"live");assert(#payments==0)
-          -- The native ID can be reused by a different search. An old popup still cannot pay it.
-          local replacement=quote("live",220);replacement._nativeGeneration=2;normal.byId.live=replacement
-          p.BuyItem(0,"live");assert(#payments==0)
-          p.PayAuction(replacement,110,true,0);p.BuyItem(0,"live");assert(#payments==1)
-          AAH.Main.sessionOpen=false;p.PayAuction(replacement,110,false,0);p.BidItem(0,"live",110);p.BuyItem(0,"live")
-          assert(#payments==1)
-          -- The bidder tab uses its own native API and remains independent.
-          p.BidItem(1,"bid-id",10);assert(#payments==2 and payments[2].bid)
+          local function nothing(item,asks)
+            p.PayAuction(item,100,true,0);p.PayAuction(item,100,false,0);p.Send({Type=0,Item=item,Bid=100,Buy=200});ticks(1)
+            assert(#asked==asks and #purchases==0)
+          end
+          local broad=attach(true);broad.query={}
+          nothing(AAH.BroadUI.Remember(broad,quote("snapshot-native",200)),0)
+          makeRecords(3,1);start(nil,nil,nil,false);drain()
+          local first=b.Scan.items[1]
+          p.PayAuction(first,1,true,0)
+          assert(#asked==1)
+          -- The next search gives the same place to another auction. The old question cannot pay it.
+          table.remove(auctions,3);start(nil,nil,nil,false);drain()
+          local second=b.Scan.items[1]
+          assert(first.auctionid==second.auctionid and first.name~=second.name)
+          nothing(first,1)
+          p.PayAuction(second,1,true,0);p.Send({Type=0,Item=second,Buy=second.buyoutPrice});tick()
+          assert(#asked==2 and #purchases==1 and purchases[1].auction.name==second.name)
+          purchases={};AAH.Main.sessionOpen=false
+          nothing(b.Scan.items[1],2)
         ''')
-
 
 if __name__ == '__main__':
     unittest.main()

@@ -1,16 +1,14 @@
 local History = {
     PriceHistoryQueue={},
+    Requests={}, -- asked for and not answered yet, oldest first (History.Request)
 
 	TooltipHeight = 0,
 	TooltipWidth = 0,
-	Processing = true,
+	Processing = true, -- false while the history window needs the game's list: no background requests
 
     ItemMaxDisplay = 10,
-    AutoPriceHistoryTrigger=false,
 
-    BrowseItemLink = nil,
-    BrowseHistoryTrigger = false,
-    PriceHistoryProcessed = true,
+    PriceHistoryProcessed = true, -- no request is out
 }
 AAH.History = History
 
@@ -61,9 +59,30 @@ function History.RemoveItem(itemid)
     end
 end
 
-function History.RequestHistoryPopup(auctionid,itemid)
-    History.Processing = false
-    History.curItem = itemid
+-- Cherry's Kit: the game answers price history requests in the order they were sent, with
+-- AUCTION_HISTORY_SHOW (there were sales) or AUCTION_HISTORY_HIDE (none), and neither event says for
+-- which item. So every request is noted, and an answer belongs to the oldest one. The sales in an
+-- answer name their item, which sorts the list out again if an answer ever gets lost.
+-- kind: "browse" (read in the background for the price colours), "sell" (the item in the sell
+-- slot) or "popup" (a History button).
+local ANSWER_TIMEOUT = 10
+
+local function forgetOld()
+    local now = GetTime()
+    while History.Requests[1] and now - History.Requests[1].at > ANSWER_TIMEOUT do
+        local request = table.remove(History.Requests, 1)
+        if request.kind == "popup" then
+            History.Processing = true
+        end
+    end
+    History.PriceHistoryProcessed = #History.Requests == 0
+end
+
+function History.Request(kind, itemid, name, auctionid)
+    forgetOld()
+    table.insert(History.Requests, { kind = kind, itemid = itemid, name = name, at = GetTime() })
+    History.PriceHistoryProcessed = false
+    History.RequestedAt = AAH.Browse.Pace.clock -- paging waits for the answer
     if auctionid then
         AuctionBrowseHistoryRequest(auctionid)
     else
@@ -71,42 +90,79 @@ function History.RequestHistoryPopup(auctionid,itemid)
     end
 end
 
-function History.UpdateSellItemHistory(itemid)
-    History.AutoPriceHistoryTrigger = true
-    History.curItem = itemid
-    AuctionItemHistoryRequest()
+function History.RequestHistoryPopup(auctionid,itemid,name)
+    History.Processing = false
+    History.Request("popup", itemid, name, auctionid)
+end
+
+function History.UpdateSellItemHistory(itemid,name)
+    History.Request("sell", itemid, name)
+end
+
+-- The request an answer belongs to; name is the item in it, nil when it has no sales.
+local function takeRequest(name)
+    local found = 1
+    if name then
+        local money = AAH.Tools.MoneyAuction(name)
+        found = 0
+        for i, request in ipairs(History.Requests) do
+            if request.name == name or money and request.itemid == money then
+                found = i
+                break
+            end
+        end
+    end
+    local request = History.Requests[found]
+    for _ = 1, found do
+        table.remove(History.Requests, 1) -- those before it were never answered
+    end
+    History.PriceHistoryProcessed = #History.Requests == 0
+    return request
+end
+
+local function onAnswer(name)
+    local request = takeRequest(name)
+    if not request then return end
+
+    if name then
+        History.Queue_AddHistory(request.itemid)
+    end
+    if request.kind == "sell" then
+        AAH.Sell.HistoryAnswered(request.itemid)
+    end
+    if request.kind == "popup" or request.kind == "sell" and AAH_HistoryList:IsVisible() then
+        -- the window reads the game's list, which now holds this item
+        if name then
+            History.curItem = request.itemid
+            History.List_Show()
+        else
+            AAH_HistoryList:Hide()
+            History.Processing = true
+        end
+    end
+    if request.kind == "popup" and not name then
+        SendSystemMsg(AAHLocale.Messages.HISTORY_NO_DATA, true)
+    end
 end
 
 function AAH.Events.AUCTION_HISTORY_SHOW()
-    if History.AutoPriceHistoryTrigger == true then
-		History.AutoPriceHistoryTrigger = false
-		History.Queue_AddHistory(History.curItem)
-		AAH.Sell.AutoFillPriceFields()
-		return
-	elseif History.BrowseHistoryTrigger == true then
-		History.BrowseHistoryTrigger = false
-		History.Queue_AddHistory(History.curBrowseItem)
-		History.PriceHistoryProcessed = true
-		return
-	else
-		History.Queue_AddHistory(History.curItem)
-		History.List_Show()
-	end
+    onAnswer((GetAuctionHistoryItemInfo(1)))
 end
 
 function AAH.Events.AUCTION_HISTORY_HIDE()
-	History.PriceHistoryProcessed = true
-	if not History.Processing then
-		SendSystemMsg(AAHLocale.Messages.HISTORY_NO_DATA, true)
-	end
+    onAnswer(nil)
+end
+
+-- The auction house was closed and opened again: what was asked before is not answered any more.
+function History.Forget()
+    History.Requests = {}
+    History.PriceHistoryProcessed = true
+    History.Processing = not AAH_HistoryList:IsVisible()
 end
 
 ----------------------------------
 function History.ClearQueue()
-	History.BrowseHistoryTrigger = false
-	History.PriceHistoryProcessed = true
-	History.Processing = true
-	History.AutoPriceHistoryTrigger = false
+	History.Processing = not AAH_HistoryList:IsVisible()
     History.PriceHistoryQueue={}
     History.QueueSeen={}
 end
@@ -132,14 +188,14 @@ end
 
 function History.Queue_Process()
     if #(History.PriceHistoryQueue) > 0 then
+		if not History.PriceHistoryProcessed then
+			forgetOld()
+		end
 		if History.PriceHistoryProcessed then
 			local queueItem = table.remove(History.PriceHistoryQueue)
-			if queueItem and queueItem.auctionid ~= nil and queueItem.link ~= nil then
-				History.PriceHistoryProcessed = false
-				History.BrowseHistoryTrigger = true
-                History.curBrowseItem = queueItem.itemid
-                History.RequestedAt = AAH.Browse.Pace and AAH.Browse.Pace.clock -- Cherry's Kit: paging waits for the answer
-				AuctionBrowseHistoryRequest(queueItem.auctionid)
+			-- an auction that was sold meanwhile cannot be asked about: the game would not answer
+			if queueItem.itemid and queueItem.link and AAH.Browse.NativeAuction(queueItem.auctionid) then
+				History.Request("browse", queueItem.itemid, queueItem.name, queueItem.auctionid)
 			end
 		end
 	end
@@ -191,7 +247,7 @@ end
 
 local function getAuctionHistoryInfo(itemid, index)
     local e={}
-    local month,day,hour,minute
+    local _,month,day,hour,minute
     e.name, e.count, e.rarity, e.icon, e.seller, e.buyer, _, e.price, month,day,hour,minute = GetAuctionHistoryItemInfo(index)
 
     if itemid==200000 or itemid==200003 then
@@ -199,15 +255,7 @@ local function getAuctionHistoryInfo(itemid, index)
         e.name = TEXT("Sys"..itemid.."_name")
     end
 
-    local hash = ""
-    hash = hash.. month
-    hash = hash.. day
-    hash = hash.. hour
-    hash = hash.. minute
-    hash = hash.. e.count
-    hash = hash.. e.seller
-    hash = hash.. e.buyer
-    hash = hash.. e.price
+    local hash = month..day..hour..minute..e.count..e.seller..e.buyer..e.price
 
     e.date = string.format("%02d/%02d %02d:%02d", month,day,hour,minute)
     e.ppu = e.price / e.count
@@ -247,11 +295,8 @@ function History.Queue_AddHistory(itemid)
             end
         end
     else
-        AAH_SavedHistoryTable[itemid] = {}
-        _,_,AAH_SavedHistoryTable[itemid].rarity,
-            AAH_SavedHistoryTable[itemid].icon = GetAuctionHistoryItemInfo(1)
-        AAH_SavedHistoryTable[itemid].avg = 0
-        AAH_SavedHistoryTable[itemid].history = {}
+        local _, _, rarity, icon = GetAuctionHistoryItemInfo(1)
+        AAH_SavedHistoryTable[itemid] = { rarity = rarity, icon = icon, avg = 0, history = {} }
     end
 
     AAH_SavedHistoryTable[itemid].history = AAH_SavedHistoryTable[itemid].history or {}
@@ -347,18 +392,19 @@ function History.UpdateHistoryEntries()
     if DontSaveHistory() then
         for id, h in pairs(AAH_SavedHistoryTable) do
             if id~="_TABLEBUILD" then
-                h.hash = nil
-                h.history_count = nil
-                if h.history and #h.history<10 then
-                    h.history_count = #h.history
+                -- without the single sales their number is kept (nil = 10); it can only be
+                -- counted while they are still there
+                if h.history then
+                    h.history_count = #h.history<10 and #h.history or nil
                 end
+                h.hash = nil
                 h.history = nil
             end
         end
     else
         for id, h in pairs(AAH_SavedHistoryTable) do
             if id~="_TABLEBUILD" then
-                while h.history and #h.history >= AAH_SavedSettings.HistoryMaxSaved do
+                while h.history and #h.history > AAH_SavedSettings.HistoryMaxSaved do
                     table.remove(h.history, #h.history)
                 end
             end
@@ -383,11 +429,11 @@ function History.List_Show()
 
     local numhistory = base.history and #(base.history) or GetAuctionHistoryItemNums()
     if numhistory == 0 then
-        SendSystemMsg("no history available") -- TODO: localize
+        SendSystemMsg(AAHLocale.Messages.HISTORY_NO_DATA, true)
         AAH_HistoryList:Hide()
         return
     end
-
+    History.Processing = false
 
     local summary = AAHLocale.Messages.HISTORY_SUMMARY_MINMAX
     summary = string.gsub(summary, "<MINIMUM>", "|cffffd200"..AAH.Tools.FormatNumber(base.min / white).."|r")
@@ -483,7 +529,6 @@ function History.List_UpdateItems()
 end
 
 function History.List_OnClose()
-    History.BrowseItemLink = nil
     History.Processing = true
 end
 

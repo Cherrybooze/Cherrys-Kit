@@ -219,12 +219,10 @@ end)
 
 local function ItemButton_OnClick(bagindex, itemlink)
 	AAH.Sell.ClearItem()
-	if not AAH_HistoryList:IsVisible() then
-		if itemlink then
-			AAH.HookItemLink = itemlink
-		elseif bagindex then
-			AAH.HookItemLink = GetBagItemLink(bagindex)
-		end
+	if itemlink then
+		AAH.HookItemLink = itemlink
+	elseif bagindex then
+		AAH.HookItemLink = GetBagItemLink(bagindex)
 	end
 end
 

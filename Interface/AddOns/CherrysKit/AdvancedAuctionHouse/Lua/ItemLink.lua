@@ -614,9 +614,7 @@ function ItemLink.CalculateItemLinkHash(num)
         a = xor(a, d)
     end
 
-    hash = loword(a)
-
-    return hash
+    return loword(a)
 end
 --[[ ] Runes of Magic item link hash calculation code ]]
 

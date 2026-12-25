@@ -48,6 +48,26 @@ Install the Full ZIP into the game's Interface/AddOns folder, merge CherrysKit, 
 | CG4 | On the Clicks page set **Bindings for** to All classes and pick a button this class has a binding for. | The page shows the binding for all classes, with "(this class has its own)" in orange. A click on a member still does what this class has. |
 | CG5 | In a party with an augur or druid, have them swap to a class pair without either. | Their mana bar goes away, and comes back when they swap back. |
 
+## Searching, buying and selling at the auctioneer (Advanced AuctionHouse 6.2.7, not yet released)
+
+`tests/test_aah_search_scan.py`, `test_aah_house.py` and `test_aah_random_use.py` run the whole addon against a stand-in for the auction house (`tests/aah_client.py`) with the rules of the game's client and server: their pauses, searches dropped without a message, auctions sold by others, lists that move up. The real server's speed and messages still need these checks.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| AH1 | Search for a word, and as soon as its list shows, search for another one. Do that five times in a row. | Each result comes within about 7 seconds and holds only the new word's items. The list of the search before never comes up again. |
+| AH2 | Search a category with several pages. | A page about every 6 seconds until the list is complete, without "Currently busy. Please try again later." |
+| AH3 | Press **Stop** while the search still says that it is searching, then search for something else at once. | The new result comes, a few seconds later if the server was slow. |
+| AH4 | Type a minimum level only and search. | All items have that level or a higher one. |
+| AH5 | Press **Buyout**, leave the question open, select another auction and press **Buyout** again. Say yes. | The question names the second auction, and that one is bought. Its row goes, and the next one is selected. |
+| AH6 | Have a friend or a second character buy an auction from your list, then press **Buyout** on it. | "This auction is over: sold or cancelled." Its row goes, and your gold stays. |
+| AH7 | Select an auction that someone has bid on and press **Bid** with the amount the addon fills in. | The game takes it. |
+| AH8 | Press **History** for an item while the list is still loading, then for another one. | The window shows the item you pressed it for, and never opens by itself. |
+| AH9 | **Auctions** tab: sort the list by a column, scroll, click an auction and cancel it. | The mail brings back the item you clicked. |
+| AH10 | **Bids** tab: click a line and wait until another auction in the list ends. | The line you clicked stays selected. |
+| AH11 | Put an item into the sell slot that you sold for diamonds last time, with gold chosen, and then with diamonds. | The last price is filled in only for diamonds. |
+| AH12 | Filter by the keyword `+6`, then by `(`. | Items with that in their name or tooltip, and no error. |
+| AH13 | Click a saved search while another search runs. | It starts right after the running one is stopped. |
+
 ## Saved settings, tick boxes and texts (AuctionHouse 6.2.7, Mail Mod ck19, zBag ck23, ZShop ck7, LogNextChar 1.4.2, Cherry's Info 1.0.5, not yet released)
 
 `tests/test_saved_data.py`, `test_check_boxes.py`, `test_every_file_loads.py` and `test_pbinfo_chat_and_counts.py` run these in the simulated client, with the client's rule for saved tables.

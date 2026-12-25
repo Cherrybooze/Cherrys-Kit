@@ -44,6 +44,11 @@ local function size(frame)
 	return string.format("%s x %s", ok1 and tostring(math.floor((w or 0) + 0.5)) or "?", ok2 and tostring(math.floor((h or 0) + 0.5)) or "?")
 end
 
+function Kit.PauseText()
+	local delay = AAH.Browse.PageDelay()
+	return delay > 0 and delay .. " s" or "auto"
+end
+
 function Kit.Probe()
 	say("probe " .. AAH.Manifest.Version .. ", files from " .. tostring(AAH.Manifest.Root))
 	local kitPath = CherrysKit_Paths and CherrysKit_Paths.AdvancedAuctionHouse
@@ -92,9 +97,8 @@ function Kit.Probe()
 		end
 	end
 	local pace = AAH.Browse.Pace
-	say(string.format("page pace: %.2f s between pages%s, last search %d pages in %.1f s, %d refused, %d busy, %d re-sorts, rarity range %s-%s",
-		AAH.Browse.PageDelay(), (tonumber(AAH_SavedSettings and AAH_SavedSettings.PageDelay) or 0) > 0 and " (fixed)" or " (learned)",
-		pace.pages, pace.time, pace.refusals, pace.busy, pace.sorts, tostring(AAH.Browse.RarityMin), tostring(AAH.Browse.RarityMax)))
+	say(string.format("pause between pages: %s, last search %d pages in %.1f s, %d refused, %d re-sorts, rarity range %s-%s",
+		Kit.PauseText(), pace.pages, pace.time, pace.refusals, pace.sorts, tostring(AAH.Browse.RarityMin), tostring(AAH.Browse.RarityMax)))
 	local okI, items = pcall(GetAuctionBrowseMaxItems)
 	local okP, pages = pcall(GetAuctionBrowseMaxPages)
 	say("last search, server says: " .. tostring(okI and items) .. " items in " .. tostring(okP and pages) ..
@@ -142,8 +146,7 @@ function Kit.Slash(editBox, msg)
 		if v then
 			AAH_SavedSettings.PageDelay = (v > 0) and math.max(2, math.min(10, v)) or 0
 		end
-		say("pause between result pages: " .. ((AAH_SavedSettings.PageDelay > 0) and (AAH_SavedSettings.PageDelay .. " s") or
-			string.format("auto (now %.1f s)", AAH.Browse.PageDelay())))
+		say("pause between result pages: " .. Kit.PauseText())
 	elseif command == "stats" then
 		AAH_SavedSettings.StatsColumn = (rest ~= "off")
 		AAH.Layout.Apply(AAH.Layout.Size())

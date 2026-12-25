@@ -16,10 +16,10 @@ KS.CONTROLS = {
 		tip = "Each stat line of an item, short (Str20 Patt120). Needs a window wider than 916." },
 	{ name = "FilterSpeed", kind = "slider", default = 6, min = 1, max = 50, step = 1, tab = "AAH_SettingsFilterSpeed",
 		label = M.SETTINGS_FILTER_SPEED, tipHeader = M.SETTINGS_FILTER_SPEED_HEADER, tip = M.SETTINGS_FILTER_SPEED_TEXT },
-	-- stored in seconds; the slider counts half seconds, 0 = learn the pace
+	-- stored in seconds; the slider counts half seconds, 0 = auto
 	{ name = "PageDelay", kind = "slider", default = 0, min = 0, max = 20, step = 1,
 		label = "Pause between result pages",
-		tip = "Auto starts at 6 seconds (the 6.0.2 pace), goes down to 4 while the server keeps up and backs off when it says \"Currently busy\". A fixed pause under 4 seconds may bring that message back." },
+		tip = "Auto asks for the next page as soon as the game allows it, 6 seconds after the last one. A longer pause is kept; a shorter one makes no difference." },
 	{ name = "UseMatWhiteValue", kind = "check", default = false, tab = "AAH_SettingsUseWhiteValue",
 		label = M.SETTINGS_PRICE_PER_UNIT_PER_WHITE, tipHeader = M.SETTINGS_PRICE_PER_UNIT_PER_WHITE_HEADER, tip = M.SETTINGS_PRICE_PER_UNIT_PER_WHITE_TEXT },
 	{ name = "AvgSuggest", kind = "check", default = false, tab = "AAH_SettingsAvgDefaultLastPrice",
@@ -65,10 +65,7 @@ end
 local function valueText(c, v)
 	if c.name == "PageDelay" then
 		local s = toSaved(c, v)
-		if s == 0 then
-			return string.format("Auto (now %.1f s)", AAH.Browse.PageDelay())
-		end
-		return string.format("%.1f s", s)
+		return s == 0 and "Auto" or string.format("%.1f s", s)
 	end
 	return tostring(v)
 end

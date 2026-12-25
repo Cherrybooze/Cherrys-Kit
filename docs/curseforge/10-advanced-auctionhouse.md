@@ -14,11 +14,11 @@
 
 **A bigger, smarter auction house: resizable window, an added-stats column, six filter dropdowns, stat ranges, and a Broad search for searches the server cuts short.**
 
-Advanced AuctionHouse 6.0.2 by Mavoc, TellTod, Noguai and Graves, updated to 6.2.6 for Cherry's Kit. Saved searches, price history and settings carry over from 6.0.2.
+Advanced AuctionHouse 6.0.2 by Mavoc, TellTod, Noguai and Graves, updated to 6.2.7 for Cherry's Kit. Saved searches, price history and settings carry over from 6.0.2.
 
 ## Recent changes
 
-- **6.2.7**: a session with the addon switched off in `/ck` no longer deletes its settings, price history and saved searches.
+- **6.2.7**: a search sent during the game's or the server's own pause was dropped without a word, and the old list came up as its result. Searches now wait for those pauses, and a minimum level alone finds items from that level on. A buyout question always pays for the auction it names, and says so when that one is over. Bids, cancels and price histories stay with the item you clicked while the lists change. Keywords are found as you type them. A session with the addon switched off in `/ck` no longer deletes its settings, price history and saved searches.
 - **6.2.6**: refreshed hub dependency, standalone compatibility and installation documentation; new patch version preserves the published 6.2.5 package.
 - **6.2.5**: the auction cache drops an item as soon as its auction ends, not only after two days.
 - **6.2.4**: items are read with the addon's own hidden tooltip instead of borrowing the game's skill-upgrade tooltip. This should end a brief black flash some players saw when raising a skill to its maximum, which still needs a check in game.
@@ -31,10 +31,10 @@ Advanced AuctionHouse 6.0.2 by Mavoc, TellTod, Noguai and Graves, updated to 6.2
 - **Six filters as dropdowns** (two columns): Keyword, 1-6 stats, green/yellow/orange stats, Tier/Plus/Durability at least, pet eggs, vendor profit, below average price, **Stat at least** and **Stat at most** for every stat (together they make a range). Each filter has a red X to clear it. Typed filters like `$str/30` or `$maxstr/425` still work.
 - **Rarity range**: two dropdowns, from Uncommon to Mythic and Item Shop (for example Epic to Legendary).
 - **Alt+click** an auction to search for every auction of that item.
-- **Broad search**, a second search button for searches the server cuts short. It splits your search, inside the keyword and category you picked, into smaller parts until each one fits, and gathers every auction it finds in one list, with a progress bar. Busy replies are retried; Stop, or closing the window, ends it. Stat, price and rarity filters narrow the list while it fills.
+- **Broad search**, a second search button for searches the server cuts short. It splits your search, inside the keyword and category you picked, into smaller parts until each one fits, and gathers every auction it finds in one list, with a progress bar. A part without an answer is asked for again; Stop, or closing the window, ends it. Stat, price and rarity filters narrow the list while it fills.
 - **Broad data**: what Broad search finds is kept as a list of last-seen prices, with how long ago each was seen, separate from your normal Search results. **Target search for this item** runs a fresh normal search for the one you picked, so you always bid and buy from live results.
 - The cache lives with the **Global Bank helper** (1.4.3 or later), which has to be running: it collects the results each time the game saves your character, keeps them in `Interface\GlobalBankHelper`, and drops an auction when it ends, or after two days. The shared SaveVariables.lua is never used. Without the helper the Broad search button stays grey, and its tooltip says why.
-- **Kinder to the server**: never asks for two things at once, paces pages automatically and slows down when the server says "Currently busy". Each tooltip is read once, so filter changes are about five times faster. Searches can go past the server's first 20 pages when it reports more.
+- **Kinder to the server**: never asks for two things at once, and waits for the game's and the server's own pauses before the next search or page, so none gets lost. Each tooltip is read once, so filter changes are about five times faster. Searches can go past the server's first 20 pages when it reports more.
 - If the server closes the auction connection, scanning pauses and goes on after you talk to the auctioneer again; the list stays open.
 - **Settings window** anywhere, no auctioneer needed: Stats column, filter speed, pause between pages, price per white, average price suggestion, bid confirmation limit, price history tooltip, reset window size, defaults.
 - Turn it off in Cherry's Kit to get the game's own auction window back. Safe with Reload UI.
@@ -49,7 +49,7 @@ From the original: browse with saved searches, bidding, selling with price sugge
 - `/aah help`: list of commands
 - `/aah size reset`, `/aah size 1150 600`: window size
 - `/aah stats off`: hide the Stats column
-- `/aah pagedelay 6`: fixed pause between pages (0 = automatic)
+- `/aah pagedelay 8`: a longer pause between pages (0 = automatic, 6 seconds)
 - `/aah probe`: what the addon sees in your client (send it with bug reports)
 
 ## Install

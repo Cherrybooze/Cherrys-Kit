@@ -24,6 +24,16 @@ Advanced AuctionHouse 6.0.2 by Mavoc, TellTod, Noguai and Graves, updated to 6.2
 
 ## Updated in 6.2.7
 
+**Every search gets its own answer.** The game makes a pause after each request, 4 seconds after a search and 6 after a next page, and the server one of 2 seconds after each answer. A search sent during either was dropped without a message, and the list of the search before came up as the new result. Searches and pages now wait for both, for the answer to a search you stopped, and for a purchase or a price history still on its way, and go out as soon as the game takes them. A minimum level alone finds items from that level on; the game itself takes it for a maximum. Auctions that are sold while the pages load no longer hold a search up.
+
+**You buy what the question names.** A question pays for the auction it was opened for, also when another one was selected or another search was made in the meantime. If that auction is over, a message says so, its row goes and nothing is paid. After a buyout exactly that row leaves the list and the next one is selected. The suggested bid is always high enough for the game, and a bid you typed stays when the price changes.
+
+**The Bids and Auctions tabs keep your selection.** Both lists move up when an auction ends. Bid, buyout and cancel go to the auction you clicked, or to none if it is gone. The last price you sold an item for comes back only in the currency it was in.
+
+**Price histories** can't end up under another item any more, and their window opens only when you ask for it.
+
+**Sorting and filters.** Sorting by a column the other way round is its exact reverse, equal rows keep their order, and auctions without a buyout come after the others. A keyword is found the way you type it, also with `+`, `(` or `.` in it. *Vendor profit* goes by the price of one item of a stack and leaves out auctions for diamonds. *Below average price* also works with **price per white** on, and for auctions of gold. A saved search starts while another one is still running.
+
 **Switched off in the hub, it keeps its data.** At logout the game writes only the saved tables an addon registered in that session and drops the others from the save file. This addon registered its tables once it had started, so one session with it switched off in `/ck` lost its settings, price history, last prices and saved searches. They are registered as the files load now. Simulated-client coverage only so far; it still needs an in-game check.
 
 ## Updated in 6.2.6
@@ -58,7 +68,7 @@ New in 6.2.2:
 
 - Broad-search progress is displayed below the footer status text, outside the item list.
 
-- The separate Broad search button subdivides capped or stalled queries within your selected keyword/category scope. Normal Search leaves the parameters unchanged. Broad search fetches the initial result first (up to two 500-item batches), then accumulates unique auctions from the queued parts. Busy/delayed responses retry until completed or stopped. Stat, price and rarity filters can narrow the cache while it fills. Stop or closing the auction window cancels scanning.
+- The separate Broad search button subdivides capped or stalled queries within your selected keyword/category scope. Normal Search leaves the parameters unchanged. Broad search fetches the initial result first (up to two 500-item batches), then accumulates unique auctions from the queued parts. A part whose answer does not come is asked for again until it is complete or you stop. Stat, price and rarity filters can narrow the cache while it fills. Stop or closing the auction window cancels scanning.
 - Names view keeps two complete stat names per line, native stat colours and the original item-row height. Values view remains compact. No artificial name abbreviation.
 - A native auction-session close leaves the cached browser open instead of hiding it. If the server closes the connection, network scanning pauses and resumes after talking to the auctioneer again. Explicit X/Escape still closes the window.
 
@@ -75,13 +85,13 @@ Also in 6.1.2:
 - **Six filters as dropdowns** (two columns): Keyword, 1-6 stats, green/yellow/orange stats, Tier/Plus/Durability at least, pet eggs, vendor profit, below average price, **Stat at least** and **Stat at most** for every stat (together they make a range). Each filter has a red X to clear it. Typed filters like `$str/30` or `$maxstr/425` still work.
 - **Rarity range**: two dropdowns, from Uncommon to Mythic and Item Shop (for example Epic to Legendary).
 - **Alt+click** an auction to search for every auction of that item.
-- **Kinder to the server**: never asks for two things at once, paces pages automatically and slows down when the server says "Currently busy". Each tooltip is read once, so filter changes are about five times faster. Searches can now go past the server's first 20 pages when it reports more.
+- **Kinder to the server**: never asks for two things at once, and waits for the game's and the server's own pauses before the next search or page, so none gets lost. Each tooltip is read once, so filter changes are about five times faster. Searches can now go past the server's first 20 pages when it reports more.
 - **Settings window** anywhere, no auctioneer needed: Stats column, filter speed, pause between pages, price per white, average price suggestion, bid confirmation limit, price history tooltip, reset window size, defaults.
 - Turn it off in Cherry's Kit to get the game's own auction window back. Safe with Reload UI.
 
 From the original: browse with saved searches, bidding, selling with price suggestions, price history and more.
 
-**Server limits:** Broad search narrows capped queries and keeps their results together. A visible progress bar shows overall progress through the known queries, alongside current native pages and queued counts; the total can grow as more parts are discovered. An identical-item group can still be capped by the server; it remains marked unresolved and is polled again every minute after its previous pages finish. Busy errors and timeouts retry with pacing. Completion time depends on the server; closing the window stops scanning. `/aah probe` reports the current native query and combined scan separately.
+**Server limits:** Broad search narrows capped queries and keeps their results together. A visible progress bar shows overall progress through the known queries, alongside current native pages and queued counts; the total can grow as more parts are discovered. An identical-item group can still be capped by the server; it remains marked unresolved and is polled again every minute after its previous pages finish. A search or page that is not answered within 15 seconds is asked for again. Completion time depends on the server; closing the window stops scanning. `/aah probe` reports the current native query and combined scan separately.
 
 ## Chat commands
 
@@ -89,7 +99,7 @@ From the original: browse with saved searches, bidding, selling with price sugge
 - `/aah help`: list of commands
 - `/aah size reset`, `/aah size 1150 600`: window size
 - `/aah stats off`: hide the Stats column
-- `/aah pagedelay 6`: fixed pause between pages (0 = automatic)
+- `/aah pagedelay 8`: a longer pause between pages (0 = automatic, 6 seconds)
 - `/aah probe`: what the addon sees in your client (send it with bug reports)
 
 ## Install

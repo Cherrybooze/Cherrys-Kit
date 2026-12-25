@@ -12,6 +12,9 @@ local Sell={
         TEXT("AUCTION_TIME_1"),
     },
 
+    SORT_FIELDS = { "name", "level", "leftTime", "bidder", "status" }, -- by header id
+    List = { Items = {} },
+
     MAXITEMS = 6,
     SortMode = 0,
     internal_money_update = nil,
@@ -64,11 +67,10 @@ end
 
 function Sell.OnShow()
 	Sell.List_Update()
-	Sell.Item_Update()
 	Sell.AutoFillBidEditBox_CheckVisibility()
 	Sell.AutoFillBuyoutEditBox_CheckVisibility()
 
-	SetSellMoneyType(Sell.SellMoneyType)
+	SetSellMoneyType(Sell.MoneyAuction and Sell.SellMoneyType or 0)
     Sell.Item_Update()
 end
 
@@ -119,6 +121,9 @@ end
 
 function Sell.ChangeAuctionType(state)
 
+	if state then
+		Sell.ClearItem() -- an item left in the slot would get its price history asked for instead
+	end
 	AAH_SellMoneyAuction:SetChecked(state)
 	Sell.MoneyAuction = state
 
@@ -245,7 +250,7 @@ function Sell.ListHeader_OnClick(this)
 	AAH_SellHeaderPriceSortIcon:SetFile("")
 
 
-	if AuctionSellList.sortIndex == id or AuctionSellList.sortIndex == -id then
+	if Sell.List.sortIndex == id or Sell.List.sortIndex == -id then
 		Sell.SortMode = (Sell.SortMode + 1) % 4
 	else
 		Sell.SortMode = 0
@@ -253,7 +258,7 @@ function Sell.ListHeader_OnClick(this)
 	if id == 6 then
         AAH.Tools.SetSortIcon(_G[this:GetName().."SortIcon"], Sell.SortMode)
 	else
-		if AuctionSellList.sortIndex == id then
+		if Sell.List.sortIndex == id then
 			id = -id
             AAH.Tools.SetSortIcon(_G[this:GetName().."SortIcon"], 1)
 		else
@@ -264,34 +269,19 @@ function Sell.ListHeader_OnClick(this)
 end
 
 function Sell.List_Sort(index)
-	AuctionSellList.sortIndex = index
+	Sell.List.sortIndex = index
 	if math.abs(index) == 6 then
 		if Sell.SortMode == 0 then
-			table.sort(AuctionSellList.list, AAH.Tools.SortBidLess)
+			table.sort(Sell.List.Items, AAH.Tools.SortBidLess)
 		elseif Sell.SortMode == 1 then
-			table.sort(AuctionSellList.list, AAH.Tools.SortBidMore)
+			table.sort(Sell.List.Items, AAH.Tools.SortBidMore)
 		elseif Sell.SortMode == 2 then
-			table.sort(AuctionSellList.list, AAH.Tools.SortBuyoutLess)
+			table.sort(Sell.List.Items, AAH.Tools.SortBuyoutLess)
 		elseif Sell.SortMode == 3 then
-			table.sort(AuctionSellList.list, AAH.Tools.SortBuyoutMore)
+			table.sort(Sell.List.Items, AAH.Tools.SortBuyoutMore)
 		end
 	else
-		if index == 1 or index == -1 then
-			AAH.Tools.CurrentSortItem = "name"
-		elseif index == 2 or index == -2 then
-			AAH.Tools.CurrentSortItem = "level"
-		elseif index == 3 or index == -3 then
-			AAH.Tools.CurrentSortItem = "leftTime"
-		elseif index == 4 or index == -4 then
-			AAH.Tools.CurrentSortItem = "bidder"
-		elseif index == 5 or index == -5 then
-			AAH.Tools.CurrentSortItem = "status"
-		end
-		if AuctionSellList.sortIndex > 0 then
-			table.sort(AuctionSellList.list, AAH.Tools.SortLess)
-		else
-			table.sort(AuctionSellList.list, AAH.Tools.SortMore)
-		end
+		AAH.Tools.SortList(Sell.List.Items, Sell.SORT_FIELDS[math.abs(index)], index < 0)
 	end
 	Sell.List_UpdateItems()
 end
@@ -353,8 +343,31 @@ function Sell.AutoFillBuyoutEditBox_CheckVisibility()
 end
 
 
+-- The id of the item in the slot. The game only tells its name. The last clicked bag item
+-- (AAH.HookItemLink) is normally the one, but an item can also be dragged in or be put in by another
+-- addon; then it is the bag slot with that name that the auction has locked.
+local BAG_SLOTS = 180
+local function slotItemID()
+	local name = GetAuctionItem()
+	if not name then
+		return nil
+	end
+	local itemid, linkname = AAH.Tools.ParseLink(AAH.HookItemLink)
+	if itemid and linkname == name then
+		return itemid
+	end
+	for slot = 1, BAG_SLOTS do
+		local index, _, itemname, _, locked = GetBagItemInfo(slot)
+		if locked and itemname == name then
+			AAH.HookItemLink = GetBagItemLink(index)
+			return (AAH.Tools.ParseLink(AAH.HookItemLink))
+		end
+	end
+	return nil
+end
+
 function AAH.Events.AUCTION_AUCTION_INFO_UPDATE(this)
-    Sell.CurrentItem = AAH.Tools.ParseLink(AAH.HookItemLink)
+    Sell.CurrentItem = slotItemID()
 	Sell.Item_Update()
 end
 
@@ -364,6 +377,7 @@ end
 
 function Sell.Item_Update()
 	if Sell.MoneyAuction then
+		local itemTexture
 		if Sell.MoneyType == 1 then
 			itemTexture = "Interface/Icons/coin_03.dds"
             AAH.History.UpdateSellItemHistory(200000)
@@ -391,8 +405,8 @@ function Sell.Item_Update()
 		AAH_SellPlaceItemButtonCount:SetText(stackCount)
 		AAH.MoneyFrame.ResetMoney(AAH_SellPriceBid)
 		AAH.MoneyFrame.ResetMoney(AAH_SellPriceBuyout)
-		if name then
-            AAH.History.UpdateSellItemHistory(Sell.CurrentItem)
+		if name and Sell.CurrentItem then
+            AAH.History.UpdateSellItemHistory(Sell.CurrentItem, name)
 			AAH_SellHistoryButton:Enable()
 		else
 			AAH_SellHistoryButton:Disable()
@@ -421,7 +435,8 @@ end
 function Sell.TestIsAuctionValid()
 	local bid = AAH.MoneyFrame.GetMoney(AAH_SellPriceBid, Sell.PayMoneyMode or "copper")
 	local buyout = AAH.MoneyFrame.GetMoney(AAH_SellPriceBuyout, Sell.PayMoneyMode or "copper")
-	if (GetAuctionItem() or Sell.MoneyAuction) and bid > 0 and (buyout <= 0 or buyout >= bid) then
+	local _, _, count = Sell.GetAuctionItem()
+	if count and count > 0 and bid > 0 and (buyout <= 0 or buyout >= bid) then
 		AAH_SellConfirmButton:Enable()
 	else
 		AAH_SellConfirmButton:Disable()
@@ -468,47 +483,57 @@ function Sell.ConfirmButton_OnClick(this, key)
 	    buyoutppu = AAH.MoneyFrame.GetMoney(AAH_SellPriceBuyoutPPU)
     end
 
-    Sell.UpdateLastPrice(item, bidppu, buyoutppu)
+    if item then
+        Sell.UpdateLastPrice(item, bidppu, buyoutppu, Sell.PayMoneyMode)
+    end
 	Sell.List_Update()
 end
 
-function Sell.RequestHistory()
-    local id = Sell.CurrentItem
+-- The item (or currency) that is about to be sold.
+function Sell.ItemOnSale()
     if Sell.MoneyAuction then
-        id = (Sell.MoneyType==1) and 200000 or 200003
+        return (Sell.MoneyType==1) and 200000 or 200003
     end
+    return Sell.CurrentItem
+end
 
-    AAH.History.RequestHistoryPopup(nil,id)
+function Sell.RequestHistory()
+    local id = Sell.ItemOnSale()
+    if id then
+        AAH.History.RequestHistoryPopup(nil, id, (GetAuctionItem()))
+    end
+end
+
+-- The price history of the item in the slot has come in, or there is none; the last own price can
+-- be filled in either way.
+function Sell.HistoryAnswered(itemid)
+    if itemid == Sell.ItemOnSale() then
+        Sell.AutoFillPriceFields()
+    end
 end
 
 function AAH.Events.AUCTION_SELL_UPDATE(this)
 	Sell.List_Update()
 end
 
+local function readSale(i)
+	local row = {}
+	row.name, row.count, row.rarity, row.texture, row.level, row.leftTime, row.bidder, row.moneyMode, row.bidPrice,
+		row.buyoutPrice = GetAuctionSellItemInfo(i)
+	return row.name and row or nil
+end
+
 function Sell.List_Update()
-	local name, count, rarity, texture, level, leftTime, bidder, moneyMode, bidPrice, buyoutPrice
-	AuctionSellList.maxNums = GetAuctionNumSellItems()
-	AuctionSellList.list = {}
-	for i = 1, AuctionSellList.maxNums do
-		name, count, rarity, texture, level, leftTime, bidder, moneyMode, bidPrice, buyoutPrice = GetAuctionSellItemInfo(i)
-		AuctionSellList.list[i] = {}
-		AuctionSellList.list[i].auctionid = i
-		AuctionSellList.list[i].name = name
-		AuctionSellList.list[i].count = count
-		AuctionSellList.list[i].rarity = rarity
-		AuctionSellList.list[i].texture = texture
-		AuctionSellList.list[i].level = level
-		AuctionSellList.list[i].leftTime = leftTime
-		AuctionSellList.list[i].bidder = bidder
-		AuctionSellList.list[i].moneyMode = moneyMode
-		AuctionSellList.list[i].bidPrice = bidPrice
-		AuctionSellList.list[i].buyoutPrice = buyoutPrice
+	Sell.Rows = AAH.Tools.UpdateRows(Sell.Rows or {}, GetAuctionNumSellItems(), readSale) -- in the game's order
+	Sell.List.Items = {}
+	for i, row in ipairs(Sell.Rows) do
+		Sell.List.Items[i] = row
 	end
-	if AuctionSellList.sortIndex then
-		Sell.List_Sort(AuctionSellList.sortIndex)
+	if Sell.List.sortIndex then
+		Sell.List_Sort(Sell.List.sortIndex)
 	end
 	-- Update ScrollBar
-	local maxValue = AuctionSellList.maxNums - Sell.MAXITEMS
+	local maxValue = #Sell.List.Items - Sell.MAXITEMS
 	if maxValue > 0 then
 		AAH_SellListScrollBar:SetMinMaxValues(0, maxValue)
 		AAH_SellListScrollBar:Show()
@@ -525,9 +550,9 @@ function Sell.List_UpdateItems()
 	local info, r, g, b
 	for i = 1, Sell.MAXITEMS do
 		button = getglobal("AAH_SellListItem"..i)
-		info = AuctionSellList.list[index]
+		info = Sell.List.Items[index]
+		button.index = index
 		if info then
-			button.index = index
 			buttonName = button:GetName()
 			r, g, b = GetItemQualityColor(info.rarity)
 			getglobal(buttonName.."Name"):SetText(info.name)
@@ -552,12 +577,14 @@ function Sell.List_UpdateItems()
 	end
 	AAH_SellNumberLabel:SetText(AAHLocale.Messages.SELL_NUM_AUCTION)
 	AAH_SellNumber:SetText(GetAuctionNumSellItems() .. "/30")
-	Sell.List_SetSelected(AuctionSellList.selected)
+	Sell.Select(Sell.Selection)
 end
 
 function Sell.List_IconClick(this,key)
+	local info = Sell.List.Items[this:GetParent().index]
+	if not info then return end
     if IsShiftKeyDown() and key == "LBUTTON" then
-        GameTooltip:SetAuctionSellItem(AuctionSellList.list[this:GetParent().index].auctionid)
+        GameTooltip:SetAuctionSellItem(info.auctionid)
         local item = AAH.ItemLink.GetItemDataFromTooltip()
         if item then
             local itemLink = AAH.ItemLink.GenerateLink(item)
@@ -565,23 +592,35 @@ function Sell.List_IconClick(this,key)
         end
     end
 
-    Sell.List_SetSelected(this:GetParent().index)
+    Sell.Select(info)
 end
 
-
-function Sell.List_SetSelected(auctionid)
+-- info is a row of Sell.List.Items; it stays selected until its auction is over.
+function Sell.Select(info)
+	if info and not info.auctionid then
+		info = nil
+	end
+	Sell.Selection = info
 	AAH_SellListCancelButton:Disable()
-	AuctionSellList.selected = auctionid
-	local button, info
 	for i = 1, Sell.MAXITEMS do
-		button = getglobal("AAH_SellListItem"..i)
-		info = AuctionSellList.list[button.index]
-		if info and button.index == auctionid then
+		local button = getglobal("AAH_SellListItem"..i)
+		if info and Sell.List.Items[button.index] == info then
 			AAH_SellListCancelButton:Enable()
 			button:LockHighlight()
 		else
 			button:UnlockHighlight()
 		end
+	end
+end
+
+-- The game cancels by place, and its places can have changed since the list was read.
+function Sell.CancelSelected()
+	local info = Sell.Selection
+	Sell.List_Update()
+	if info and info.auctionid then
+		AuctionCancelSell(info.auctionid)
+	elseif info then
+		AAH.Tools.AuctionOver()
 	end
 end
 
@@ -599,12 +638,21 @@ function Sell.DurationDropDown_Show()
 	end
 end
 
-function Sell.UpdateLastPrice(itemid, bid, buyout)
+-- mode: what the buyer pays with; a price in diamonds must not come back as one in gold.
+function Sell.UpdateLastPrice(itemid, bid, buyout, mode)
 	if not AAH_LastSellPrice[itemid] then
 		AAH_LastSellPrice[itemid] = {}
 	end
 	AAH_LastSellPrice[itemid].bid = bid
 	AAH_LastSellPrice[itemid].buyout = buyout
+	AAH_LastSellPrice[itemid].mode = mode ~= "copper" and mode or nil
+end
+
+local function lastPrice(itemid, field)
+	local last = AAH_LastSellPrice[itemid]
+	if last and (Sell.MoneyAuction or (last.mode or "copper") == Sell.PayMoneyMode) then
+		return last[field]
+	end
 end
 
 function Sell.AutoFillPriceFields()
@@ -640,10 +688,11 @@ function Sell.AutoCalcPPU(field, method, linkid, white, percent, formula)
         return nil
     -- last
     elseif method ==2 then
-        if AAH_LastSellPrice[linkid] and AAH_LastSellPrice[linkid][field] then
-			return AAH_LastSellPrice[linkid][field] / white
+        local last = lastPrice(linkid, field)
+        if last then
+			return last / white
         elseif AAH_SavedSettings.AvgSuggest then
-            avg = AAH.History.GetAveragePrice(linkid)
+            local avg = AAH.History.GetAveragePrice(linkid)
     		if avg then
 	    		return (avg / white)
 		    end
@@ -661,7 +710,7 @@ function Sell.AutoCalcPPU(field, method, linkid, white, percent, formula)
     --formula
 	elseif method == 4 then
     	formula = string.lower(formula)
-	    AAH_SavedSettings.FormulaBuyout = formula
+	    AAH_SavedSettings[field == "bid" and "FormulaBid" or "FormulaBuyout"] = formula
         local avg,min,max,median = AAH.History.GetPriceStatistic(linkid)
         if avg then
 			formula = string.gsub(formula, "avg", avg / white)
@@ -718,15 +767,13 @@ function Sell.PriceInput_OnTextChange(money_ppu, money_total, ppuToFull)
     end
 
     local _, _, stackCount = Sell.GetAuctionItem()
-	local white = AAH.Tools.GetWhiteValue(Sell.CurrentItem)
+	local white = AAH.Tools.GetWhiteValue(Sell.ItemOnSale())
 	if not stackCount or stackCount < 1 then
 		stackCount = 1
 	end
 
-    local inverse
-    if Sell.PayMoneyMode == "account" then
-        inverse = true
-    end
+    -- gold sold for diamonds is priced in gold per diamond, everything else per unit
+    local inverse = Sell.MoneyAuction and Sell.MoneyType == 1
 
     Sell.internal_money_update = true
 	if ppuToFull then
