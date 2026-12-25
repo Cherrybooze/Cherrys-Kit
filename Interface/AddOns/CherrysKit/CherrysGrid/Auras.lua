@@ -191,9 +191,11 @@ function A.FindFromList(auras, list)
   return best
 end
 
--- Every aura of `auras` named in `list`.
-function A.AllFromList(auras, list)
-  local out = {}
+-- Every aura of `auras` named in `list`, put into `out` (emptied first).
+function A.AllFromList(auras, list, out)
+  for i = #out, 1, -1 do
+    out[i] = nil
+  end
   for _, a in ipairs(auras) do
     if A.InList(list, a) then
       out[#out + 1] = a

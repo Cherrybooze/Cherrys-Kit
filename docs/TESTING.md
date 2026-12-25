@@ -36,6 +36,18 @@ Install the Full ZIP into the game's Interface/AddOns folder, merge CherrysKit, 
 | CS3 | `/cchat` > **Font size** + and - a few times, with "All windows" on and then off. | The text you read grows and shrinks with each click; lines wrap at the window's edge; emoji pictures keep the text's size; item links still answer where they are drawn. |
 | CS4 | Send a message that starts with an emoji in Party and one long enough to wrap, with an emoji at the start of its second row. | The pictures sit at the start of the text, not further right. |
 
+## Raid frame position, profiles and class swaps (Cherry's Grid 1.1.7, not yet released)
+
+`tests/test_grid_layout_and_options.py` runs these in the simulated client: "Grow from" and the middle of the screen from each corner at two UI scales, the options pages when the group brings another profile, the Clicks page for all classes, the mana bar after a class swap, another player in a raid slot, and two pets with one name.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| CG1 | `/grid test`, then on the Layout page pick each corner under **Grow from**. | The 36 frames don't move. Stop the test: your own frame is left at the corner you picked last. |
+| CG2 | `/grid reset` with **Bottom right** chosen. | The frames sit in the middle of the screen. |
+| CG3 | On the Profiles page make a profile, choose it under **In a party**, open the Debuffs page, then join a party. | The title shows the party's profile, and what you type into the lists is there only while you are in a party. |
+| CG4 | On the Clicks page set **Bindings for** to All classes and pick a button this class has a binding for. | The page shows the binding for all classes, with "(this class has its own)" in orange. A click on a member still does what this class has. |
+| CG5 | In a party with an augur or druid, have them swap to a class pair without either. | Their mana bar goes away, and comes back when they swap back. |
+
 ## Show all client buffs and debuffs (Cherry's Info 1.0.4, not yet released)
 
 `tests/test_cherrys_info_all_buffs.py` runs AllBuffs.lua, the options window and the XML pool with a simulated client whose effect list works like the client source (sprite/rolesprite.cpp): reading, rows, timers, one read per burst of events, no garbage while running, cancel, move and the counts of `/cinfo buffs`. The game's own buff frame names (PlayerBuffFrame, PlayerBuffButtonN, PlayerDebuffButtonN) are assumed from the kit's other code; `/cinfo buffs` reports what the client really has.

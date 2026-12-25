@@ -11,7 +11,7 @@
 CherrysGrid = {}
 local G = CherrysGrid
 
-G.version = "1.1.6"
+G.version = "1.1.7"
 G.BASE_PATH = (CherrysKit_Paths and CherrysKit_Paths.CherrysGrid) or "Interface/AddOns/CherrysGrid/"
 G.MEDIA = G.BASE_PATH .. "Media/"
 G.MAX_UNITS = 48 -- 36 members + 12 pets; the frames are declared in CherrysGrid.xml
@@ -281,6 +281,7 @@ function G.LoadProfile()
   return G.P
 end
 
+-- Returns the new profile's name, or false when it's empty or taken.
 function G.NewProfile(name, copyFrom)
   name = string.gsub(tostring(name or ""), "^%s+", "")
   name = string.gsub(name, "%s+$", "")
@@ -292,7 +293,7 @@ function G.NewProfile(name, copyFrom)
     return false
   end
   d.profiles[name] = G.Copy(d.profiles[copyFrom or G.profileName] or {})
-  return true
+  return name
 end
 
 function G.DeleteProfile(name)
@@ -512,6 +513,10 @@ function G.UpdateRoster()
   if profileChanged then
     G.groupType = wanted
     G.LoadProfile()
+    -- an open options window shows the profile it changes
+    if G.Options and G.Options.Refresh then
+      G.Options.Refresh()
+    end
   end
   return G.Roster.Update(wanted) or profileChanged
 end
@@ -563,7 +568,7 @@ function G.Command(msg)
     G.Refresh(true)
     chat(G.Roster.test and "test members on (/grid test again to stop)." or "test members off.")
   elseif msg == "reset" then
-    G.P.x, G.P.y = 300, 300
+    G.Layout.Center()
     G.Layout.Apply()
   else
     G.Options.Toggle()
@@ -586,7 +591,7 @@ if CherrysKit and CherrysKit.Register then
       return true
     end,
     open = function()
-      G.Options.Toggle()
+      G.Command("") -- opens the options, or says why it can't yet
       return true
     end,
   })

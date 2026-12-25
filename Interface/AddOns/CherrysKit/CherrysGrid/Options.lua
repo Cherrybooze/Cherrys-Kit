@@ -188,7 +188,12 @@ function BUILD.layout()
     check("You first in a party", "playerFirst", nil, true),
     number("Members per line (no groups)", "perLine", 1, 36, 1, "With \"No groups\": members in one column (or row).", true),
     check("Groups as rows", "horizontal", "Off: each group is a column (Grid). On: each group is a row.", true),
-    choice("Grow from", "anchor", ANCHORS, "The corner that stays put when the layout gets bigger.", true),
+    {
+      type = "choice", label = "Grow from", desc = "The corner that stays put when the layout gets bigger.", layout = true,
+      text = function() return choiceText(ANCHORS, P().anchor) end,
+      items = function() return choiceItems(ANCHORS, P().anchor) end,
+      set = function(v) G.Layout.SetAnchor(v) end,
+    },
     header("Spacing and look"),
     number("Space between members", "spacing", 0, 20, 1, nil, true),
     number("Space between groups", "groupSpacing", 0, 40, 1, nil, true),
@@ -200,7 +205,7 @@ function BUILD.layout()
     },
     check("Layout border", "showBorder", nil, true),
     colorRow("Border colour", function() return P().borderColor end, function(c) c[4] = 1; P().borderColor = c end),
-    button("Move to the middle of the screen", function() P().x, P().y = 300, 300 end),
+    button("Move to the middle of the screen", function() G.Layout.Center() end),
   }
   for _, r in ipairs(more) do
     r.layout = true
@@ -321,15 +326,14 @@ function BUILD.statuses()
 end
 
 function BUILD.debuffs()
-  local p = P()
   return {
     header("Which debuffs"),
     choice("Show", "debuffMode", DEBUFF_MODE, "Listed = the priority list below.", false),
-    textRow("Priority list", function() return p.debuffList end, function(v) p.debuffList = v end,
+    textRow("Priority list", function() return P().debuffList end, function(v) P().debuffList = v end,
       "Names or ids, separated by ; - the first one wins the centre icon."),
-    textRow("Important", function() return p.debuffAlert end, function(v) p.debuffAlert = v end,
+    textRow("Important", function() return P().debuffAlert end, function(v) P().debuffAlert = v end,
       "Always shown first, and turn on the Important debuff status (purple border)."),
-    textRow("Never show", function() return p.debuffHide end, function(v) p.debuffHide = v end,
+    textRow("Never show", function() return P().debuffHide end, function(v) P().debuffHide = v end,
       "Debuffs to ignore everywhere, separated by ;"),
     number("Only if ending within (s)", "debuffMaxTime", 0, 600, 5, "0 = any length. Longer debuffs are left out.", false,
       function(v) return v == 0 and "any" or (v .. " s") end),
@@ -345,24 +349,23 @@ function BUILD.debuffs()
 end
 
 function BUILD.buffs()
-  local p = P()
   local rows = {
     header("Lists (names or ids, separated by ;)"),
-    textRow("Heals over time", function() return p.hotList end, function(v) p.hotList = v end,
+    textRow("Heals over time", function() return P().hotList end, function(v) P().hotList = v end,
       "Heal over time status (corner) and HoT timers (third text line)."),
-    textRow("Shields", function() return p.shieldList end, function(v) p.shieldList = v end, "Shield status."),
-    textRow("Salves / seeds", function() return p.salveList end, function(v) p.salveList = v end, "Salve status."),
+    textRow("Shields", function() return P().shieldList end, function(v) P().shieldList = v end, "Shield status."),
+    textRow("Salves / seeds", function() return P().salveList end, function(v) P().salveList = v end, "Salve status."),
     info("The names are English; on another client language type yours."),
     header("Your own watches"),
     {
       type = "choice", label = "Watch",
       text = function()
-        local w = p.watches[O.watchIndex]
+        local w = P().watches[O.watchIndex]
         return O.watchIndex .. ": " .. ((w.name ~= "" and w.name) or "(empty)")
       end,
       items = function()
         local items = {}
-        for i, w in ipairs(p.watches) do
+        for i, w in ipairs(P().watches) do
           items[#items + 1] = { text = i .. ": " .. ((w.name ~= "" and w.name) or "(empty)") .. (w.on and "" or " (off)"),
             value = i, checked = i == O.watchIndex }
         end
@@ -373,7 +376,7 @@ function BUILD.buffs()
     },
   }
   local function cfg()
-    return p.watches[O.watchIndex]
+    return P().watches[O.watchIndex]
   end
   local more = {
     { type = "check", label = "On", get = function() return cfg().on and true or false end, set = function(v) cfg().on = v end },
@@ -407,11 +410,11 @@ local function kittyStatus()
   return "KittyCombo " .. tostring(v or "") .. ": older version, Grid swaps the target itself."
 end
 
--- Changes the binding being edited: starts from what the key does now, in the new form.
+-- Changes the binding being edited: starts from what the key does now in that scope, in the new form.
 local function editBinding(key, fn)
   local C = G.Clicks
   local t = C.Table(O.clickScope)
-  local b = G.Copy(t[key] or C.Get(key) or {}) or {}
+  local b = G.Copy(C.Get(key, O.clickScope) or {}) or {}
   local a1, act = C.Parts(b)
   b.type, b.act = a1, act
   fn(b)
@@ -458,11 +461,9 @@ function BUILD.clicks()
     actList[#actList + 1] = { a.key, a.title }
   end
   local key = C.Key(O.clickButton, O.clickMod)
+  -- what the key does in the scope being edited
   local function cur()
-    return C.Get(key) or {}
-  end
-  local function own()
-    return C.Table(O.clickScope)[key]
+    return C.Get(key, O.clickScope) or {}
   end
   local function pick(label, list, getV, setV, desc, rebuild)
     return {
@@ -480,8 +481,15 @@ function BUILD.clicks()
     pick("Mouse button", buttonList, function() return O.clickButton end, function(v) O.clickButton = v end, nil, true),
     pick("Key", modList, function() return O.clickMod end, function(v) O.clickMod = v end, nil, true),
     info(function()
-      local b, from = C.Get(key)
-      local where = own() and "" or ((from == "all") and "  |cff888888(from All classes)|r" or ((from == "default") and "  |cff888888(default)|r" or ""))
+      local b, from = C.Get(key, O.clickScope)
+      local where = ""
+      if from == "default" then
+        where = "  |cff888888(default)|r"
+      elseif from ~= O.clickScope then
+        where = "  |cff888888(from All classes)|r"
+      elseif O.clickScope == "all" and select(2, C.Get(key)) == "class" then
+        where = "  |cffff9040(this class has its own)|r"
+      end
       return "|cffffd27f" .. C.MOD_TITLES[O.clickMod] .. " + " .. choiceText(buttonList, O.clickButton) .. ":|r  " .. C.Describe(b) .. where
     end),
     pick("1st action", a1List, function() return (C.Parts(cur())) end,
@@ -570,7 +578,7 @@ function BUILD.clicks()
   for _, mod in ipairs(C.MODS) do
     local k = C.Key(O.clickButton, mod)
     rows[#rows + 1] = info(function()
-      return C.MOD_TITLES[mod] .. ":  " .. C.Describe((C.Get(k)))
+      return C.MOD_TITLES[mod] .. ":  " .. C.Describe((C.Get(k, O.clickScope)))
     end)
   end
   local more = {
@@ -600,6 +608,17 @@ function BUILD.general()
   }
 end
 
+-- What is in a text row's box now, whether or not Enter was pressed after typing it
+local function typedIn(label)
+  for i = 1, O.ROWS do
+    local d = O.rows[i + O.scroll]
+    if d and d.type == "text" and d.label == label then
+      local edit = _G["CGrid_OptRow" .. i .. "Edit"]
+      return edit and edit:GetText()
+    end
+  end
+end
+
 function BUILD.profiles()
   local names = G.ProfileNames()
   local list = {}
@@ -627,8 +646,9 @@ function BUILD.profiles()
     header("New profile (a copy of the one in use)"),
     textRow("Name", function() return O.newProfile end, function(v) O.newProfile = v end),
     button("Create", function()
-      if G.NewProfile(O.newProfile, G.profileName) then
-        G.Print("profile \"" .. O.newProfile .. "\" made. Pick it above.")
+      local made = G.NewProfile(typedIn("Name") or O.newProfile, G.profileName)
+      if made then
+        G.Print("profile \"" .. made .. "\" made. Pick it above.")
         O.newProfile = ""
       else
         G.Print("type a new, unused name first.")
