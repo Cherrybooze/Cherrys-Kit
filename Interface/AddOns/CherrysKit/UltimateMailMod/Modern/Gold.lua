@@ -42,6 +42,7 @@ local NAME_W, AMOUNT_W = 102, 88;
 local built = false;
 local numbers, to, amounts, clears = {}, {}, {}, {};
 local sending = false;
+local due = {};          -- line -> gold the run still has to send for it
 local lastPlan = nil;
 local ui = {};
 
@@ -180,6 +181,11 @@ local function startSend(plan)
     UMMPrompt(UMM_ERROR_STILLSENDING);
     return;
   end
+  for row in pairs(due) do due[row] = nil; end
+  for _, step in ipairs(plan.steps) do
+    local row = step.kind == "mail" and step.src.row;
+    if (row) then due[row] = (due[row] or 0) + step.money; end
+  end
   R.CloseCheck();
   drawButtons();
   drawPlan(plan);
@@ -209,11 +215,14 @@ local function send()
   if (plan) then R.Check(plan, sendChecked); end
 end
 
--- Queue: gold that went out leaves its line.
+-- Queue: gold that went out leaves its line. A line that no longer holds what was left to send was
+-- typed in meanwhile: that amount is for the next time and stays.
 function Page.QueueStep(step, status)
   local row = step.src and step.src.row;
-  if (not sending or status ~= "ok" or step.kind ~= "mail" or not amounts[row]) then return; end
-  M.SetGold(amounts[row], (M.GoldOf(amounts[row]) or 0) - (step.money or 0));
+  if (not sending or status ~= "ok" or step.kind ~= "mail" or not due[row]) then return; end
+  local left = due[row] - step.money;
+  if (M.GoldOf(amounts[row]) == due[row]) then M.SetGold(amounts[row], left); end
+  due[row] = left;
 end
 
 function Page.QueueDone()

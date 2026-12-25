@@ -1440,6 +1440,31 @@ class ComposeTests(ModernWindowFixture, unittest.TestCase):
         self.assertLessEqual(self.g.ummMaxMoney, CAP)
         self.assertEqual(self.g.UMMModernComposeMoney.text, "")
 
+    def test_gold_left_after_a_stop_and_gold_typed_meanwhile(self):
+        def send(typed=None):
+            """A gold cap in two mails (the 400 on hand block the inbox's one), stopped after the first."""
+            self.lua.execute('ummDelivered = {}; ummInbox = {}; ummSetMoney(400); ummMail("Bank", 999999999, { subject = "Cap" })')
+            self.open()
+            self.page("compose")
+            self.type("UMMModernComposeTo", "Alt1")
+            self.type("UMMModernComposeMoney", str(CAP))
+            self.step()
+            self.click("UMMModernComposeSend")
+            self.assertEqual(self.review_lines()[0], "1. | Gold to Alt1 | 400")
+            self.click("UMMModernReviewGo")
+            if typed:
+                self.type("UMMModernComposeMoney", typed)
+            self.until("#ummDelivered == 1")
+            self.click("UMMModernStop")
+            self.until("not UMMQueue:Busy()")
+            self.step(1)
+            self.assertEqual(self.delivered("money"), [(400,)])
+            left = self.g.UMMModernComposeMoney.text
+            self.close()
+            return left
+        self.assertEqual(send(), "999,999,599")
+        self.assertEqual(send("5000"), "5,000", "typed while it ran: not touched")
+
     def test_the_tick_on_the_right_keeps_the_inbox_gold_out_of_it(self):
         self.lua.execute('ummSetMoney(1000); ummMail("Bank", 5000, { subject = "Savings" })')
         self.open()
@@ -2133,6 +2158,35 @@ class GoldMailTests(ModernWindowFixture, unittest.TestCase):
         self.until("not UMMQueue:Busy()")
         self.assertEqual(self.delivered("recipient", "money"), [("Alt1", 1000), ("Alt2", 2000), ("Alt3", 3000)])
 
+    def test_an_amount_typed_while_mails_go_out_is_for_the_next_time(self):
+        self.g.ummSetMoney(10_000)
+        self.open_page()
+        self.fill(("Alt1", 1000), ("Alt2", 2000), ("Alt3", 3000))
+        self.click("UMMModernGoldSend")
+        self.click("UMMModernReviewGo")
+        self.type("UMMModernGoldLine2Amount", "2500")   # its mail is still to go, with 2,000
+        self.until("#ummDelivered == 1")
+        self.type("UMMModernGoldLine1Amount", "700")    # its mail is gone
+        self.until("not UMMQueue:Busy()")
+        self.step(1)
+        self.assertEqual(self.delivered("recipient", "money"), [("Alt1", 1000), ("Alt2", 2000), ("Alt3", 3000)])
+        self.assertEqual(self.filled(), [("Alt1", "700"), ("Alt2", "2,500"), ("Alt3", "")])
+        self.assertIn("2 gold mails, 3,200 gold", self.page_texts())
+
+    def test_a_line_sent_in_two_mails_keeps_what_the_first_one_left(self):
+        # 400 on hand blocks the inbox's biggest mail, so it goes ahead to the line that needs more
+        self.lua.execute('ummSetMoney(400); ummMail("Bank", 999999999, { subject = "Cap" })')
+        self.open_page()
+        self.fill(("Alt1", CAP))
+        self.assertEqual(self.steps(), ["1. | Alt1 | 400", "2. | Take from Bank's mail | +999,999,999", "3. | Alt1 | 999,999,599"])
+        self.click("UMMModernGoldSend")
+        self.click("UMMModernReviewGo")
+        self.until("#ummDelivered == 1")
+        self.step()
+        self.assertEqual(self.filled(), [("Alt1", "999,999,599")])
+        self.until("not UMMQueue:Busy()")
+        self.assertEqual(self.filled(), [("Alt1", "")])
+
     def test_takes_wait_for_gold_the_game_reports_late(self):
         # the gold of a sent mail leaves this character a second after the server said "sent"
         self.lua.execute('ummMoneyLag = 1.0; ummSetMoney(50000000); for i = 1, 3 do ummMail("Bank", 999999999, { subject = "Cap "..i }) end')
@@ -2389,6 +2443,53 @@ class MassSendTests(ModernWindowFixture, unittest.TestCase):
         self.page("mass")
         self.assertFalse(self.ticked("UMMModernMassCOD"), "closing the mailbox turns C.O.D. off")
         self.assertFalse(self.shown("UMMModernMassView"))
+
+    def test_a_stack_that_changed_in_the_bags_is_asked_about_before_it_goes_out_for_nothing(self):
+        asked = lambda: self.lines("UMMModernAsk")
+        text = "These go out without C.O.D., so the receiver gets them for nothing: "
+        for slot in (3, 7, 8):
+            self.press(slot)
+        self.type("UMMModernMassTo", "Alt1")
+        self.click("UMMModernMassCOD")
+        for i, price in enumerate((5000, 700, 80), 1):   # Herb (2), Ore, Ring
+            self.type(f"UMMModernMassPrice{i}", str(price))
+        self.step()
+        # all have their price when a stack grows, and Send is clicked before the page drew it
+        self.lua.execute('ummItem(7, "Herb", 4)')
+        self.click("UMMModernMassSend")
+        self.assertEqual(asked(), ["Without a price: 1", text + "Herb (4)"])
+        # while the question is open another one changes: asked again, with both
+        self.lua.execute('ummItem(3, "Ore", 9); UMMMasterFrame_OnEvent("PLAYER_BAG_CHANGED")')
+        self.step(0.5)
+        self.click("UMMModernAskYes")
+        self.assertTrue(self.shown("UMMModernAsk"))
+        self.assertEqual(asked(), ["Without a price: 2", text + "Herb (4), Ore (9)"])
+        self.assertEqual(self.lua_list("ummSent"), [])
+        self.click("UMMModernAskNo")
+        self.type("UMMModernMassPrice1", "9000")   # the grown stack's own price
+        self.step()
+        self.click("UMMModernMassSend")
+        self.assertEqual(asked(), ["Without a price: 1", text + "Ore (9)"])
+        self.click("UMMModernAskYes")
+        self.assertFalse(self.shown("UMMModernAsk"), "all of it was in the question")
+        self.until("not UMMQueue:Busy()")
+        self.assertEqual(self.delivered("subject", "cod"), [("Ore (9)", 0), ("Herb (4)", 9000), ("Ring", 80)])
+
+    def test_what_changed_in_the_bags_since_the_page_was_drawn_can_leave_nothing_to_send(self):
+        self.press(3)
+        self.type("UMMModernMassTo", "Alt1")
+        self.click("UMMModernMassCOD")
+        self.type("UMMModernMassPrice1", "700")
+        self.step()
+        self.lua.execute('ummItem(3, "Ore", 2)')
+        self.click("UMMModernMassSend")
+        self.assertEqual(self.status(), "C.O.D. is ticked: enter at least one price.")
+        self.click("UMMModernMassCOD")
+        self.lua.execute("ummBagSlots[3] = nil")
+        self.click("UMMModernMassSend")
+        self.assertEqual(self.status(), "Nothing marked. Click items, drag a box, or click a category under the bags.")
+        self.step(1)
+        self.assertEqual(self.lua_list("ummSent"), [])
 
     def test_one_price_for_all_and_its_way_off_again(self):
         self.press(1, ctrl=True)

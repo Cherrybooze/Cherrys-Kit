@@ -288,9 +288,16 @@ local function buildGroups()
   sendCount, boundCount = send, bound;
 end
 
+-- The item in bag slot i that Send mails: marked and not bound, or nil.
+local function toSend(i)
+  local item = BM.ItemList[i];
+  if (item and item.Marked == true and not item.Empty and not BM:IsBound(item)) then return item; end
+  return nil;
+end
+
 -- Stacks of one item with the same count share a price: their mails hold the same.
 local function priceKey(item)
-  return item.Link.."#"..(item.Count or 1);
+  return (item.Link or item.Name or "?").."#"..(item.Count or 1);
 end
 
 local function buildPriceRows()
@@ -298,8 +305,8 @@ local function buildPriceRows()
   for i = table.getn(priceRows), 1, -1 do priceRows[i] = nil; end
   local byKey = {};
   for i = 1, 180 do
-    local item = itemAt(i);
-    if (item and item.Marked == true and not BM:IsBound(item)) then
+    local item = toSend(i);
+    if (item) then
       local key = priceKey(item);
       local row = byKey[key];
       if (not row) then
@@ -316,17 +323,15 @@ local function buildPriceRows()
   end);
 end
 
--- Mails with a price, the gold they ask in all, and mails without one.
+-- Mails with a price and the gold they ask in all.
 local function priceSum()
-  local with, gold, without = 0, 0, 0;
+  local with, gold = 0, 0;
   for _, row in ipairs(priceRows) do
     if (prices[row.key]) then
       with, gold = with + row.mails, gold + row.mails * prices[row.key];
-    else
-      without = without + row.mails;
     end
   end
-  return with, gold, without;
+  return with, gold;
 end
 
 local function drawPrices()
@@ -609,18 +614,11 @@ end
 -- ### Sending ###
 
 local function sendNow(mode)
-  if (running or M.Busy()) then
-    UMMPrompt(UMM_ERROR_STILLSENDING);
-    return;
-  end
-  if (not sendOK()) then return; end
   local to = recipient();
-  -- the bags read fresh: what is sent is what is there now
-  BM:Load();
   local steps = {};
   for i = 1, 180 do
-    local entry = BM.ItemList[i];
-    if (entry and entry.Marked == true and not entry.Empty and not BM:IsBound(entry)) then
+    local entry = toSend(i);
+    if (entry) then
       local item = { index = entry.Index, link = entry.Link, name = entry.Name, count = entry.Count or 1, icon = entry.Icon };
       table.insert(steps, { kind = "mail", to = to, subject = P.ItemSubject(item), body = "", item = item,
         money = 0, cod = codOn and prices[priceKey(entry)] or 0, src = { kind = "mass" } });
@@ -637,24 +635,37 @@ local function sendNow(mode)
   drawControls();
 end
 
--- With C.O.D. ticked, items without a price are asked about: they would go out for nothing.
-local function send(mode)
+-- With C.O.D. ticked, items without a price are asked about: they would go out for nothing. A price
+-- belongs to a stack's count, so a stack that changed in the bags has none: the bags are read fresh
+-- before the question and after its answer, and what it did not name (asked: row key -> mails) is asked
+-- about again.
+local function send(mode, asked)
   if (running or M.Busy()) then
     UMMPrompt(UMM_ERROR_STILLSENDING);
     return;
   end
-  local _, _, without = priceSum();
-  if (not codOn or without == 0 or not sendOK()) then
+  BM:Load();
+  marksChanged();
+  if (not sendOK()) then   -- the marked items, or the stacks that had a price, are gone
+    M.Status(sendCount > 0 and UMM_M_MS_COD_NEED or UMM_M_MS_NONE, C.warn);
+    return;
+  end
+  local free, names, mails, unasked = {}, {}, 0, false;
+  for _, row in ipairs(codOn and priceRows or {}) do
+    if (not prices[row.key]) then
+      free[row.key] = row.mails;
+      mails = mails + row.mails;
+      table.insert(names, row.name);
+      if (row.mails > (asked and asked[row.key] or 0)) then unasked = true; end
+    end
+  end
+  if (not unasked) then
     sendNow(mode);
     return;
   end
-  local names = {};
-  for _, row in ipairs(priceRows) do
-    if (not prices[row.key]) then table.insert(names, row.name); end
-  end
   local list = table.concat(names, ", ", 1, math.min(6, table.getn(names)))..(table.getn(names) > 6 and ", ..." or "");
-  M.Ask(string.format(UMM_M_MS_COD_FREE, without), string.format(UMM_M_MS_COD_FREE_TEXT, list), UMM_M_MS_COD_FREE_YES,
-    function() sendNow(mode); end);
+  M.Ask(string.format(UMM_M_MS_COD_FREE, mails), string.format(UMM_M_MS_COD_FREE_TEXT, list), UMM_M_MS_COD_FREE_YES,
+    function() send(mode, free); end);
 end
 
 function Page.QueueStep(step, status)
@@ -823,7 +834,11 @@ local function buildPrices()
     row.ummEnter = function(b)
       if (not b.ummItem or not GameTooltip) then return; end
       GameTooltip:SetOwner(b, "ANCHOR_RIGHT", 0, 0);
-      if (GameTooltip.SetHyperLink) then GameTooltip:SetHyperLink(b.ummItem.Link); else GameTooltip:SetText(b.ummItem.Name or "?"); end
+      if (b.ummItem.Link and GameTooltip.SetHyperLink) then
+        GameTooltip:SetHyperLink(b.ummItem.Link);
+      else
+        GameTooltip:SetText(b.ummItem.Name or "?");
+      end
       GameTooltip:Show();
       M.tipOwner = b;
     end;

@@ -65,7 +65,7 @@ local MONEY_MAX = 99999999999;   -- the gold box; a C.O.D. price is at most M.CA
 
 local items = {};        -- { index, link, name, count, icon }: one mail each
 local codOn = false;     -- the box beside C.O.D. is its price (else gold for To); off at every start
-local sending = nil;     -- this page's run: { parts, sentParts }
+local sending = nil;     -- this page's run: { parts, sentParts, gold } (gold: still to send)
 local ui = {};
 local slots, presets = {}, {};
 local shownPresets = {}; -- the presets' amounts in button order
@@ -469,7 +469,7 @@ local function startSend(plan, form)
     UMMPrompt(UMM_ERROR_STILLSENDING);
     return;
   end
-  sending = { parts = P.SplitBody(form.body), sentParts = {} };
+  sending = { parts = P.SplitBody(form.body), sentParts = {}, gold = plan.goldTotal };
   if (not UMMQueue:Run(plan.steps, { owner = Page })) then
     sending = nil;
     UMMPrompt(UMM_ERROR_STILLSENDING);
@@ -553,9 +553,13 @@ function Page.QueueStep(step, status)
   elseif (src.kind == "text") then
     sending.sentParts[src.n] = true;
   elseif (src.kind == "gold") then
-    local left = (M.GoldOf(UMMModernComposeMoney) or 0) - (step.money or 0);
-    clearMoney();
-    if (left > 0) then setMoney(left); end
+    local left = sending.gold - step.money;
+    -- an amount typed in meanwhile is not this run's: it is left alone
+    if (M.GoldOf(UMMModernComposeMoney) == sending.gold) then
+      clearMoney();
+      if (left > 0) then setMoney(left); end
+    end
+    sending.gold = left;
     if (src.text) then sending.sentParts[1] = true; end
   end
 end
