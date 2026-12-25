@@ -192,7 +192,7 @@
       "command": "/umm",
       "alternative_to": "zMail",
       "description_file": "09-ultimate-mail-mod.md",
-      "summary": "A modern mail window (inbox filters, mails that split as needed, inbox gold in compose, session activity) with the classic window one switch away, drag-box selection, shared recipients, gold presets and reliable mass sending.",
+      "summary": "A modern mail window (inbox filters, mails that split as needed, gold to many names at once, session activity) with the classic window one switch away, drag-box selection, C.O.D. prices per item, shared recipients, ten gold presets and reliable mass sending.",
       "minimum_hub_version": "0.4.34",
       "works_with": [
         {
