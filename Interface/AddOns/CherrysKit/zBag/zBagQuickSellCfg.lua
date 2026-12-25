@@ -73,65 +73,20 @@ QSDefaults =
 	};
 	
 
+-- Cherry's Kit: the settings behind the window's boxes and ticks, whose controls carry the same names.
+local QS_NUMBERS = { "quicksellstartslotnumber", "quicksellendslotnumber", "dontQuickSellDurability", "dontQuickSellLevel" };
+local QS_TICKS = { "quickSellIgnoreOptions", "dontQuickSellRarity0", "dontQuickSellRarity1", "dontQuickSellRarity2",
+	"dontQuickSellRarity3", "dontQuickSellRarity4", "dontQuickSellRarity5" };
+
 function zBagQuickSellConfig_Load()
-			--yecho("in qscl");
-			if (tonumber(zBag_VAR["quicksellstartslotnumber"])>0) then
-				zBagQuickSellConfigFramequicksellstartslotnumber:SetText(zBag_VAR["quicksellstartslotnumber"]);
-			else
-				zBagQuickSellConfigFramequicksellstartslotnumber:SetText(0);
-			end		
-			local qsesn = tonumber(zBag_VAR["quicksellendslotnumber"]);
-			if (tonumber(zBag_VAR["quicksellendslotnumber"])>0) then
-				zBagQuickSellConfigFramequicksellendslotnumber:SetText(zBag_VAR["quicksellendslotnumber"]);
-			else
-				zBagQuickSellConfigFramequicksellendslotnumber:SetText(0);
-			end		
-			if (zBag_VAR["quickSellIgnoreOptions"]==1) then
-				zBagQuickSellConfigFramequickSellIgnoreOptions:SetChecked(true);
-			else
-				zBagQuickSellConfigFramequickSellIgnoreOptions:SetChecked(false);
+			-- filling a box calls Save (OnTextChanged), which would write the boxes not filled yet over the settings
+			zBagQuickSellConfigVariablesLoaded = 0;
+			for _, key in ipairs(QS_NUMBERS) do
+				getglobal("zBagQuickSellConfigFrame"..key):SetText(tonumber(zBag_VAR[key]) or 0);
 			end
-			if (tonumber(zBag_VAR["dontQuickSellDurability"])>0) then
-				zBagQuickSellConfigFramedontQuickSellDurability:SetText(zBag_VAR["dontQuickSellDurability"]);
-			else
-				zBagQuickSellConfigFramedontQuickSellDurability:SetText(0);
-			end		
-			if (tonumber(zBag_VAR["dontQuickSellLevel"])>0) then
-				zBagQuickSellConfigFramedontQuickSellLevel:SetText(zBag_VAR["dontQuickSellLevel"]);
-			else
-				zBagQuickSellConfigFramedontQuickSellLevel:SetText(0);
-			end		
-			
-			if (zBag_VAR["dontQuickSellRarity0"]==1) then
-				zBagQuickSellConfigFramedontQuickSellRarity0:SetChecked(true);
-			else
-				zBagQuickSellConfigFramedontQuickSellRarity0:SetChecked(false);
-			end			
-			if (zBag_VAR["dontQuickSellRarity1"]==1) then
-				zBagQuickSellConfigFramedontQuickSellRarity1:SetChecked(true);
-			else
-				zBagQuickSellConfigFramedontQuickSellRarity1:SetChecked(false);
-			end		
-			if (zBag_VAR["dontQuickSellRarity2"]==1) then
-				zBagQuickSellConfigFramedontQuickSellRarity2:SetChecked(true);
-			else
-				zBagQuickSellConfigFramedontQuickSellRarity2:SetChecked(false);
-			end					
-			if (zBag_VAR["dontQuickSellRarity3"]==1) then
-				zBagQuickSellConfigFramedontQuickSellRarity3:SetChecked(true);
-			else
-				zBagQuickSellConfigFramedontQuickSellRarity3:SetChecked(false);
-			end		
-			if (zBag_VAR["dontQuickSellRarity4"]==1) then
-				zBagQuickSellConfigFramedontQuickSellRarity4:SetChecked(true);
-			else
-				zBagQuickSellConfigFramedontQuickSellRarity4:SetChecked(false);
-			end		
-			if (zBag_VAR["dontQuickSellRarity5"]==1) then
-				zBagQuickSellConfigFramedontQuickSellRarity5:SetChecked(true);
-			else
-				zBagQuickSellConfigFramedontQuickSellRarity5:SetChecked(false);
-			end		
+			for _, key in ipairs(QS_TICKS) do
+				getglobal("zBagQuickSellConfigFrame"..key):SetChecked(zBag_VAR[key] == 1);
+			end
 			
 			QSItemFilterFrame:ClearAllAnchors();
 			QSItemFilterFrame:SetAnchor("TOPLEFT","CENTER",UIParent,-QSItemFilterX/2,-QSItemFilterY/2);
@@ -164,67 +119,17 @@ function zBagQuickSellConfig_Load()
 			zBagQuickSellConfigFramedontQuickSellRarity2Txt1:SetText("|cff0072bb" .. zBLocale.zBagQuickSellConfigFrame.GoodRarity .. "|r");
 			zBagQuickSellConfigFramedontQuickSellRarity3Txt1:SetText("|cffc705f7" .. zBLocale.zBagQuickSellConfigFrame.RareRarity .. "|r");
 			zBagQuickSellConfigFramedontQuickSellRarity4Txt1:SetText("|cfff58d56" .. zBLocale.zBagQuickSellConfigFrame.EpicRarity .. "|r");
-			zBagQuickSellConfigFramedontQuickSellRarity5Txt1:SetText("|cffa27d50" .. zBLocale.zBagQuickSellConfigFrame.LegendaryRarity .. "|r");
+			zBagQuickSellConfigFramedontQuickSellRarity5Txt1:SetText("|cffa27d50" .. zBLocale.zBagQuickSellConfigFrame.LegendaryRarity .. " +|r"); -- and everything rarer
 end
 
 function zBagQuickSellConfig_Save()
 			if (zBagQuickSellConfigVariablesLoaded == 1) then
-				--yecho("in qscs");
-				if ((zBagQuickSellConfigFramequicksellstartslotnumber:GetText() ~= "") and (tonumber(zBagQuickSellConfigFramequicksellstartslotnumber:GetText()) >0)) then
-					zBag_VAR["quicksellstartslotnumber"] = zBagQuickSellConfigFramequicksellstartslotnumber:GetText();
-				else
-					zBag_VAR["quicksellstartslotnumber"] = 0;
+				for _, key in ipairs(QS_NUMBERS) do
+					local number = tonumber(getglobal("zBagQuickSellConfigFrame"..key):GetText()) or 0;
+					zBag_VAR[key] = math.max(math.floor(number), 0);
 				end
-				if ((zBagQuickSellConfigFramequicksellendslotnumber:GetText() ~= "") and (tonumber(zBagQuickSellConfigFramequicksellendslotnumber:GetText()) >0)) then
-					zBag_VAR["quicksellendslotnumber"] = zBagQuickSellConfigFramequicksellendslotnumber:GetText();
-				else
-					zBag_VAR["quicksellendslotnumber"] = 0;
-				end			
-				if (zBagQuickSellConfigFramequickSellIgnoreOptions:IsChecked()) then 
-					zBag_VAR["quickSellIgnoreOptions"]=1; 
-				else 
-					zBag_VAR["quickSellIgnoreOptions"]=0; 
-				end
-				if ((zBagQuickSellConfigFramedontQuickSellDurability:GetText() ~= "") and (tonumber(zBagQuickSellConfigFramedontQuickSellDurability:GetText()) >0)) then
-					zBag_VAR["dontQuickSellDurability"] = zBagQuickSellConfigFramedontQuickSellDurability:GetText();
-				else
-					zBag_VAR["dontQuickSellDurability"] = 0;
-				end
-				if ((zBagQuickSellConfigFramedontQuickSellLevel:GetText() ~= "") and (tonumber(zBagQuickSellConfigFramedontQuickSellLevel:GetText()) >0)) then
-					zBag_VAR["dontQuickSellLevel"] = zBagQuickSellConfigFramedontQuickSellLevel:GetText();
-				else
-					zBag_VAR["dontQuickSellLevel"] = 0;
-				end		
-				
-				if (zBagQuickSellConfigFramedontQuickSellRarity0:IsChecked()) then 
-					zBag_VAR["dontQuickSellRarity0"]=1; 
-				else 
-					zBag_VAR["dontQuickSellRarity0"]=0; 
-				end
-				if (zBagQuickSellConfigFramedontQuickSellRarity1:IsChecked()) then 
-					zBag_VAR["dontQuickSellRarity1"]=1; 
-				else 
-					zBag_VAR["dontQuickSellRarity1"]=0; 
-				end
-				if (zBagQuickSellConfigFramedontQuickSellRarity2:IsChecked()) then 
-					zBag_VAR["dontQuickSellRarity2"]=1; 
-				else 
-					zBag_VAR["dontQuickSellRarity2"]=0; 
-				end
-				if (zBagQuickSellConfigFramedontQuickSellRarity3:IsChecked()) then 
-					zBag_VAR["dontQuickSellRarity3"]=1; 
-				else 
-					zBag_VAR["dontQuickSellRarity3"]=0; 
-				end
-				if (zBagQuickSellConfigFramedontQuickSellRarity4:IsChecked()) then 
-					zBag_VAR["dontQuickSellRarity4"]=1; 
-				else 
-					zBag_VAR["dontQuickSellRarity4"]=0; 
-				end
-				if (zBagQuickSellConfigFramedontQuickSellRarity5:IsChecked()) then 
-					zBag_VAR["dontQuickSellRarity5"]=1; 
-				else 
-					zBag_VAR["dontQuickSellRarity5"]=0; 
+				for _, key in ipairs(QS_TICKS) do
+					zBag_VAR[key] = getglobal("zBagQuickSellConfigFrame"..key):IsChecked() and 1 or 0;
 				end
 				zBagKit.SaveSettings();
 			end
@@ -533,7 +438,15 @@ function QSItemFilter_SetValues()
 	end;
 end;
 
+-- Cherry's Kit: a message about an entry. A name can hold a %, which gsub would take for a sign of its own.
+local function EntryMessage(text, itemname, settings)
+	text = string.gsub(tostring(text), "<ITEM>", function() return itemname; end);
+	QSAddChatMessage((string.gsub(text, "<SETTINGS>", function() return settings or ""; end)));
+end;
+
 function QSItemFilter_AddItem(key,itemname,storeactionmode,entrytypemode)
+	-- Cherry's Kit: without a kind an entry never held for anything; the name in the box is an item's, then
+	if (storeactionmode>1 and entrytypemode~=3) then entrytypemode=2; end;
 	local found1,found2 = QSItemFilter_CheckEntries(itemname);
 	local settings="";
 	if (storeactionmode>1) then settings=settings.."\""..tostring(QSItemFilterAtStore[storeactionmode]).."\""; end;
@@ -542,7 +455,7 @@ function QSItemFilter_AddItem(key,itemname,storeactionmode,entrytypemode)
 
 	if (key=="LBUTTON") then
 		if (type(found1)=="number") then table.remove(zBagQSItemFilter,found1); end;
-		QSAddChatMessage(string.gsub(string.gsub(tostring(zBLocale.QSStrings.Added1),"<ITEM>",itemname),"<SETTINGS>",settings));
+		EntryMessage(zBLocale.QSStrings.Added1,itemname,settings);
 		table.insert(zBagQSItemFilter,
 			{
 			Name = itemname,
@@ -551,7 +464,7 @@ function QSItemFilter_AddItem(key,itemname,storeactionmode,entrytypemode)
 			});
 	elseif (key=="RBUTTON") then
 		if (type(found2)=="number") then table.remove(zBagQSItemFilter,found2); end;
-		QSAddChatMessage(string.gsub(string.gsub(tostring(zBLocale.QSStrings.Added2),"<ITEM>",itemname),"<SETTINGS>",settings));
+		EntryMessage(zBLocale.QSStrings.Added2,itemname,settings);
 		table.insert(zBagQSItemFilter,
 			{
 			Name = itemname,
@@ -579,6 +492,16 @@ function QSItemFilter_RemoveItem()
 	end;
 end;
 
+-- Cherry's Kit: removes an entry that needn't be the chosen one, which stays chosen: every entry behind it moves up.
+local function RemoveEntry(index)
+	table.remove(zBagQSItemFilter,index);
+	if (QSData.ListSelect == index) then
+		QSData.ListSelect = nil;
+	elseif (QSData.ListSelect ~= nil and QSData.ListSelect > index) then
+		QSData.ListSelect = QSData.ListSelect-1;
+	end;
+end;
+
 function QSItemFilter_ListSort(a,b)
 	if (string.lower(string.gsub(a.Name,"[\* ]","")) == string.lower(string.gsub(b.Name,"[\* ]",""))) then
 		if (a.Char == nil and b.Char ~= nil) then return true;
@@ -595,28 +518,14 @@ function QSItemFilter_EnterName(name)
 	QSItemFilter_SetValues();
 end;
 
+local function AddMenuItems(texts, change)
+	for i=1,3 do -- the names behind the third are empty
+		UIDropDownMenu_AddButton({ text = tostring(texts[i]), func = function() change(i); end },1);
+	end;
+end;
+
 function QSItemFilter_LootmenuItems()
-	local menuitem;
-
-	menuitem = {};
-	menuitem.text = tostring(QSItemFilterAtStore[1]);
-	menuitem.func = function() QSItemFilter_LootmenuChange(1); end;
-	UIDropDownMenu_AddButton(menuitem,1);
-
-	menuitem = {};
-	menuitem.text = tostring(QSItemFilterAtStore[2]);
-	menuitem.func = function() QSItemFilter_LootmenuChange(2); end;
-	UIDropDownMenu_AddButton(menuitem,1);
-
-	menuitem = {};
-	menuitem.text = tostring(QSItemFilterAtStore[3]);
-	menuitem.func = function() QSItemFilter_LootmenuChange(3); end;
-	UIDropDownMenu_AddButton(menuitem,1);
-
-	menuitem = {};
-	menuitem.text = tostring(QSItemFilterAtStore[4]);
-	menuitem.func = function() QSItemFilter_LootmenuChange(4); end;
-	UIDropDownMenu_AddButton(menuitem,1);
+	AddMenuItems(QSItemFilterAtStore, QSItemFilter_LootmenuChange);
 end;
 
 function QSItemFilter_LootmenuChange(set)
@@ -626,32 +535,7 @@ function QSItemFilter_LootmenuChange(set)
 end;
 
 function QSItemFilter_RollmenuItems()
-	local menuitem;
-
-	menuitem = {};
-	menuitem.text = tostring(QSItemFilterEntryType[1]);
-	menuitem.func = function() QSItemFilter_RollmenuChange(1); end;
-	UIDropDownMenu_AddButton(menuitem,1);
-
-	menuitem = {};
-	menuitem.text = tostring(QSItemFilterEntryType[2]);
-	menuitem.func = function() QSItemFilter_RollmenuChange(2); end;
-	UIDropDownMenu_AddButton(menuitem,1);
-
-	menuitem = {};
-	menuitem.text = tostring(QSItemFilterEntryType[3]);
-	menuitem.func = function() QSItemFilter_RollmenuChange(3); end;
-	UIDropDownMenu_AddButton(menuitem,1);
-
-	menuitem = {};
-	menuitem.text = tostring(QSItemFilterEntryType[4]);
-	menuitem.func = function() QSItemFilter_RollmenuChange(4); end;
-	UIDropDownMenu_AddButton(menuitem,1);
-
-	menuitem = {};
-	menuitem.text = tostring(QSItemFilterEntryType[5]);
-	menuitem.func = function() QSItemFilter_RollmenuChange(5); end;
-	UIDropDownMenu_AddButton(menuitem,1);
+	AddMenuItems(QSItemFilterEntryType, QSItemFilter_RollmenuChange);
 end;
 
 function QSItemFilter_RollmenuChange(set)
@@ -681,29 +565,24 @@ function QSDropTab_Receive(key,this)
 
 			if (key=="LBUTTON") then
 				if (found1~=false) then
-					table.remove(zBagQSItemFilter,found1);
-					if (found1 == QSData.ListSelect) then
-						QSData.ListSelect = nil;
-					end;
-					QSAddChatMessage(string.gsub(tostring(zBLocale.QSStrings.Removed1),"<ITEM>",this:GetParent().itemname));
+					RemoveEntry(found1);
+					EntryMessage(zBLocale.QSStrings.Removed1,this:GetParent().itemname);
 				else
-					QSAddChatMessage(string.gsub(tostring(zBLocale.QSStrings.NotFound1),"<ITEM>",this:GetParent().itemname));
+					EntryMessage(zBLocale.QSStrings.NotFound1,this:GetParent().itemname);
 				end;
 			elseif (key=="RBUTTON") then
 				if (found2~=false) then
-					table.remove(zBagQSItemFilter,found2);
-					if (found2 == QSData.ListSelect) then
-						QSData.ListSelect = nil;
-					end;
-					QSAddChatMessage(string.gsub(tostring(zBLocale.QSStrings.Removed2),"<ITEM>",this:GetParent().itemname));
+					RemoveEntry(found2);
+					EntryMessage(zBLocale.QSStrings.Removed2,this:GetParent().itemname);
 				else
-					QSAddChatMessage(string.gsub(tostring(zBLocale.QSStrings.NotFound2),"<ITEM>",this:GetParent().itemname));
+					EntryMessage(zBLocale.QSStrings.NotFound2,this:GetParent().itemname);
 				end;
 			end;
 
 			QSItemFilter_Repaint();
 		else
 			if entryType==3 then --request is to add an itemType to the registery, figure out itemType
+				local thisItemData; -- Cherry's Kit: as a global it could still hold the item before
 				for i = 1, 180 do
 					local bagIndex, icon, name, itemCount, locked, itemQuality = GetBagItemInfo(i);
 					if (name == this:GetParent().itemname) then

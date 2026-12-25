@@ -859,6 +859,12 @@ local function colorsChanged()
   K.RefreshStatPrefixes()
 end
 
+-- Also after a switch to the other copy of the settings (K.SetSharing), which can have other colours.
+function K.ReloadStatColors()
+  colorsChanged()
+  K.RefreshStatColorRows()
+end
+
 local function hexOf(r, g, b)
   local function part(v)
     return math.max(0, math.min(255, math.floor((tonumber(v) or 0) * 255 + 0.5)))
@@ -875,8 +881,7 @@ function K.SetStatColor(key, hex)
   hex = string.lower(hex)
   -- a colour equal to the default is not kept
   zBag_VAR["statcolors"][key] = hex ~= K.STAT_COLORS[key] and hex or nil
-  colorsChanged()
-  K.RefreshStatColorRows()
+  K.ReloadStatColors()
   return true
 end
 
@@ -884,8 +889,7 @@ function K.ResetStatColors()
   if type(zBag_VAR) == "table" then
     zBag_VAR["statcolors"] = nil
   end
-  colorsChanged()
-  K.RefreshStatColorRows()
+  K.ReloadStatColors()
 end
 
 -- The swatches and names in the window show the colours in use; each name is written in its colour.

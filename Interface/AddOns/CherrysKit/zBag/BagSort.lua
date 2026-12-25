@@ -39,6 +39,17 @@ BagSort.SortModes = {
 
 local hookedZBag = false
 
+-- Cherry's Kit: the lines the game can put between an item's name and its type. It takes the words from its own text
+-- table and TEXT gives the same words, so these lines are known in every language of the game.
+local HEAD_TEXTS = {
+    "SYS_ITEM_PROTECT", "TOOLTIP_LOCKED_ITEM", "TOOLTIP_SOULBOUND_ALREADY", "TOOLTIP_SOULBOUND_EQ",
+    "SYS_SUITSKILL_LOCKED", "SYS_ACCOUNT_ITEM", "SYS_PKPROTECT", "SYS_NOTDROP", "GAMETOOLTIP_DISABLEREFINE",
+    "GAMETOOLTIP_DISABLEPOWERQUALITY", "GAMETOOLTIP_DISABLEMAGICBOX", "GAMETOOLTIP_DISABLEDIGHODE", "SYS_UNIQUE",
+    "SYS_SPECIALSUIT",
+}
+-- These go on with a number or a time.
+local HEAD_STARTS = { "SYS_ITEM_USE_COUNT", "SYS_STACK", "SYS_ITEM_LIVETIME" }
+
 function BagSort.OnLoad(frame)
     frame:RegisterEvent("VARIABLES_LOADED")
 end
@@ -100,13 +111,14 @@ function BagSort.Enable()
         BAGREFRESH_TIPS = string.gsub(BAGREFRESH_TIPS, "\n\nHold shift and click to show sort options", "")
     end
     DEFAULT_BAGREFRESH_TIPS = BAGREFRESH_TIPS
-    BAGREFRESH_TIPS = BAGREFRESH_TIPS .. extra
     if zBag_SortFull and type(zBag_SortFull) == "function" then
         Sol.hooks.Hook("BagSort", "zBag_SortFull", BagSort.RefreshBag)
         BagSortConfigFrame:ClearAllAnchors()
         BagSortConfigFrame:SetAnchor("TOPRIGHT", "TOPLEFT", zBagBackground, 0, 0)
         hookedZBag = true
     else
+        -- Cherry's Kit: only here does the game's own refresh button open the options
+        BAGREFRESH_TIPS = (BAGREFRESH_TIPS or "") .. extra
         Sol.hooks.Hook("BagSort", "RefreshBag", BagSort.RefreshBag)
         hookedZBag = false
     end
@@ -134,6 +146,15 @@ function BagSort.OnShow(frame)
             end
         end
     end
+end
+
+-- Workaround to keep the game from setting incorrect text for a dropdown: its text is set on the next frame.
+function BagSort.SetTextLater(dropdown)
+    BagSort.Schedule(0.01, function()
+        local label = _G[dropdown:GetName() .. "Text"]
+        local text = BagSort.SortModeDisplayNames[UIDropDownMenu_GetSelectedID(dropdown) or 0]
+        if label and text then label:SetText(text) end
+    end)
 end
 
 function BagSort.DropdownSelected(dropdown, id, value)
@@ -283,19 +304,192 @@ function BagSort.GetBagItemData(index, tooltip)
     return data
 end
 
+-- Cherry's Kit: one of the game's own texts, nil when this client has none by that name.
+local function GameText(key)
+    local text = type(TEXT) == "function" and TEXT(key)
+    if type(text) == "string" and text ~= key and string.find(text, "%S") then
+        return text
+    end
+end
+
+local function Plain(text)
+    text = string.gsub(text, "|c%x%x%x%x%x%x%x%x", "")
+    return (string.gsub(text, "|r", ""))
+end
+
+local function Trim(text)
+    return string.match(text, "^%s*(.-)%s*$")
+end
+
+local function Escape(text)
+    return (string.gsub(text, "%W", "%%%0"))
+end
+
+local function StartsWith(text, start)
+    return start ~= nil and string.find(text, start, 1, true) == 1
+end
+
+-- A pattern for one of the game's words and the number that follows it: "Level 62", "Durability 96/110".
+local function WordAnd(key, number)
+    local text = GameText(key)
+    return text and Escape(Trim(text)) .. "%s*" .. number
+end
+
+-- The game's words for the lines that matter here, looked up once.
+local words
+local function Words()
+    if words then
+        return words
+    end
+    words = { head = {}, starts = {} }
+    for _, key in ipairs(HEAD_TEXTS) do
+        local text = GameText(key)
+        if text then words.head[Trim(text)] = true end
+    end
+    for _, key in ipairs(HEAD_STARTS) do
+        local text = GameText(key)
+        if text then table.insert(words.starts, Trim(text)) end
+    end
+    words.limit = GameText("TOOLTIP_LIMIT_TEXT")   -- "Requires", before the level and the classes
+    local tier = GameText("SYS_TOOLTIP_RUNE_LEVEL")
+    words.tier = tier and "^" .. string.gsub(Escape(tier), "%%%%d", "(%%d+)")
+    words.level = WordAnd("SYS_LEVEL", "(%d+)")
+    words.durability = WordAnd("SYS_ITEM_DURABLE", "(%d+)/(%d+)")
+    words.pdef, words.mdef = WordAnd("SYS_ARMOR_DEF", "(%d+)"), WordAnd("SYS_ARMOR_MDEF", "(%d+)")
+    words.patk, words.speed = WordAnd("SYS_WEAPON_DMG", "(%d+)"), WordAnd("SYS_WEAPON_ATKSPEED", "(%d+)")
+    words.matk = WordAnd("SYS_WEAPON_MDMG", "(%d+)")
+    words.runes = WordAnd("SYS_ITEM_RUNE", "%((%d+)/(%d+)%)")
+    local worth, cantSell = GameText("SYS_ITEM_COST"), GameText("SYS_CANT_SELL")
+    words.worth = worth and Trim(worth)
+    words.cantSell = cantSell and Trim(cantSell)
+    return words
+end
+
+-- The numbers of a line, by the game's words or, when it has none, by the pattern in the language file.
+local function Numbers(text, own, pattern)
+    if own and string.find(text, own) then
+        return string.match(text, own)
+    end
+    return string.match(text, pattern)
+end
+
+-- The number of a line such as "Physical Damage 812".
+local function Value(line, own, pattern)
+    if line then
+        return tonumber((Numbers((string.gsub(Plain(line.text), ",", "")), own, pattern)))
+    end
+end
+
+-- The price of one piece and the number of its line. An item that can't be sold gives nil and that line.
+local function ReadWorth(lines, numLines)
+    local own, pattern = Words(), zBLocale.BagSortMatchStrings.Worth
+    for i = 2, numLines do
+        local text = Trim(Plain(lines.left[i].text))
+        local worth
+        if StartsWith(text, own.worth) then
+            -- only the price and the word for gold follow: "3,655 Gold"
+            worth = tonumber((string.gsub(string.sub(text, string.len(own.worth) + 1), "%D", "")))
+        end
+        worth = worth or tonumber((string.match((string.gsub(text, "[" .. (COMMA or ",") .. "]", "")), pattern)))
+        if worth then
+            return worth, i
+        elseif text == own.cantSell then
+            return nil, i
+        end
+    end
+end
+
+-- One of the lines that only say something about the item (Protected, Bound, uses left ...).
+local function IsNote(text, data)
+    local own, strings = Words(), zBLocale.BagSortMatchStrings
+    if string.match(text, strings.BindsWhenEquipped) then
+        data.isBindable = true
+    elseif string.match(text, strings.Bound) then
+        data.isBound = true
+    elseif string.match(text, strings.ItemShopItem) then
+        data.isItemShopItem = true
+    elseif string.match(text, strings.NotDroppedOnPKDeath) then
+        data.isNotDropOnPKDeath = true
+    elseif string.match(text, strings.StackedNumber) then
+        data.stackCount = string.match(text, strings.StackedNumber)
+    elseif string.match(text, strings.TimeTillExpiration) then
+        data.liveTime = string.match(text, strings.TimeTillExpiration)
+    elseif not own.head[Trim(text)] then
+        for _, start in ipairs(own.starts) do
+            if StartsWith(text, start) and string.find(text, "%d", string.len(start) + 1) then
+                return true
+            end
+        end
+        return false
+    end
+    return true
+end
+
+-- Cherry's Kit: reads the lines between the name and the type and returns the number of the type line. The game puts up
+-- to a dozen lines there, each only when it applies. A line that wasn't expected at its place used to end the reading:
+-- durability, level and type stayed unknown, and quick sell's "Don't sell" options didn't hold for the item.
+local function ReadHead(lines, index, numLines, data)
+    local own, strings = Words(), zBLocale.BagSortMatchStrings
+    -- gear has its durability beside the tier: whatever stands above that line belongs to the head
+    local tierLine
+    for i = index, numLines do
+        local current, total
+        if lines.right[i] then
+            current, total = Numbers(Plain(lines.right[i].text), own.durability, strings.Durability)
+        end
+        if total then
+            tierLine, data.currentDur, data.totalDur = i, tonumber(current), tonumber(total)
+            break
+        end
+    end
+    while index <= numLines do
+        local line = lines.left[index]
+        local text = Plain(line.text)
+        local ownTier = own.tier and string.match(text, own.tier)
+        if index == tierLine or ownTier then
+            data.tier = tonumber(ownTier or string.match(text, strings.Tier))
+        elseif tierLine and index < tierLine then
+            IsNote(text, data)
+        elseif string.len(text) < 2 and (not lines.right[index] or string.find(lines.right[index].text, "%", 1, true)) then
+            -- an empty line, or the one with the power modifier ("+20%") on its right
+        elseif Sol.color.GetTextColor(line.text, line.color) == Sol.constants.FLAVOR_TEXT_COLOR then
+            data.flavorText = line.text
+            if string.match(text, strings.DailyQuest) then
+                data.type = "Quest Item"
+                data.isDaily = true
+            end
+        elseif StartsWith(text, own.limit) or string.match(text, strings.Level) then
+            data.level = tonumber((Numbers(text, own.level, strings.Level)))
+        elseif string.match(text, strings.Tier) then
+            data.tier = tonumber((string.match(text, strings.Tier))) -- ammunition has no durability
+        elseif not IsNote(text, data) then
+            break
+        end
+        data.marks[line.text] = true
+        index = index + 1
+    end
+    return index
+end
+
 function BagSort.ParseItemDataFromLines(lines)
     --yecho("BS.PIDFromLines1");
-	local colorRegex = "|cff%x%x%x%x%x%x";
 	local data = {}
     local index = 1
-    local numLines = #(lines.left)
     data.attributes = {}
-    
+    -- Cherry's Kit: every line above the type, for Never Sell entries of the kind "Item Type"
+    data.marks = {}
+
     if not lines.left[index] then
         return data
     end
+    -- a line can have text on its right side only
+    local numLines = 1
+    while lines.left[numLines + 1] or lines.right[numLines + 1] do
+        numLines = numLines + 1
+        lines.left[numLines] = lines.left[numLines] or { text = "" }
+    end
     --yecho(lines.left[index].text);
-    if lines.left[index].text == zBLocale.BagSortMatchStrings.CurrentEquipment then
+    if lines.left[index].text == zBLocale.BagSortMatchStrings.CurrentEquipment and numLines > 1 then
         index = index + 1
     end
     --yecho("BS.PIDFromLines2 ItemQual");
@@ -306,16 +500,18 @@ function BagSort.ParseItemDataFromLines(lines)
             Sol._help.qualityColors[hexColor] = _G["ITEM_QUALITY" .. i .. "_DESC"]
         end
     end
-        
+
     -- Item Name is the first thing in the tooltip
     data.name = lines.left[index].text
-	debugEcho("1:ItemName:" .. data.name);
-	for i = 1, numLines  do
-		debugEcho(" L" .. i .. ":" .. lines.left[i].text);
-		if lines.right[i] then
-			debugEcho(" R" .. i .. ":" .. lines.right[i].text);
+	if (zBag_VAR["displayDebugMessages"] == 1) then
+		debugEcho("1:ItemName:" .. data.name);
+		for i = 1, numLines  do
+			debugEcho(" L" .. i .. ":" .. lines.left[i].text);
+			if lines.right[i] then
+				debugEcho(" R" .. i .. ":" .. lines.right[i].text);
+			end
 		end
-	 end
+	end
     local color = (data.name:sub(1,2) == "|c") and data.name:sub(5, 10)
     if color then
         --yecho(data.name .. " color:" .. color);
@@ -323,139 +519,21 @@ function BagSort.ParseItemDataFromLines(lines)
 	else
 		--yecho(data.name .. " no color defined");
     end
-    index = index + 1
+
+    local worthLine
+    data.worth, worthLine = ReadWorth(lines, numLines)
+    data.cantSell = worthLine ~= nil and data.worth == nil
+    index = ReadHead(lines, index + 1, numLines, data)
     if index > numLines then
         return data
     end
-    --yecho("BS.PIDFromLines3 Bound");
-	debugEcho(" 3:" .. lines.left[index].text .. ":" .. zBLocale.BagSortMatchStrings.Bound);
-    if lines.left[index].text:match(zBLocale.BagSortMatchStrings.Bound) ~= nil then
-        --yecho(zBLocale.BagSortMatchStrings.Bound);
-		data.isBound = true
-        index = index + 1
-        if index > numLines then
-            return data
-        end
-    end
-    --yecho("BS.PIDFromLines4 BWE");
-	debugEcho(" 4:" .. lines.left[index].text .. ":" .. zBLocale.BagSortMatchStrings.BindsWhenEquipped);
-
-    if lines.left[index].text:match(zBLocale.BagSortMatchStrings.BindsWhenEquipped) ~= nil then
-        --yecho("Binds when equipped");
-		data.isBindable = true
-        index = index + 1
-        if index > numLines then
-            return data
-        end
-    end
-    --yecho("BS.PIDFromLines5 Item Shop Item");
-	debugEcho(" 5:" .. lines.left[index].text .. ":" .. zBLocale.BagSortMatchStrings.ItemShopItem);
-    if lines.left[index].text:match(zBLocale.BagSortMatchStrings.ItemShopItem) ~= nil then
-        --yecho("Item Shop Item");
-		data.isItemShopItem = true
-        index = index + 1
-        if index > numLines then
-            return data
-        end
-    end
-    --yecho("BS.PIDFromLines6 PK Death");
-	debugEcho(" 6:" .. lines.left[index].text .. ":" .. zBLocale.BagSortMatchStrings.NotDroppedOnPKDeath);	
-    if lines.left[index].text:match(zBLocale.BagSortMatchStrings.NotDroppedOnPKDeath) ~= nil then
-        --yecho("Not dropped on PK death");
-		data.isNotDropOnPKDeath = true
-        index = index + 1
-        if index > numLines then
-            return data
-        end
-    end
-    --yecho("BS.PIDFromLines7");
-	debugEcho(" 7:" .. lines.left[index].text .. ":" .. zBLocale.BagSortMatchStrings.StackedNumber);	
-    data.stackCount = lines.left[index].text:match(zBLocale.BagSortMatchStrings.StackedNumber)
-    if data.stackCount then
-        --yecho("yep, stacked");
-		index = index + 1
-        if index > numLines then
-            return data
-        end
-	else
-		--yecho("nope" .. lines.left[index].text);
-    end
-	
-    --yecho("BS.PIDFromLines8c");
-	--yecho(lines.left[index].text);
-	debugEcho(" 8c:" .. lines.left[index].text .. ":" .. zBLocale.BagSortMatchStrings.TimeTillExpiration);	
-    data.liveTime = lines.left[index].text:match(zBLocale.BagSortMatchStrings.TimeTillExpiration)
-    if data.liveTime then
-        debugEcho(" 8d: liveTime" .. data.liveTime);
-		index = index + 1
-        if index > numLines then
-            return data
-        end
-    end	
-	
-    --yecho("BS.PIDFromLines10");
-    local color = Sol.color.GetTextColor(lines.left[index].text, lines.left[index].color)
-    if color == Sol.constants.FLAVOR_TEXT_COLOR then
-        data.flavorText = lines.left[index].text
-        if data.flavorText:match(zBLocale.BagSortMatchStrings.DailyQuest) then
-            data.type = "Quest Item"
-            data.isDaily = true        
-        end
-        index = index + 1
-        if index > numLines then
-            return data
-        end
-    end
-    --yecho("BS.PIDFromLines11");
-	debugEcho(" 11:" .. lines.left[index].text .. ":" .. zBLocale.BagSortMatchStrings.Tier);	
-    -- Items with durability must have a tier
-    data.tier = tonumber(lines.left[index].text:match(zBLocale.BagSortMatchStrings.Tier))
-    if data.tier then
-        if lines.right[index] then
-            local currentDur, totalDur = lines.right[index].text:match(zBLocale.BagSortMatchStrings.Durability)
-            data.currentDur = tonumber(currentDur)
-            data.totalDur = tonumber(totalDur)
-            if lines.right[index + 1] and not lines.left[index + 1] then
-                data.powerModifier = tonumber(lines.right[index].text:gsub(colorRegex, ""):match(zBLocale.BagSortMatchStrings.PowerModifier));
-                index = index + 1
-            end
-        end
-        index = index + 1
-        if index > numLines then
-            return data
-        end
-    end
-	
-	if (string.len(lines.left[index].text) < 2) then
-		index = index + 1;
-	end
-	
-    --yecho("BS.PIDFromLines12");
-	debugEcho(" 12:" .. lines.left[index].text .. ":" .. zBLocale.BagSortMatchStrings.Level);
-	data.level = tonumber(lines.left[index].text:match(zBLocale.BagSortMatchStrings.Level))
-    if data.level then
-        index = index + 1
-        if index > numLines then
-            return data
-        end
-    end
-	--yecho("BS.PIDFromLines13");
-	--yecho("+" .. lines.left[index].text);
-    --data.worth = lines.left[index].text:match("Worth: (%d+.%d+) Gold")
-	--yecho("WL: " .. lines.left[index].text);
-    --if data.worth then
-    --    index = index + 1
-	    --yecho(data.name .. " " .. data.worth);
-	--	if index > numLines then
-	--		return data
-	--	end
-	--end
-	
 
     --yecho("BS.PIDFromLines14");
     -- For most things, the type is next
     color = Sol.color.GetTextColor(lines.left[index].text, lines.left[index].color)
-    if not data.type and 
+    if index == worthLine then
+        data.marks[lines.left[index].text] = true
+    elseif not data.type and 
         (not color or 
             color == Sol.constants.NORMAL_TEXT_COLOR or 
             color == Sol.constants.ERROR_TEXT_COLOR) then
@@ -466,114 +544,44 @@ function BagSort.ParseItemDataFromLines(lines)
         end
         if lines.right[index] then
             data.position = lines.right[index].text
+            if data.type == "" then data.type = data.position end
         end
         index = index + 1
         if index > numLines then
             return data
         end
     end
-	--Sol.io.PrintTable(data);
-    --yecho("BS.PIDFromLines15");
-	debugEcho(" 15:" .. lines.left[index].text .. ":" .. zBLocale.BagSortMatchStrings.PhysicalDefense);	
-    -- Physical defense shows up on armor only    
-	local lineText = lines.left[index].text:gsub(colorRegex, "");
-	lineText = lineText:gsub(",", "");
-	data.pdef = tonumber(lineText:match(zBLocale.BagSortMatchStrings.PhysicalDefense))
-
-	
-	if data.pdef then
-		debugEcho(" 15a pdef works");
-		if lines.right[index] then
-			--yecho("BS.PIDFromLines15a");
-			if (zBag_VAR["displayDebugMessages"] == 1) then
-				debugEcho(" 15b:" .. lines.right[index].text .. ":" .. zBLocale.BagSortMatchStrings.MagicalDefense);
-			end		
-			local lineText = lines.right[index].text:gsub(colorRegex, "");
-			lineText = lineText:gsub(",", "");
-			data.mdef = tonumber(lineText:match(zBLocale.BagSortMatchStrings.MagicalDefense))
-			if ((zBag_VAR["displayDebugMessages"] == 1) and data.mdef) then
-				debugEcho(" 15b2 mdef works");
-			end
-        end
-		--yecho("BS.PIDFromLines15c");
+    local own, strings = Words(), zBLocale.BagSortMatchStrings
+    -- armor has its defenses here
+    data.pdef = Value(lines.left[index], own.pdef, strings.PhysicalDefense)
+    if data.pdef then
+        data.mdef = Value(lines.right[index], own.mdef, strings.MagicalDefense)
         index = index + 1
         if index > numLines then
-            --yecho("BS.PIDFromLines15d");
-			return data;
+            return data
         end
-		--yecho("BS.PIDFromLines15e");
     end
-    --yecho("BS.PIDFromLines16");
-	debugEcho(" 16:" .. lines.left[index].text .. ":" .. zBLocale.BagSortMatchStrings.PhysicalDamage);
-	local lineText = lines.left[index].text:gsub(colorRegex, "");
-	lineText = lineText:gsub(",", "");
-    data.patk = tonumber(lineText:match(zBLocale.BagSortMatchStrings.PhysicalDamage))
+    -- a weapon has its damage and speed, then its magical damage
+    data.patk = Value(lines.left[index], own.patk, strings.PhysicalDamage)
     if data.patk then
-		debugEcho(" 16a patk works");
-		if lines.right[index] then
-            local lineText = lines.right[index].text:gsub(colorRegex, "");
-			lineText = lineText:gsub(",", "");
-			data.speed = tonumber(lineText:match(zBLocale.BagSortMatchStrings.AttackSpeed))
-			if ((zBag_VAR["displayDebugMessages"] == 1) and data.speed) then
-				debugEcho(" 16b speed works");
-			end			
-        end
+        data.speed = Value(lines.right[index], own.speed, strings.AttackSpeed)
         index = index + 1
         if index > numLines then
             return data
         end
     end
-    --yecho("BS.PIDFromLines17");
-	debugEcho(" 17:" .. lines.left[index].text .. ":" .. zBLocale.BagSortMatchStrings.MagicalDamage);
-    local lineText = lines.left[index].text:gsub(colorRegex, "");
-	lineText = lineText:gsub(",", "");
-	data.matk = tonumber(lineText:match(zBLocale.BagSortMatchStrings.MagicalDamage))
+    data.matk = Value(lines.left[index], own.matk, strings.MagicalDamage)
     if data.matk then
-		debugEcho(" 17a matk works");
         index = index + 1
         if index > numLines then
             return data
         end
     end
-    --yecho("BS.PIDFromLines18");
-    -- may have already gotten worth by now
-	--local tempWorth = "Worth: 3,655";
-	--yecho(tempWorth);
-	--yecho("test1:" .. tempWorth:match("Worth: (%d+)"));
-	--yecho("test2:" .. tempWorth:match("Worth: (%d+.%d+)"));
-	
-	--local tempWorth = "Worth: 655";
-	--yecho(tempWorth);
-	--yecho("test1b:" .. tempWorth:match("Worth: (%d+)"));
-	--yecho("test2b:" .. tempWorth:match("Worth: (%d+.%d+)"));
-	
-	--yecho("test4:" .. tempWorth:match("Worth: (%d+?%d+)"));
-	--yecho("test5:" .. tempWorth:match("Worth: (%d+','%d+)"));
-	--yecho("test3:" .. tempWorth:match("Worth: (%d+%d+)"));
-    if not data.worth then
-		local lineText = lines.left[index].text:gsub(colorRegex, "");
-		lineText = lineText:gsub("["..COMMA.."]", "");
-		data.worth = tonumber(lineText:match(zBLocale.BagSortMatchStrings.Worth));
-		
-		if not data.worth then
-			 --yecho("trying to find worth");
-			 local allLinesText = "";
-			 for i = 1, numLines  do
-				--yecho("i:" .. i);
-				allLinesText = allLinesText .. " " .. lines.left[i].text;
-			 end
-			 allLinesText = allLinesText:gsub(colorRegex, "");
-			 allLinesText = allLinesText:gsub("["..COMMA.."]", "");
-			 --yecho(allLinesText);
-			 data.worth = tonumber(allLinesText:match(zBLocale.BagSortMatchStrings.Worth));
-			--yecho("Worth not found");
-		end 
-		if data.worth then
-            --yecho("Worth:" .. data.worth);
-			index = index + 1
-            if index > numLines then
-                return data
-            end
+    -- Cherry's Kit: the price was read above; what comes after it is the item's description and stats
+    if worthLine and worthLine >= index then
+        index = worthLine + 1
+        if index > numLines then
+            return data
         end
     end
     --yecho("BS.PIDFromLines19");
@@ -597,11 +605,11 @@ function BagSort.ParseItemDataFromLines(lines)
     for i = index, #lines.left do
         local line = lines.left[i]
         local color = Sol.color.GetTextColor(line.text, line.color)
-        if color == Sol.constants.GREEN_STAT_TEXT_COLOR or color == YELLOW_STAT_TEXT_COLOR then
+        if color == Sol.constants.GREEN_STAT_TEXT_COLOR or color == Sol.constants.YELLOW_STAT_TEXT_COLOR then
             table.insert(data.attributes, line.text)
             
         elseif color == Sol.constants.RUNE_TEXT_COLOR then
-            local runesUsed, runesTotal = line.text:match(zBLocale.BagSortMatchStrings.Rune)
+            local runesUsed, runesTotal = Numbers(Plain(line.text), own.runes, strings.Rune)
             if runesUsed then
                 data.runesUsed = tonumber(runesUsed)
                 data.runesTotal = tonumber(runesTotal)
@@ -694,13 +702,37 @@ function BagSort.DebugSortedData()
     end
 end
 
+-- Cherry's Kit: the update frame is shown only while a timer waits (a sort, a dropdown's text), so it costs nothing per
+-- frame otherwise. BagSort.AfterUpdate puts it away again.
+function BagSort.Schedule(delay, fn, repeatDelay)
+    local id = Sol.timers.ScheduleTimer("BagSort", delay, fn, repeatDelay)
+    if BagSortUpdateFrame then BagSortUpdateFrame:Show() end
+    return id
+end
+
+function BagSort.AfterUpdate(frame)
+    local waiting = SolTimers and SolTimers["BagSort"]
+    if not waiting or #waiting.timers == 0 then
+        frame:Hide()
+    end
+end
+
+-- Cherry's Kit: true while items are still being moved.
+function BagSort.IsRunning()
+    return BagSort.timer ~= nil and GetTime() - (BagSort.SortStartTime or 0) <= MAX_TIME
+end
+
 function BagSort.RearrangeItems(sortedData)
+    if BagSort.timer then
+        -- Cherry's Kit: Save in the options starts a sort while one runs; the old one's timer would go on for ever
+        Sol.timers.RemoveTimer("BagSort", BagSort.timer)
+        BagSort.timer = nil
+    end
     BagSort.SortedData = sortedData
     BagSort.SortStartTime = GetTime()
     
     --BagSort.DebugSortedData()
-    BagSort.timer = Sol.timers.ScheduleTimer("BagSort", 0, BagSort.DoMove, 1)
-    if BagSortUpdateFrame then BagSortUpdateFrame:Show() end -- Cherry's Kit: ticks only while sorting
+    BagSort.timer = BagSort.Schedule(0, BagSort.DoMove, 1)
     
     if hookedZBag then
         zBagSortFull:Disable()
@@ -792,6 +824,13 @@ function BagSort.DoMove()
 				local _,_,nonehash2 =string.find(_data2, "(%x+ %x+ %x+ %x+ %x+ %x+ %x+ %x+ %x+ %x+ %x+)")
 				if nonehash1 == nonehash2 then
 					return true
+				end
+				-- Cherry's Kit: things that are no gear can differ in the time they were made (3rd number) or in being
+				-- bound (2nd). The server puts two single ones together, which would leave a gap in the sorted bags.
+				if not item1.totalDur and not item2.totalDur then
+					local id1, rest1 = string.match(_data1, "^(%x+) %x+ %x+ (.+) %x+$")
+					local id2, rest2 = string.match(_data2, "^(%x+) %x+ %x+ (.+) %x+$")
+					return id1 ~= nil and id1 == id2 and rest1 == rest2
 				end
 			end
 		end
@@ -1040,7 +1079,6 @@ function BagSort.DoMove()
         Sol.io.Print("Sorting finished")
         Sol.timers.RemoveTimer("BagSort", BagSort.timer)
         BagSort.timer = nil
-        if BagSortUpdateFrame then BagSortUpdateFrame:Hide() end
         if hookedZBag then
             zBagSortFull:Enable()
         else
@@ -1052,7 +1090,6 @@ function BagSort.DoMove()
         Sol.io.Print("Could not complete bag sort")
         Sol.timers.RemoveTimer("BagSort", BagSort.timer)
         BagSort.timer = nil
-        if BagSortUpdateFrame then BagSortUpdateFrame:Hide() end
         if hookedZBag then
             zBagSortFull:Enable()
         else

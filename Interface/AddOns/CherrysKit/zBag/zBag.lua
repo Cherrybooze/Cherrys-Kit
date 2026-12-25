@@ -33,14 +33,8 @@ ZBAG_SLOTS = {
 
 --yecho("zBag_GetCmd");
 function zBag_GetCmd(msg)
-    if msg then
-        local a,b=string.find(msg, "(%s+)");
-        if a then
-            return string.sub(msg, 1, a-1), string.sub(msg, b+1);
-        else	
-            return msg;
-        end
-    end
+    local cmd, rest = string.match(msg or "", "^%s*(%S*)%s*(.-)%s*$");
+    return string.lower(cmd), rest;
 end
 
 function zBag_SetItemShop()
@@ -504,14 +498,9 @@ end
 --yecho("zBag_OnEvent");
 function zBag_OnEvent(this,event,arg1,arg2)
 	if (event=="PLAYER_BAG_CHANGED") then
-		if (this:IsVisible()) then
-			zBag_Update();
-		end
+		zBagKit.BagsChanged(); -- Cherry's Kit: one zBag_Update for all of them (zBagKitUI.lua)
 	elseif (event=="VARIABLES_LOADED") then
-		if(not zBag_VAR)then
-			zBag_VAR={};
-		end
-		zBagKit.Freeze();
+		zBagKit.Freeze(); -- also fills in the settings that aren't there yet
 		if (not zBag_VAR["fx"] and not zBag_VAR["fy"]) then
 			zBag_VAR["fx"] = 116;
 			zBag_VAR["fy"] = 15;
@@ -537,103 +526,8 @@ function zBag_OnEvent(this,event,arg1,arg2)
 		if (zBag_VAR["rowitems"]) then 
 			ZBAG_ROW_ITEMS=zBag_VAR["rowitems"];
 		end
-		if (not zBag_VAR["bag3"]) then 
-			zBag_VAR["bag3"]=1;
-		end
-		if (not zBag_VAR["bag4"]) then 
-			zBag_VAR["bag4"]=0;
-		end
-		if (not zBag_VAR["bag5"]) then 
-			zBag_VAR["bag5"]=0;
-		end
-		if (not zBag_VAR["bag6"]) then 
-			zBag_VAR["bag6"]=0;
-		end
-		if (not zBag_VAR["bank2"]) then 
-			zBag_VAR["bank2"]=1;
-		end
-		if (not zBag_VAR["bank3"]) then 
-			zBag_VAR["bank3"]=0;
-		end
-		if (not zBag_VAR["bank4"]) then 
-			zBag_VAR["bank4"]=0;
-		end
-		if (not zBag_VAR["bank5"]) then 
-			zBag_VAR["bank5"]=0;
-		end
-		if (not zBag_VAR["bank6"]) then 
-			zBag_VAR["bank6"]=1;
-		end		
-		if (not zBag_VAR["alwaysshow"]) then 
-			zBag_VAR["alwaysshow"]=0;
-		end
-		if (not zBag_VAR["showeq"]) then 
-			zBag_VAR["showeq"]=1;
-		end
-		if (not zBag_VAR["showback"]) then 
-			zBag_VAR["showback"]=1;
-		end
-		if (not zBag_VAR["scale"]) then 
-			zBag_VAR["scale"]=1;
-		end
-		if (not zBag_VAR["highlighteven"]) then 
-			zBag_VAR["highlighteven"]=1;
-		end
-		if (not zBag_VAR["highlightitemquality"]) then 
-			zBag_VAR["highlightitemquality"]=1;
-		end
-		if (zBag_VAR["scale"]) then 
-			ZBAG_SCALE=zBag_VAR["scale"];
-		end
-		if (zBag_VAR["showeq"]) then 
-			ZBAG_SHOWEQ=zBag_VAR["showeq"];
-		end
-		if (not zBag_VAR["bankreplace"]) then 
-			zBag_VAR["bankreplace"]=1;
-		end
-		if (not zBag_VAR["showitemshop"]) then 
-			zBag_VAR["showitemshop"]=1;
-		end
-		if (not zBag_VAR["quicksellstartslotnumber"]) then
-			zBag_VAR["quicksellstartslotnumber"]=0;
-		end
-		if (not zBag_VAR["quicksellendslotnumber"]) then
-			zBag_VAR["quicksellendslotnumber"]=180;
-		end
-
-		if (not zBag_VAR["quickSellIgnoreOptions"]) then
-			zBag_VAR["quickSellIgnoreOptions"]=0;
-		end		
-		if (not zBag_VAR["dontQuickSellDurability"]) then
-			zBag_VAR["dontQuickSellDurability"]=0;
-		end
-		if (not zBag_VAR["dontQuickSellLevel"]) then
-			zBag_VAR["dontQuickSellLevel"]=0;
-		end
-		if (not zBag_VAR["dontQuickSellRarity0"]) then
-			zBag_VAR["dontQuickSellRarity0"]=0;
-		end
-		if (not zBag_VAR["dontQuickSellRarity1"]) then
-			zBag_VAR["dontQuickSellRarity1"]=0;
-		end
-		if (not zBag_VAR["dontQuickSellRarity2"]) then
-			zBag_VAR["dontQuickSellRarity2"]=0;
-		end
-		if (not zBag_VAR["dontQuickSellRarity3"]) then
-			zBag_VAR["dontQuickSellRarity3"]=0;
-		end
-		if (not zBag_VAR["dontQuickSellRarity4"]) then
-			zBag_VAR["dontQuickSellRarity4"]=0;
-		end
-		if (not zBag_VAR["dontQuickSellRarity5"]) then
-			zBag_VAR["dontQuickSellRarity5"]=0;
-		end		
-		if (not zBag_VAR["displayWackyBagIndex"]) then
-			zBag_VAR["displayWackyBagIndex"]=0;
-		end			
-		if (not zBag_VAR["displayDebugMessages"]) then 
-			zBag_VAR["displayDebugMessages"]=0;
-		end		
+		ZBAG_SCALE=zBag_VAR["scale"];
+		ZBAG_SHOWEQ=zBag_VAR["showeq"];
 		zBag_SetItemShop();
 		-- Register the shared and per-character settings stores.
 		zBagKit.SaveSettings();
@@ -641,7 +535,9 @@ function zBag_OnEvent(this,event,arg1,arg2)
 		if (this:IsVisible()) then
 			zBag_Update();
 		end
-		getglobal("zBagVersionText"):SetText("v. "..zBagKit.version);
+		for _, window in ipairs({"zBagConfigFrame", "zBagQuickSellConfigFrame", "zBagDeveloperConfigFrame"}) do
+			getglobal(window.."VersionText"):SetText("v. "..zBagKit.version);
+		end
 		yecho("zBag v".. ZBAG_VERSION .. " " .. zBLocale.zBagStrings.zBagLoaded);
 
 	end	
@@ -670,7 +566,9 @@ function zBag_Switch(a, msg)
 --yecho("cmd ".. msg);
     if (type(a) == "string") then msg = a; end
     local cmd,subcmd = zBag_GetCmd(msg);
-    if (cmd=="probe") then
+    if (cmd=="") then
+        zBagKit.ToggleConfig(); -- Cherry's Kit
+    elseif (cmd=="probe") then
         zBagKit.Probe(); -- Cherry's Kit: checks for the in-game test
     elseif (cmd=="all") then
         zBagKit.ToggleAllBags(); -- Cherry's Kit: All bags window, for macros
@@ -678,9 +576,10 @@ function zBag_Switch(a, msg)
         zBagKit.ToggleStatColors(); -- Cherry's Kit: colours of the Stats labels
     elseif (cmd=="color" or cmd=="colour") then
         zBagKit.StatColorCommand(subcmd); -- Cherry's Kit: /zb color str ff8800
-    elseif (cmd=="help")then
+    else
         yecho("zBag v. " .. ZBAG_VERSION .. " commands:");
-        yecho("|cffFFFF00/zb help|r this one ;) and that's it");
+        yecho("|cffFFFF00/zb|r open or close the settings");
+        yecho("|cffFFFF00/zb help|r this list");
         yecho("|cffFFFF00/zb all|r open or close the All bags window (works in macros)");
         yecho("|cffFFFF00/zb colors|r open the Stat colours window for the Stats labels; |cffFFFF00/zb color str ff8800|r sets one");
         yecho("|cffFFFF00/zb probe|r Cherry's Kit checks (open your bag, and the bank if you can, first)");
@@ -851,159 +750,75 @@ function zBag_SortFull()
 --ShowUIPanel(zBag);
 end
 
+-- Cherry's Kit: what the Always/Never Sell list says about an item: 3 never, 2 always, nil nothing. Never wins, whichever
+-- entry stands first.
+function zBag_QuickSellRule(data)
+	local rule;
+	for i = 1, table.maxn(zBagQSItemFilter) do
+		local entry = zBagQSItemFilter[i];
+		local never = entry.StoreAction == 3;
+		if ((never or entry.StoreAction == 2) and (entry.Char == nil or entry.Char == UnitName("player"))) then
+			local match;
+			if (entry.EntryType == 3) then
+				-- a Never Sell entry also holds for the lines above the type, such as "Protected"
+				match = entry.Name == data.type or (never and data.marks[entry.Name]);
+			elseif (entry.EntryType == 2 or never) then -- Never Sell without a kind means the item
+				match = entry.Name == data.name;
+			end
+			if (match and never) then
+				return 3;
+			elseif (match) then
+				rule = 2;
+			end
+		end
+	end
+	return rule;
+end
+
+-- Cherry's Kit: true when one of the "Don't sell if" options holds for the item.
+function zBag_QuickSellKeeps(data)
+	local limit = tonumber(zBag_VAR["dontQuickSellDurability"]) or 0;
+	if (limit > 0 and (data.totalDur or 0) > limit) then
+		return true;
+	end
+	limit = tonumber(zBag_VAR["dontQuickSellLevel"]) or 0;
+	if (limit > 0 and (data.level or 0) > limit) then
+		return true;
+	end
+	-- the last tick stands for legendary and everything rarer (the game goes up to 9)
+	local quality = math.max(0, math.min(data.itemQuality or 0, 5));
+	return tonumber(zBag_VAR["dontQuickSellRarity"..quality]) == 1;
+end
+
 function zBag_SellLots()
 	local moneyEarned = 0;
-	local thisItemData;
 	if IsShiftKeyDown() then
-		yecho(zBLocale.zBagStrings.zBagSellLotsShiftKeyDown);
 		ToggleUIFrame(zBagQuickSellConfigFrame);
 	elseif StoreFrame:IsVisible() then	
-		local startSellNumber = tonumber(zBag_VAR["quicksellstartslotnumber"]); 
-		local endSellNumber = tonumber(zBag_VAR["quicksellendslotnumber"]); 
-		local ignoreOptions = tonumber(zBag_VAR["quickSellIgnoreOptions"]);
-		local dontSellDura = tonumber(zBag_VAR["dontQuickSellDurability"]);
-		local dontSellLevel = tonumber(zBag_VAR["dontQuickSellLevel"]);
-		local dontSellRarity0 = tonumber(zBag_VAR["dontQuickSellRarity0"]);
-		local dontSellRarity1 = tonumber(zBag_VAR["dontQuickSellRarity1"]);
-		local dontSellRarity2 = tonumber(zBag_VAR["dontQuickSellRarity2"]);
-		local dontSellRarity3 = tonumber(zBag_VAR["dontQuickSellRarity3"]);
-		local dontSellRarity4 = tonumber(zBag_VAR["dontQuickSellRarity4"]);
-		local dontSellRarity5 = tonumber(zBag_VAR["dontQuickSellRarity5"]);
+		local startSellNumber = tonumber(zBag_VAR["quicksellstartslotnumber"]) or 0; 
+		local endSellNumber = tonumber(zBag_VAR["quicksellendslotnumber"]) or 0; 
+		local ignoreOptions = tonumber(zBag_VAR["quickSellIgnoreOptions"]) == 1;
 		if (startSellNumber == 0) then
 			yecho(zBLocale.zBagStrings.zBagQuickSellDisabled);
 		elseif (endSellNumber > ZBAG_MAXBAG) then
 			yecho(zBLocale.zBagStrings.zBagInvalidQuickSellEndSlot);
+		elseif (BagSort.IsRunning()) then
+			-- an item can stand in the range for a moment while it is moved
+			yecho("zBag is still sorting. Quick sell again when it is done.");
 		else
-			local sellItem = 1;
 			for i = startSellNumber, endSellNumber do
-				sellItem = 1;
-				local it1=getglobal("zBagItem"..i);
-				local index1,file1,name1,itemCount1,locked1,invalid1 = GetBagItemInfo(it1:GetID());
-				if (index1 > 0) then
-					--BAGSORT TESTING CODE
-					--data.: attributes,bagIndex,currentDur,flavorText,icon,invalid,isBindable,isBound,isDaily,isItemShopItem,isNotDropOnPKDeath,itemCount,level,link,liveTime,locked
-					--data.: matk,mdef,name,numUses,patk,pdef,position,powerModifier,quality,runesTotal,runesUsed,speed,stackCount,tier,totalDur,type,unequipable,worth
-					if (ignoreOptions == 1) then
-						UseBagItem(index1);
-					else
-						thisItemData = BagSort.GetBagItemData(it1:GetID());
-
-						
-						if (thisItemData and (thisItemData.name ~= "")) then
-							--NEW QS ITEM FILTER CODE
-							alwaysSellThisItem = 0;
-							neverSellThisItem = 0;
-							for i=1,table.maxn(zBagQSItemFilter) do
-								--StoreAction:1:"",2:"Always Sell",3:"Never Sell"
-								--EntryType:1"",2"Item",3"Item Type"
-								--yecho("StoreActionIs:" .. zBagQSItemFilter[i]["StoreAction"]);
-								if ((zBagQSItemFilter[i]["StoreAction"]==3) and (zBagQSItemFilter[i]["EntryType"]==2)) then
-									--yecho(zBagQSItemFilter[i]["Name"] .. "Never Sell Item Action");
-									if (zBagQSItemFilter[i]["Name"] == thisItemData.name) then
-										--yecho("match neverSellThisItem!");
-										neverSellThisItem = 1;
-										break; -- exit the for loop
-									end
-								elseif ((zBagQSItemFilter[i]["StoreAction"]==3) and (zBagQSItemFilter[i]["EntryType"]==3)) then
-									--yecho(zBagQSItemFilter[i]["Name"] .. "Never Sell Item Type Action");
-									if (zBagQSItemFilter[i]["Name"] == thisItemData.type) then
-										--yecho("match neverSellThisItem 2nd!");
-										neverSellThisItem = 1;
-										break; -- exit the for loop
-									end
-								elseif ((zBagQSItemFilter[i]["StoreAction"]==2) and (zBagQSItemFilter[i]["EntryType"]==2)) then
-									--yecho(zBagQSItemFilter[i]["Name"] .. "Always Sell Item Action");
-									if (zBagQSItemFilter[i]["Name"] == thisItemData.name) then
-										--yecho("match alwaysSellThisItem!");
-										alwaysSellThisItem = 1; -- no break: a Never Sell entry further down still counts
-									end
-								elseif ((zBagQSItemFilter[i]["StoreAction"]==2) and (zBagQSItemFilter[i]["EntryType"]==3)) then
-									--yecho(zBagQSItemFilter[i]["Name"] .. "Always Sell Item Type Action");	
-									if (zBagQSItemFilter[i]["Name"] == thisItemData.type) then
-										--yecho("match alwaysSellThisItem 2nd!");
-										alwaysSellThisItem = 1; -- no break: a Never Sell entry further down still counts
-									end									
-								end
-							end
-						
-							--dontSellDura = tonumber(zBag_VAR["dontQuickSellDurability"]);
-							--local dontSellLevel = tonumber(zBag_VAR["dontQuickSellLevel"]);
-							--local dontSellRarity0 = tonumber(zBag_VAR["dontQuickSellRarity0"]);
-							if (dontSellDura > 0) then
-								--yecho("dontSellDura gt 0");
-								if (thisItemData.totalDur) then
-									--yecho("thisItemData.totalDur");
-									if (thisItemData.totalDur > dontSellDura) then
-										--yecho("this.totalDur gt dontSellDura");
-										sellItem = 0;
-									end
-								end
-							end
-							
-							if (dontSellLevel > 0) then
-								if (thisItemData.level) then
-									if (thisItemData.level > dontSellLevel) then
-										sellItem = 0;
-									end
-								end
-							end							
-
-							if (thisItemData.itemQuality) then
-								--yecho(thisItemData.name .. thisItemData.itemQuality);
-								if (dontSellRarity0 == 1) then
-									if (thisItemData.itemQuality == 0) then
-										sellItem = 0;
-									end
-								end
-
-								if (dontSellRarity1 == 1) then
-									if (thisItemData.itemQuality == 1) then
-										--yecho(thisItemData.name .. thisItemData.itemQuality);
-										sellItem = 0;
-									end
-								end
-
-								if (dontSellRarity2 == 1) then
-									if (thisItemData.itemQuality == 2) then
-										
-										sellItem = 0;
-									end
-								end
-
-								if (dontSellRarity3 == 1) then
-									if (thisItemData.itemQuality == 3) then
-										sellItem = 0;
-									end
-								end
-
-								if (dontSellRarity4 == 1) then
-									if (thisItemData.itemQuality == 4) then
-										sellItem = 0;
-									end
-								end
-
-								if (dontSellRarity5 == 1) then
-									if (thisItemData.itemQuality == 5) then
-										sellItem = 0;
-									end
-								end								
-							end
-							
-							if ((sellItem == 1) or alwaysSellThisItem ==1) then
-								if (neverSellThisItem==1) then
-									--don't sell this item
-								else
-									if (thisItemData.worth) then
-										--yecho("thisworth:"..thisItemData.worth);
-										if (thisItemData.itemCount) then
-											moneyEarned = moneyEarned + (thisItemData.worth*thisItemData.itemCount);
-										else
-											moneyEarned = moneyEarned + thisItemData.worth;
-										end
-										UseBagItem(index1);
-									end
-								end
-							end
+				local button = getglobal("zBagItem"..i);
+				-- only what the window shows: not the pages that aren't ticked
+				if (button and button.display) then
+					-- a locked item (in a trade, or sold a moment ago) can't be sold: the game ignores it
+					local index, _, name, _, locked = GetBagItemInfo(button:GetID());
+					local data = index > 0 and name ~= "" and not locked and BagSort.GetBagItemData(button:GetID());
+					if (data) then
+						local rule = zBag_QuickSellRule(data);
+						local sell = rule == 2 or (rule == nil and (ignoreOptions or not zBag_QuickSellKeeps(data)));
+						if (sell and (data.worth or (ignoreOptions and not data.cantSell))) then
+							moneyEarned = moneyEarned + (data.worth or 0) * math.max(data.itemCount or 1, 1);
+							UseBagItem(index);
 						end
 					end
 				end

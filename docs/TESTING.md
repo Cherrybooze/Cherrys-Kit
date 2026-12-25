@@ -68,6 +68,24 @@ Install the Full ZIP into the game's Interface/AddOns folder, merge CherrysKit, 
 | AH12 | Filter by the keyword `+6`, then by `(`. | Items with that in their name or tooltip, and no error. |
 | AH13 | Click a saved search while another search runs. | It starts right after the running one is stopped. |
 
+## Quick sell, quick delete, sorting and /zb (zBag 5.07-ck23, not yet released)
+
+`tests/test_zbag_quick_sell.py` and `test_zbag_settings.py` run the whole addon with all its windows against a stand-in for the game's bags, bank, shop and item tooltips (`tests/zbag_client.py`), built after the client source: the tooltip's lines in eight languages, locked slots, stacks that the server puts together, the events of a looted item. Use **One bag (classic zBag)** in `/zb`, and cheap items for the first try.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| Z8 | Shift + click **QS**. Set the start slot to 1, the end slot to 60 and **Required Level Higher Than** to 40. Open a shop with a level 50 weapon, the same kind of weapon with **Protected** on it and a cheap white item in the bag, and click **QS**. | Only the white item is sold. Chat shows the total. |
+| Z9 | Put an item under *Never Sell*, tick **Ignore Don't Sell Options** and quick sell. | Everything in the range that a shop buys is sold, except that item. |
+| Z10 | Untick bag 3 in `/zb`, put a cheap item in it (with the game's own bag), set the end slot to 90 and quick sell. | The item in bag 3 stays. |
+| Z11 | Click **Full** and, while the items still move, **QS** at an open shop. | Chat says that zBag is still sorting. Nothing is sold. |
+| Z12 | Turn off **Share bag settings across characters** on a character that never had its own settings, then Alt + right click a worthless item. | Chat says that quick delete is disabled, and the item isn't deleted. |
+| Z13 | Tick **Allow alt + rclick delete**, pick up an item with the mouse and Alt + right click another one. | Neither is deleted. |
+| Z14 | Shift + click **Full**, choose *Name* first, save, and sort full bags with a few single pieces of the same material in them. | Everything is sorted by name with no empty slot in between, and chat says "Sorting finished". |
+| Z15 | With the one bag open, use a skill with a cooldown item (a potion) in the bag, then the potion. Do it with **All bags** and Cherry's bags, too. | The potion's cooldown shows on its icon within a moment. |
+| Z16 | Loot a few monsters with the bag open. | New items show within a moment, and the count of stacks follows. |
+| Z17 | Type `/zb`, `/zb` again, and `/zb help`. | The settings open and close, then chat lists the commands. |
+| Z18 | Drag the bag and the one bank by their edges, Reload UI. | Both are where you left them. |
+
 ## Saved settings, tick boxes and texts (AuctionHouse 6.2.7, Mail Mod ck19, zBag ck23, ZShop ck7, LogNextChar 1.4.2, Cherry's Info 1.0.5, not yet released)
 
 `tests/test_saved_data.py`, `test_check_boxes.py`, `test_every_file_loads.py` and `test_pbinfo_chat_and_counts.py` run these in the simulated client, with the client's rule for saved tables.

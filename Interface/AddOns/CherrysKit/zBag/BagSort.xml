@@ -4,13 +4,7 @@
     <Frame name="BagSortDropdownTemplate" inherits="UIDropDownMenuTemplate" virtual="true">
         <Scripts>
             <OnShow>
-                -- Workaround to keep the game from setting incorrect text for a DD
-                local selectedID = UIDropDownMenu_GetSelectedID(this)
-                local text = BagSort.SortModeDisplayNames[selectedID]
-                local cb = function() 
-                    _G[this:GetName() .. "Text"]:SetText(text) 
-                end
-                Sol.timers.ScheduleTimer("BagSort", 0.01, cb)
+                BagSort.SetTextLater(this)
             </OnShow>
         </Scripts>
     </Frame>
@@ -128,11 +122,12 @@
 		</Scripts>
     </Frame>
     
-    <!-- Cherry's Kit: shown only while a sort runs (BagSort.lua), so it costs nothing per frame otherwise -->
+    <!-- Cherry's Kit: shown only while a sort or a dropdown's text waits (BagSort.Schedule), so it costs nothing per frame otherwise -->
     <Frame name="BagSortUpdateFrame" hidden="true">
         <Scripts>
             <OnUpdate>
                 BagSort_OnUpdate()
+                BagSort.AfterUpdate(this)
             </OnUpdate>
         </Scripts>
     </Frame>

@@ -393,22 +393,17 @@ end
 
 function zBagB_OnLoad(this)
 	this:RegisterEvent("BANK_OPEN");
-	this:RegisterEvent("BANK_CLOSE");
-	this:RegisterEvent("BANK_UPDTAE");
 	this:RegisterEvent("VARIABLES_LOADED");
 end
 
+-- While it is open the bank refreshes itself (zBagB_OnUpdate).
 function zBagB_OnEvent(this,event,arg1,arg2)
---yecho(event);
-	if (event=="BAG_ITEM_UPDATE" or event=="BANK_OPEN" or event=="BANK_UPDTAE") then
+	if (event=="BANK_OPEN") then
 		if (this:IsVisible()) then
 			zBagB_Update();
 		end
 	elseif (event=="VARIABLES_LOADED") then
-		if(not zBag_VAR)then
-			zBag_VAR={};
-		end
-		zBagKit.Freeze();
+		zBagKit.Freeze(); -- also fills in the settings that aren't there yet
 		if (zBag_VAR["bankx"] and zBag_VAR["banky"])then
 			zBagBBackground:ClearAllAnchors();
 			local scale = GetUIScale();
@@ -417,51 +412,8 @@ function zBagB_OnEvent(this,event,arg1,arg2)
 			zBag_VAR["bankx"]=50;
 			zBag_VAR["banky"]=200;
 		end
-		if (not zBag_VAR["bankrowitems"]) then 
-			zBag_VAR["bankrowitems"]=10;
-		end
-		if (not zBag_VAR["bankshowback"]) then 
-			zBag_VAR["bankshowback"]=1;
-		end
-		if (not zBag_VAR["bankscale"]) then 
-			zBag_VAR["bankscale"]=0.99;
-		end
-		if (not zBag_VAR["bankhighlighteven"]) then
-			zBag_VAR["bankhighlighteven"]=1;
-		end
-		if (not zBag_VAR["bankhighlightinspecting"]) then
-			zBag_VAR["bankhighlightinspecting"]=1;
-		end
-		if (not zBag_VAR["bankopenwithbag"]) then
-			zBag_VAR["bankopenwithbag"]=0;
-		end
-		if (not zBag_VAR["allowaltrightclickdelete"]) then
-			zBag_VAR["allowaltrightclickdelete"]=0;
-		end
-		if (not zBag_VAR["usebagsearch"]) then
-			zBag_VAR["usebagsearch"]=1;
-		end		
-
-	
-		if (not zBag_VAR["bank2"]) then 
-			zBag_VAR["bank2"]=1;
-		end
-		if (not zBag_VAR["bank3"]) then 
-			zBag_VAR["bank3"]=1;
-		end
-		if (not zBag_VAR["bank4"]) then 
-			zBag_VAR["bank4"]=1;
-		end
-		if (not zBag_VAR["bank5"]) then 
-			zBag_VAR["bank5"]=1;
-		end
-		--bank6 = the item shop bank
-		if (not zBag_VAR["bank6"]) then 
-			zBag_VAR["bank6"]=1;
-		end		
 		zBagKit.SaveSettings();
 		zBagB_Resize(this);
-		--yecho("zbank loaded");
 		if (this:IsVisible()) then
 			zBagB_Update();
 		end
