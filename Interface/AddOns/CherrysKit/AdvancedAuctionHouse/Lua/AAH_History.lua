@@ -37,7 +37,6 @@ function History.Init()
 	end
 
     AAH_SavedHistoryTable._TABLEBUILD = build
-	SaveVariables("AAH_SavedHistoryTable")
 
     History.SetMaxEntries(AAH_SavedSettings.HistoryMaxSaved)
 end

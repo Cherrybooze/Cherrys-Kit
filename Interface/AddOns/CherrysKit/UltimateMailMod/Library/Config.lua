@@ -92,6 +92,10 @@ local function RefreshShortcuts()
   if (type(UMMRefreshMailShortcuts) == "function") then UMMRefreshMailShortcuts(); end
 end
 
+-- At logout the game writes only the saved tables registered in that session and drops the others from the save
+-- file. So this one is registered as the file loads: the start-up doesn't run while the addon is off in the hub.
+SaveVariables("UMMConfig");
+
 UMMSettings = {
   
   Save = function(self)

@@ -140,9 +140,19 @@ end
 -- Saved state
 ---------------------------------------------------------------------------
 
+-- Switching characters keeps the Lua state, and the game replaces only the tables the new character's own save
+-- file has. A character without one so starts with the last one's, and would show the daily page as opened: the
+-- table carries its owner's name, and another character's is not used.
 local function char()
-  if type(ZShop_Char) ~= "table" then
+  local name = type(UnitName) == "function" and UnitName("player") or nil
+  if type(name) ~= "string" or name == "" then
+    name = nil
+  end
+  if type(ZShop_Char) ~= "table" or (name and ZShop_Char.owner and ZShop_Char.owner ~= name) then
     ZShop_Char = {}
+  end
+  if name and not ZShop_Char.owner then
+    ZShop_Char.owner = name
   end
   return ZShop_Char
 end

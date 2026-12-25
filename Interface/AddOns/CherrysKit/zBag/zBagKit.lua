@@ -62,6 +62,18 @@ function K.InitSettings()
   K.SaveSettings()
 end
 
+-- Switching characters keeps the Lua state, and the game replaces only the tables the new character's own save
+-- file has. A character without an Always/Never sell list so starts with the last one's, and quick sell would sell
+-- by it: the list carries its owner's name, and another character's is not used.
+function K.OwnSellList()
+  local name = type(UnitName) == "function" and UnitName("player") or nil
+  if type(name) ~= "string" or name == "" then return end
+  if type(zBagQSItemFilter) ~= "table" or (zBagQSItemFilter.owner and zBagQSItemFilter.owner ~= name) then
+    zBagQSItemFilter = {}
+  end
+  zBagQSItemFilter.owner = name
+end
+
 function K.SaveSettings()
   SaveVariables("zBag_SHARE")
   SaveVariables("zBag_SHARED")
@@ -101,6 +113,7 @@ end
 -- forget a change.
 function K.Freeze(event)
   K.InitSettings()
+  K.OwnSellList() -- on every event, for a client that can't name the player yet when saved settings load
   if type(zBag_VAR) ~= "table" then
     zBag_VAR = {}
   end
