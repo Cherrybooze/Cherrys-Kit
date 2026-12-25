@@ -38,6 +38,7 @@ function UnitClass() return "Warrior", "Mage" end
 function UnitLevel() return 80, 70 end
 function UnitHealth() return 1 end
 function UnitExists() return true end
+function UnitCanAttack() return true end
 function GetPlayerCombatState() return inCombat end
 function TEXT(key) return key end
 function GetPlayerExp() return state.xp end
@@ -134,6 +135,7 @@ GameFrame("UnitFrame_party1", 2, 118)
 GameFrame("MinimapFrame", -12, 32, "TOPRIGHT")
 GameFrame("MinimapFrameBorder", 0, -1, "TOPRIGHT")
 MakeWidget("WorldFrame", true)
+function WorldFrame:GetHeight() return 1000 end
 MakeWidget("UIParent", true)
 UIParent:SetAnchor("TOPLEFT", "TOPLEFT", "WorldFrame", 0, 0)
 UIParent:SetAnchor("BOTTOMRIGHT", "BOTTOMRIGHT", "WorldFrame", 0, 0)
@@ -164,6 +166,17 @@ function row(bar, side)
   return table.concat(out, ",")
 end
 function cfg(key) return CherrysBar.Displays.Config(CherrysBar.Displays.byKey[key]) end
+-- The mouse comes to a display, and a button goes down and up there.
+function click(key, button)
+  local D, slot = CherrysBar.Displays, CherrysBar.Displays.byKey[key].slot
+  D.Enter(slot, frameOf(key))
+  D.MouseDown(slot, button)
+  D.MouseUp(slot, button)
+end
+function clickBar(name, button)
+  CherrysBar.Bars.Hover(name, true)
+  CherrysBar.Bars.BarClick(name, button)
+end
 '''
 
 
@@ -355,6 +368,7 @@ class BarTest(unittest.TestCase):
             CherrysBar.Command('unlock')
             local D = CherrysBar.Displays
             frameOf('Bag').posX = 160
+            D.Enter(D.byKey.Bag.slot, frameOf('Bag'))
             D.MouseDown(D.byKey.Bag.slot, 'LBUTTON')
             frameOf('Bag').posX = 161
             D.MouseUp(D.byKey.Bag.slot, 'LBUTTON')
@@ -477,7 +491,7 @@ class BarTest(unittest.TestCase):
     # Menus
 
     def test_right_click_on_a_display_changes_it(self):
-        self.run_lua("local D = CherrysBar.Displays; D.MouseUp(D.byKey.Bag.slot, 'RBUTTON')")
+        self.run_lua("click('Bag', 'RBUTTON')")
         self.assertTrue(self.ev("CBar_Menu.shown"))
         rows = self.menu_rows()
         self.assertIn("CheckboxOn", self.ev(f"CBar_MenuRow{rows['Show icon']}Icon.texture"))
@@ -492,7 +506,7 @@ class BarTest(unittest.TestCase):
         self.assertIn("Move to the top bar", self.menu_rows())
 
     def test_right_click_on_a_bar_lists_every_display(self):
-        self.run_lua("CherrysBar.Bars.BarClick('top', 'RBUTTON')")
+        self.run_lua("clickBar('top', 'RBUTTON')")
         self.assertTrue(self.ev("CBar_Menu.shown"))
         self.assertEqual(self.ev("CBar_Menu.anchors[1][3]"), "UIParent")
         self.assertEqual(self.ev("CBar_Menu.anchors[1][4]"), 300)
@@ -508,7 +522,7 @@ class BarTest(unittest.TestCase):
         self.assertEqual(self.ev("cfg('Zone').bar"), "off")
 
     def test_left_click_on_a_bar_does_nothing(self):
-        self.run_lua("CherrysBar.Bars.BarClick('top', 'LBUTTON')")
+        self.run_lua("clickBar('top', 'LBUTTON')")
         self.assertFalse(self.ev("CBar_Menu.shown"))
 
     def test_menu_closes_after_the_mouse_leaves_and_scrolls(self):
@@ -557,7 +571,7 @@ class BarTest(unittest.TestCase):
     def test_an_open_menu_holds_an_auto_hide_bar(self):
         self.run_lua("""
             CherrysBar.Bars.SetAutoHide('top', true)
-            CherrysBar.Bars.BarClick('top', 'RBUTTON')
+            clickBar('top', 'RBUTTON')
             CherrysBar.Bars.Hover('top', false)
         """)
         self.tick(3)
@@ -624,7 +638,7 @@ class BarTest(unittest.TestCase):
         self.assertEqual(self.text_of("Clock"), "00:00")
 
     def test_clock_server_name_tick_in_the_right_click_menu_widens_the_clock(self):
-        self.run_lua("CherrysBar.Displays.MouseUp(CherrysBar.Displays.byKey.Clock.slot, 'RBUTTON')")
+        self.run_lua("click('Clock', 'RBUTTON')")
         name = "Show server name with clock"
         rows = self.menu_rows()
         self.assertIn("CheckboxOff", self.ev(f"CBar_MenuRow{rows[name]}Icon.texture"))
@@ -1004,11 +1018,11 @@ class BarTest(unittest.TestCase):
     # Displays
 
     def test_left_click_does_the_display_job(self):
-        self.run_lua("CherrysBar.Displays.MouseUp(CherrysBar.Displays.byKey.Bag.slot, 'LBUTTON')")
+        self.run_lua("click('Bag', 'LBUTTON')")
         self.assertEqual(self.ev("calls.opened[1]"), "BagFrame")
 
     def test_a_click_on_a_missing_game_call_gives_a_message(self):
-        self.run_lua("OpenMail = nil; CherrysBar.Displays.MouseUp(CherrysBar.Displays.byKey.Mail.slot, 'LBUTTON')")
+        self.run_lua("OpenMail = nil; click('Mail', 'LBUTTON')")
         self.assertIn("could not", self.ev("messages[#messages]"))
 
     def test_mail_counts_system_messages(self):
@@ -1049,7 +1063,7 @@ class BarTest(unittest.TestCase):
         """)
         self.tick()
         self.assertEqual(self.text_of("Money"), "2,000")
-        self.run_lua("local D = CherrysBar.Displays; D.MouseUp(D.byKey.Money.slot, 'RBUTTON')")
+        self.run_lua("click('Money', 'RBUTTON')")
         rows = self.menu_rows()
         self.run_lua(f"CherrysBar.Menu.RowClick({rows['Reset session figures']}, 'LBUTTON')")
         self.assertEqual(self.text_of("Money"), "0")
@@ -1072,7 +1086,7 @@ class BarTest(unittest.TestCase):
         self.run_lua("""
             local D = CherrysBar.Displays
             D.SetBar(D.byKey.Zone, 'top')
-            D.MouseUp(D.byKey.Zone.slot, 'RBUTTON')
+            click('Zone', 'RBUTTON')
         """)
         name = "Show coordinates on the bar"
         rows = self.menu_rows()
@@ -1083,7 +1097,7 @@ class BarTest(unittest.TestCase):
         self.run_lua(f"CherrysBar.Menu.RowClick({self.menu_rows()[name]}, 'LBUTTON')")
         self.assertEqual(self.text_of("Zone"), "Varanas")
         self.assertEqual(self.ev("cfg('Zone').fmt"), "[ZONE]")
-        self.run_lua("CherrysBar.Displays.MouseUp(CherrysBar.Displays.byKey.Bag.slot, 'RBUTTON')")
+        self.run_lua("click('Bag', 'RBUTTON')")
         self.assertNotIn(name, self.menu_rows())
 
     def test_location_coordinates_tick_in_the_options_window(self):
@@ -1158,11 +1172,11 @@ class BarTest(unittest.TestCase):
         icon = "_G['CBar_D' .. CherrysBar.Displays.byKey.Volume.slot .. 'Icon'].texture"
         self.assertIn("VolumeHigh", self.ev(icon))
         slot = self.ev("CherrysBar.Displays.byKey.Volume.slot")
-        self.run_lua(f"CherrysBar.Displays.MouseUp({slot}, 'LBUTTON')")
+        self.run_lua("click('Volume', 'LBUTTON')")
         self.assertEqual(self.ev("volume"), 0)
         self.assertIn("VolumeMute", self.ev(icon))
         self.assertEqual(self.text_of("Volume"), "0%")
-        self.run_lua(f"CherrysBar.Displays.MouseUp({slot}, 'LBUTTON')")
+        self.run_lua("click('Volume', 'LBUTTON')")
         self.assertEqual(self.ev("volume"), 80)
         self.assertEqual(self.ev("SYS_AudioSettings_MasterVolumeSlider.value"), 80)
         self.run_lua(f"for i = 1, 4 do CherrysBar.Displays.Wheel({slot}, -1) end")
@@ -1211,7 +1225,7 @@ class BarTest(unittest.TestCase):
 
     def test_clicking_the_mode_display_opens_kittys_picker_at_it(self):
         self.with_kitty()
-        self.run_lua("local D = CherrysBar.Displays; D.MouseUp(D.byKey.Mode.slot, 'LBUTTON')")
+        self.run_lua("click('Mode', 'LBUTTON')")
         self.assertEqual(self.ev("kittyFlyout == frameOf('Mode')"), True)
 
     def test_kittys_plate_comes_back_when_the_display_is_not_on_a_bar(self):
@@ -1230,10 +1244,10 @@ class BarTest(unittest.TestCase):
         self.assertEqual(self.ev("row('top', 'left')"), "Menu,Exp,Bag,Money")
 
     def test_bar_menu_lists_mode_only_with_kitty(self):
-        self.run_lua("CherrysBar.Bars.BarClick('top', 'RBUTTON')")
+        self.run_lua("clickBar('top', 'RBUTTON')")
         self.assertNotIn("Kitty mode", self.menu_rows())
         self.with_kitty()
-        self.run_lua("CherrysBar.Bars.BarClick('top', 'RBUTTON')")
+        self.run_lua("clickBar('top', 'RBUTTON')")
         self.assertIn("Kitty mode", self.menu_rows())
 
     def test_volume_scrolls_up_from_muted(self):
@@ -1246,11 +1260,7 @@ class BarTest(unittest.TestCase):
         self.assertEqual(self.ev("volume"), 5)
         self.assertEqual(self.text_of("Volume"), "5%")
         self.assertIn("VolumeLow", self.ev("_G['CBar_D' .. CherrysBar.Displays.byKey.Volume.slot .. 'Icon'].texture"))
-        self.run_lua("""
-            volume = 0
-            local D = CherrysBar.Displays
-            D.MouseUp(D.byKey.Volume.slot, 'LBUTTON')
-        """)
+        self.run_lua("volume = 0; click('Volume', 'LBUTTON')")
         self.assertEqual(self.ev("volume"), 50)
 
     def test_every_display_reads_and_tips_without_error(self):

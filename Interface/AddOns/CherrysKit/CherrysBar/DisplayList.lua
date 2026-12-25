@@ -13,7 +13,7 @@
 
 local G = CherrysBar
 local D = G.Displays
-local Icon = G.Icon
+local Icon, has = G.Icon, D.Has
 
 local GOLD_TEXT, RESET = "|cffffe855", "|r"
 
@@ -58,12 +58,29 @@ local function now()
   return GetTime and GetTime() or 0
 end
 
--- Survives Reload UI, which re-runs this file in the same Lua state, so "this session" stays true.
-CherrysBar_Session = CherrysBar_Session or { start = now(), money = {}, xp = {} }
+-- Survives Reload UI, which re-runs this file in the same Lua state, so "this session" stays true. A character
+-- switch keeps the Lua state as well, but gold, experience and mail are the character's own: those start over.
+CherrysBar_Session = CherrysBar_Session or { start = now() }
 local session = CherrysBar_Session
 
+local function clearFigures()
+  session.since = now()
+  session.money = { gained = 0, spent = 0 }
+  session.xp = { xpGain = 0, tpGain = 0 }
+end
+
+-- unread: what the game said at login about this character's mail, or nil after Reload UI.
+function D.StartSession(name, unread)
+  if session.char ~= name then
+    session.char = name
+    session.mail = { unread = 0, sold = {} }
+    clearFigures()
+  end
+  session.mail.unread = unread or session.mail.unread
+end
+
 local function perHour(amount)
-  local hours = (now() - session.start) / 3600
+  local hours = (now() - session.since) / 3600
   if hours < 0.02 then
     return 0
   end
@@ -79,8 +96,7 @@ local function resetSessionRow()
     text = "Reset session figures", icon = Icon("Broom"),
     click = function()
       session.start = now()
-      session.money.gained, session.money.spent = 0, 0
-      session.xp.xpGain, session.xp.tpGain = 0, 0
+      clearFigures()
       D.Rebuild()
     end,
   }
@@ -220,33 +236,44 @@ D.Add({
 -- Experience
 ---------------------------------------------------------------------------
 
-local xpSession = session.xp
+-- Adds what came in since the last reading. A level-up starts the experience over at 0. The numbers are the main
+-- class's, so the first reading after a class swap is only the new place to count from. A new level and a new
+-- maximum belong together: with only one of them there, the rest is still on its way and nothing counts.
+local function countExperience()
+  local s = session.xp
+  local xp, max, tp = GetPlayerExp("player"), GetPlayerMaxExp("player"), GetTpExp("Tp")
+  local class, level = UnitClass("player"), UnitLevel("player")
+  if class == s.class and (level > s.level) == (max ~= s.max) then
+    s.xpGain = s.xpGain + (level > s.level and s.max - s.xp + xp or math.max(xp - s.xp, 0))
+    s.tpGain = s.tpGain + math.max(tp - s.tp, 0)
+  end
+  s.class, s.level, s.xp, s.max, s.tp = class, level, xp, max, tp
+  return xp, max, tp
+end
 
 D.Add({
   key = "Exp", label = "XP", title = "Experience", bar = "top", side = "left", order = 20,
   icon = Icon("Experience"), fmt = "[PER]%",
-  events = { { "PLAYER_EXP_CHANGED" }, { "TP_EXP_UPDATE" } },
+  events = { { "PLAYER_EXP_CHANGED" }, { "TP_EXP_UPDATE" }, { "PLAYER_LEVEL_UP" } },
   tokens = "[XP] [XPM] max [XPN] to level [PER] percent [TP] [TPA] total [XPS] [TPS] this session [XPH] per hour [TTL] time to level [XPD] [TPD] debt",
   extra = function() return { resetSessionRow() } end,
+  onEvent = function(def, event)
+    -- Counted level by level, because one quest can be worth several.
+    if event == "PLAYER_LEVEL_UP" then
+      countExperience()
+    end
+  end,
   read = function(v)
-    local xp, max, tp = GetPlayerExp("player"), GetPlayerMaxExp("player"), GetTpExp("Tp")
+    local xp, max, tp = countExperience()
     if not max or max <= 0 then
       max = 1
     end
-    if xpSession.xp and xp > xpSession.xp then
-      xpSession.xpGain = (xpSession.xpGain or 0) + (xp - xpSession.xp)
-    end
-    if xpSession.tp and tp > xpSession.tp then
-      xpSession.tpGain = (xpSession.tpGain or 0) + (tp - xpSession.tp)
-    end
-    xpSession.xp, xpSession.tp = xp, tp
     v.XP, v.XPM, v.XPN = comma(xp), comma(max), comma(max - xp)
     v.PER = string.format("%.2f", xp / max * 100)
     v.TP = comma(tp)
     v.TPA = comma(GetTotalTpExp())
-    local xpGain = xpSession.xpGain or 0
-    v.XPS, v.TPS = comma(xpGain), comma(xpSession.tpGain or 0)
-    local rate = perHour(xpGain)
+    v.XPS, v.TPS = comma(session.xp.xpGain), comma(session.xp.tpGain)
+    local rate = perHour(session.xp.xpGain)
     v.XPH = comma(rate)
     v.TTL = rate > 0 and hoursMinutes(math.floor((max - xp) / rate * 60)) or "--:--"
     local xpDebt, tpDebt = GetPlayerExpDebt()
@@ -284,8 +311,7 @@ D.Add({
   events = { { "PLAYER_BAG_CHANGED" } },
   tokens = "[USED] [FREE] [TOTAL] [LOAD] percent full [SUSED] item shop bag [AUSED] magic box",
   setup = function(def, cfg)
-    local fmt = cfg.fmt
-    def.scan = string.find(fmt, "[SUSED]", 1, true) or string.find(fmt, "[AUSED]", 1, true) or false
+    def.scan = has(cfg.fmt, "SUSED") or has(cfg.fmt, "AUSED")
   end,
   read = function(v, def)
     local used, total = GetBagCount()
@@ -326,8 +352,6 @@ D.Add({
 -- Gold, with what this session has earned
 ---------------------------------------------------------------------------
 
-local money = session.money
-
 D.Add({
   key = "Money", label = "Gold", title = "Gold", bar = "top", side = "left", order = 40,
   icon = Icon("Gold"), fmt = "[GOLD]",
@@ -335,19 +359,19 @@ D.Add({
   tokens = "[GOLD] [GAINED] [SPENT] [NET] this session [GPH] earned per hour",
   extra = function() return { resetSessionRow() } end,
   read = function(v)
-    local gold = GetPlayerMoney("copper")
-    if money.last and gold > money.last then
-      money.gained = (money.gained or 0) + (gold - money.last)
-    elseif money.last and gold < money.last then
-      money.spent = (money.spent or 0) + (money.last - gold)
+    local gold, money = GetPlayerMoney("copper"), session.money
+    local change = gold - (money.last or gold)
+    if change > 0 then
+      money.gained = money.gained + change
+    else
+      money.spent = money.spent - change
     end
     money.last = gold
-    local gained, spent = money.gained or 0, money.spent or 0
     v.GOLD = "|cffffee80" .. comma(gold) .. RESET
-    v.GAINED = "|cff8de668" .. comma(gained) .. RESET
-    v.SPENT = "|cffe66868" .. comma(spent) .. RESET
-    v.NET = comma(gained - spent)
-    v.GPH = comma(perHour(gained))
+    v.GAINED = "|cff8de668" .. comma(money.gained) .. RESET
+    v.SPENT = "|cffe66868" .. comma(money.spent) .. RESET
+    v.NET = comma(money.gained - money.spent)
+    v.GPH = comma(perHour(money.gained))
   end,
   tip = function(v)
     tipPair("Gold", v.GOLD)
@@ -361,7 +385,7 @@ D.Add({
 
 ---------------------------------------------------------------------------
 -- Currencies. Item counts ask three calls each, so they are read only if the format holds one, on
--- bag changes, and when hovering.
+-- bag changes and on point changes (the game's event for honor covers them), and when hovering.
 ---------------------------------------------------------------------------
 
 local ITEM_CURRENCIES = {
@@ -377,12 +401,15 @@ end
 
 D.Add({
   key = "Wallet", label = "Wallet", title = "Currencies", icon = Icon("Storage"), fmt = "[DIAS] [RUBY] [COIN]",
-  events = { { "PLAYER_MONEY" }, { "PLAYER_BAG_CHANGED", "AM", "PS", "EJ", "PM", "DS", "BT" } },
+  events = {
+    { "PLAYER_MONEY" }, { "PLAYER_BAG_CHANGED", "AM", "PS", "EJ", "PM", "DS", "BT" },
+    { "PLAYER_HONOR_CHANGED", "AM", "PS", "EJ", "PM", "DS", "BT" },
+  },
   tokens = "[DIAS] diamonds [RUBY] rubies [COIN] tokens [AM] [PS] [EJ] [PM] [DS] [BT] the currencies the tooltip lists",
   setup = function(def, cfg)
     def.scan = false
     for _, entry in ipairs(ITEM_CURRENCIES) do
-      if string.find(cfg.fmt, "[" .. entry[1] .. "]", 1, true) then
+      if has(cfg.fmt, entry[1]) then
         def.scan = true
       end
     end
@@ -408,54 +435,65 @@ D.Add({
 })
 
 ---------------------------------------------------------------------------
--- Mail. The count comes from system messages, as the client gives no unread-mail reading here.
+-- Mail. The client gives no unread-mail reading, so the count comes from system messages: at login the game
+-- says how many mails are unread, and then it announces each new one, the auction house's among them.
 ---------------------------------------------------------------------------
 
-local mail = { unread = 0, sold = {} }
-local mailMessages, soldPattern
+-- A game text with places for a number or a name, as a pattern that finds what it was filled in with.
+local function pattern(key)
+  local text = string.gsub(TEXT(key), "%p", "%%%0")
+  text = string.gsub(text, "%%%%[di]", "(%%d+)")
+  text = string.gsub(text, "%%%%s", "(.+)")
+  return text
+end
 
-local function mailStrings()
-  if mailMessages or not TEXT then
-    return
-  end
-  mailMessages = {}
-  for _, token in ipairs({ "SYS_NEW_MAIL", "SYS_AC_BUYOUT_SUCCESS", "SYS_AC_CANCEL_SELL_ITEM", "SYS_AC_EXCEED", "SYS_GOT_GIFT" }) do
-    mailMessages[TEXT(token)] = true
-  end
-  soldPattern = string.gsub(TEXT("SYS_AC_SELL_SUCCESS"), "%%s", "(.+)")
+local messages -- the game's texts, read when the first message comes
+
+local function mailTexts()
+  messages = messages or {
+    new = TEXT("SYS_NEW_MAIL"), gift = TEXT("SYS_GOT_GIFT"),
+    unread = pattern("SYS_UNREAD_MAIL"), sold = pattern("SYS_AC_SELL_SUCCESS"),
+  }
+  return messages
+end
+
+-- The number of unread mails in the game's message at login, nil for any other message.
+function D.UnreadMail(message)
+  return tonumber((string.match(tostring(message), mailTexts().unread)))
 end
 
 D.Add({
   key = "Mail", label = "Mail", bar = "top", side = "right", order = 10,
   icon = Icon("Mail"), fmt = "[UNREAD]",
   events = { { "MAIL_SHOW" }, { "CHAT_MSG_SYSTEM" } },
-  tokens = "[UNREAD] new mail since you last opened the mailbox",
+  tokens = "[UNREAD] mail unread at login and new since, until you open the mailbox",
   onEvent = function(def, event, message)
+    local mail, texts = session.mail, mailTexts()
     if event == "MAIL_SHOW" then
-      mail.unread = 0
-      mail.sold = {}
+      mail.unread, mail.sold = 0, {}
       return true
     end
-    mailStrings()
-    if not mailMessages or type(message) ~= "string" then
-      return false
-    end
-    if mailMessages[message] then
-      mail.unread = mail.unread + 1
+    local unread = D.UnreadMail(message)
+    if unread or message == texts.new or message == texts.gift then
+      mail.unread = unread or mail.unread + 1
       return true
     end
-    local item = string.match(message, soldPattern)
+    local item = string.match(tostring(message), texts.sold)
     if item and #mail.sold < 40 then
       mail.sold[#mail.sold + 1] = item
     end
     return false
   end,
   read = function(v)
-    v.UNREAD = mail.unread > 0 and ("|cff8de668" .. mail.unread .. RESET) or "0"
+    local unread = session.mail.unread
+    v.UNREAD = unread > 0 and ("|cff8de668" .. unread .. RESET) or "0"
   end,
   tip = function(v)
-    tipPair("New since last opened", v.UNREAD)
-    for i, item in ipairs(mail.sold) do
+    tipPair("New mail", v.UNREAD)
+    if #session.mail.sold > 0 then
+      GameTooltip:AddLine("Sold in the auction house:")
+    end
+    for i, item in ipairs(session.mail.sold) do
       if i > 30 then
         GameTooltip:AddLine("...")
         break
@@ -524,7 +562,7 @@ end
 local SERVER_TEXT = " - [SERVER]"
 
 local function hasServer(fmt)
-  return string.find(fmt, "[SERVER]", 1, true) and true or false
+  return has(fmt, "SERVER")
 end
 
 local function serverName()
@@ -599,7 +637,7 @@ local COORD_TEXT = " ([X], [Y])"
 local ZONE_EVERY, COORD_EVERY = 3, 1
 
 local function hasCoords(fmt)
-  return (string.find(fmt, "[X]", 1, true) or string.find(fmt, "[Y]", 1, true)) and true or false
+  return has(fmt, "X") or has(fmt, "Y")
 end
 
 local function rawCoords()
@@ -718,24 +756,39 @@ D.Add({
   hint = "Click: friends online",
 })
 
-local function guildOnline()
-  local online = 0
+-- With groups turned on in the guild window, the game's list has a row for each group, and leaves out the
+-- members of a closed one.
+local function guildCounts()
+  local online, members, closed = 0, 0, false
   for i = 1, GetNumGuildMembers() or 0 do
-    local _, _, _, _, _, _, _, _, _, _, on = GetGuildRosterInfo(i)
-    if on then
-      online = online + 1
+    local _, _, _, _, _, _, isGroup, isClosed, _, _, on = GetGuildRosterInfo(i)
+    if isGroup then
+      closed = closed or isClosed
+    else
+      members = members + 1
+      if on then
+        online = online + 1
+      end
     end
   end
-  return online
+  return online, members, closed
 end
 
 D.Add({
   key = "Guild", label = "Guild", icon = Icon("Guild"), fmt = "[ONLINE]/[MEMBER]",
   events = { { "UPDATE_GUILD_MEMBER" } },
   tokens = "[GNAME] [ONLINE] [MEMBER]",
-  read = function(v)
+  read = function(v, def)
     v.GNAME = (GetGuildInfo and GetGuildInfo()) or ""
-    v.ONLINE, v.MEMBER = guildOnline(), GetNumGuildMembers() or 0
+    local online, members, closed = guildCounts()
+    v.ONLINE, v.MEMBER = online, closed and members .. "+" or members
+    def.closed = closed
+  end,
+  tip = function(v, def)
+    tipPair("Online", v.ONLINE .. " / " .. v.MEMBER)
+    if def.closed then
+      GameTooltip:AddLine("Members of groups that are closed in the guild window are missing.")
+    end
   end,
   click = function(def, frame)
     local rows = {}
@@ -747,6 +800,9 @@ D.Add({
     end
     if #rows == 0 then
       rows[1] = { text = "Nobody online" }
+    end
+    if def.closed then
+      rows[#rows + 1] = { text = "Closed groups are not listed" }
     end
     G.Menu.Open(rows, frame, def)
   end,
@@ -857,7 +913,7 @@ D.Add({
       end
       return true
     elseif event == "UNIT_HEALTH" then
-      if unit ~= "target" or UnitHealth("target") ~= 0 or not UnitExists("target") then
+      if unit ~= "target" or UnitHealth("target") ~= 0 or not UnitCanAttack("player", "target") then
         return false
       end
       local kills = G.S().kills
@@ -883,12 +939,23 @@ D.Add({
     v.HEAL = comma(meter.heal.last)
     v.KILLS = comma(tonumber(G.S().kills[G.charName]) or 0)
   end,
-  tip = function(v)
-    tipPair("Damage per second", v.DPS)
-    tipPair("Last hit", v.DMG)
-    tipPair("Healing per second", v.HPS)
-    tipPair("Last heal", v.HEAL)
-    tipPair("Kills", v.KILLS)
+  tip = function(v, def)
+    local fmt = D.Config(def).fmt
+    local damage, healing, kills = has(fmt, "DPS") or has(fmt, "DMG"), has(fmt, "HPS") or has(fmt, "HEAL"), has(fmt, "KILLS")
+    if damage then
+      tipPair("Damage per second", v.DPS)
+      tipPair("Last hit", v.DMG)
+    end
+    if healing then
+      tipPair("Healing per second", v.HPS)
+      tipPair("Last heal", v.HEAL)
+    end
+    if kills then
+      tipPair("Kills", v.KILLS)
+    end
+    if not (damage and healing and kills) then
+      GameTooltip:AddLine("Only what this display's text shows is counted.")
+    end
   end,
 })
 
@@ -932,7 +999,9 @@ D.Add({
 
 D.Add({
   key = "Class", label = "Class", icon = Icon("Characters"), fmt = "[MCLASS] [MLVL]/[SCLASS] [SLVL]",
-  events = { { "UNIT_LEVEL" }, { "EXCHANGECLASS_SUCCESS" }, { "PLAYER_HONOR_CHANGED" } },
+  events = {
+    { "UNIT_LEVEL" }, { "EXCHANGECLASS_SUCCESS" }, { "PLAYER_HONOR_CHANGED", "HONOR" }, { "PLAYER_GOODEVIL_CHANGED", "GOOD" },
+  },
   tokens = "[MCLASS] [MLVL] [SCLASS] [SLVL] [HONOR] [GOOD] reputation",
   onEvent = function(def, event, unit)
     return event ~= "UNIT_LEVEL" or unit == "player"
@@ -1025,7 +1094,7 @@ D.Add({
       volumeSet(tonumber(S.volumeBefore) or 50)
     end
     def.level = nil
-    D.Update(def)
+    D.Changed(def)
   end,
   wheel = function(def, delta)
     volumeSet(math.max(0, math.min(100, volumeNow() + (delta > 0 and 5 or -5))))

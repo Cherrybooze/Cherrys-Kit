@@ -1,5 +1,31 @@
 Cherry's Bar
 
+1.1.12
+  The bottom bar keeps the whole interface lifted. After every loading screen, at login too, it measured
+  UIParent while that was already raised, took the lift for one the client had ignored, let UIParent down
+  and moved only the game's own frames. It compares UIParent's height with WorldFrame's now, and leaves
+  the anchors alone when they are right. Frames moved one by one are compared with the offset the client
+  gives back, so a decimal offset is no longer shifted again and again.
+
+  Displays, menu rows, the pin and the lock act only when the button comes up where it went down; the
+  client tells the pressed frame wherever the mouse is. Menus hang from the screen, not from the display
+  that Move left and Move right take away, and stay inside it. They hide the tooltip and close when the
+  mouse leaves the bar without a visit. The strip at the screen's edge starts an auto-hide bar's countdown
+  again, and the pin no longer hides the bar under the mouse.
+
+  Session figures belong to a character. Experience is counted at each level-up, and starts from the new
+  class's numbers after a class swap. Kills need a target you can attack. The Damage tooltip lists only
+  the figures in the display's text, because only those are counted.
+
+  Mail reads the number of unread mails from the game's message at login and keeps its count and the sold
+  items over Reload UI. The auction house's own messages are no longer looked for: each of its mails is
+  announced as new mail, too. Guild leaves out the rows of the guild window's groups. Currencies follow
+  PLAYER_HONOR_CHANGED and Class follows PLAYER_GOODEVIL_CHANGED.
+
+  A new Text size shows at once: the client keeps drawing a text it already has in the old size. The text
+  box in /cbar keeps what was typed when something else is ticked. Reset keeps time played and kills.
+  /cbar perf knows the update functions of the current kit addons.
+
 1.1.11
   The Clock has a Show server name with clock tick, in its right-click menu and in /cbar when Clock is
   picked. It adds the server's name after the time and the display widens to fit it. The new [SERVER]

@@ -1,6 +1,6 @@
 # Cherry's Bar
 
-Version **1.1.11** · Kit release **0.11.119** · [All addons / hub](../README.md)
+Version **1.1.12** · Kit release **0.11.121** · [All addons / hub](../README.md)
 
 **Full-width information bars at the top of the screen, the bottom, or both. A fork of XBar III, with bars and settings in the spirit of Titan Panel.**
 
@@ -19,6 +19,30 @@ Version **1.1.11** · Kit release **0.11.119** · [All addons / hub](../README.m
 > **Other addons:** Its Performance display times the update loops of other addons it finds, kit or not, including Lootomatic. It only reads their names, so none of them are needed.
 
 <!-- end of requirements -->
+
+## Updated in 1.1.12
+
+**The bottom bar keeps the whole interface lifted.** After every loading screen, at login too, Cherry's Bar mistook its own lift for one that hadn't worked. It let the interface down again and moved only the game's own frames, so other addons' frames along the bottom ended up under the bar. It now compares the interface with the screen before it changes anything. Frames that it moves one by one, on the top bar for example, no longer creep a little further each time.
+
+**A press counts where it ends.** Press on *Log out*, slide off and let go, and nothing happens. Until now that logged you out, and the same went for every display, menu row, pin and lock. A menu stays where it opened while **Move left**, **Move right** or the other bar moves its display, so you can click them again and again, and it never runs off the screen's edge. A menu that the mouse never visits closes when you leave the bar.
+
+**Auto-hide lets go and holds on.** A bar that came out because the mouse brushed the screen's edge tucks away again; it used to stay until you touched it. Turning auto-hide on with the pin keeps the bar out while the mouse is on it.
+
+**Session figures of this character.** A level-up counts towards the XP of this session, and a class swap doesn't. Gold, XP and mail start over when you log in with another character, instead of counting the difference between the two as earned or spent. *Kills* no longer counts friends who die in front of you.
+
+**Mail from before you logged in.** The Mail display starts with the number of unread mails that the game reports at login. It keeps that number and the list of sold items over a Reload UI.
+
+**Guild, reputation and currencies.** With groups turned on in the guild window, each group counted as a member. Now only members count, and when a closed group hides some, the number gets a **+** and the tooltip says why. Reputation, Phirius Shells, Proofs of Myth and the other point currencies follow as soon as they change.
+
+**Also fixed**
+
+- A new **Text size** shows at once, not only after a display's text has changed.
+- A text you typed in `/cbar` but haven't applied stays there when you tick something else.
+- **Reset** and `/cbar reset` keep your time played and kills, which are counts and not settings.
+- The Damage tooltip lists only what is being counted, and says so.
+- `/cbar perf` times the parts of every current kit addon.
+
+All of this ran only in a simulated client so far. The in-game checks are BA1 to BA14 in [TESTING.md](https://github.com/Cherrybooze/Cherrys-Kit/blob/main/docs/TESTING.md).
 
 ## Features
 
@@ -51,7 +75,7 @@ There are three ways, and they all do the same thing:
 - `/cbar`: options window
 - `/cbar top`, `/cbar bottom`, `/cbar both`: which bars show
 - `/cbar unlock`, `/cbar lock`: drag displays on the bars, or stop
-- `/cbar reset`: every setting back to its default
+- `/cbar reset`: every setting back to its default; time played and kills stay
 - `/cbar perf`, `/cbar perf 120`, `/cbar perf stop`: records frame times, Lua memory and addons' per-frame cost, for 60 seconds unless you say otherwise, then prints them to chat. Reload UI saves the result in `CherrysBar_DB.perf`.
 - `/cbar probe`: checks what this game client offers
 - `/cbar help`
@@ -60,14 +84,15 @@ There are three ways, and they all do the same thing:
 
 The game gives addons no real time. The Clock shows your time online until the hub's clock knows the time, which takes the Global Bank for RoM Chrome extension: start Chrome or open the daily reward page once, and it lasts until Windows restarts.
 
-None of this has run in the real game client yet; the tests use a simulated one. These may need changes after the [in-game checks](../../../../docs/TESTING.md):
+The tests use a simulated client. These may need changes after the [in-game checks](../../../../docs/TESTING.md):
 
 - The clear distances come from the installed client's layout at the default size. On a small screen or with frames you have moved, the displays may need other values. The target frame sits in the middle of the clear stretch, over any display there.
-- The lift works by raising the bottom edge of the frame the whole interface hangs from, which has not been tried in the real client. If the client ignores it, the addon notices and moves the game's own bottom frames one by one instead, which leaves other addons' frames where they are. `/cbar probe` says which is in use. Frames anchored to the middle of the screen rise by half the bar's height.
+- The lift works by raising the bottom edge of the frame the whole interface hangs from. If the client ignores it, the addon notices and moves the game's own bottom frames one by one instead, which leaves other addons' frames where they are. `/cbar probe` says which is in use. Frames anchored to the middle of the screen rise by half the bar's height.
 - Moving the game's frames relies on the client reporting where a frame is anchored. `/cbar probe` shows how many it could move.
 - Text widths use the same measuring trick as Cherry's Chat. If displays overlap or gap, send the probe's width list.
 - Several game calls come from XBar III's 2010 client. A call the client has dropped shows up as an error in the probe, and that display keeps its old text. Map coordinates use the same call as the game's minimap but have not been seen on the bar yet. Volume's call has not been seen working in every case.
-- Mail counts messages since you last opened the mailbox, as XBar did. It does not know about mail from before you logged in.
+- Mail starts with the unread mails that the game reports at login, adds one for each new mail, and goes back to 0 when you open the mailbox, whether you read them or not. It counts nothing while the display is on neither bar.
+- Guild counts what the game's list holds. Members of a group that is closed in the guild window are not in it.
 
 If you still have XBar installed, Cherry's Bar stays off until you delete `Interface\AddOns\XBar`, because the two would draw over each other.
 
