@@ -48,6 +48,33 @@ Install the Full ZIP into the game's Interface/AddOns folder, merge CherrysKit, 
 | CG4 | On the Clicks page set **Bindings for** to All classes and pick a button this class has a binding for. | The page shows the binding for all classes, with "(this class has its own)" in orange. A click on a member still does what this class has. |
 | CG5 | In a party with an augur or druid, have them swap to a class pair without either. | Their mana bar goes away, and comes back when they swap back. |
 
+## Saved settings, tick boxes and texts (AuctionHouse 6.2.7, Mail Mod ck19, zBag ck23, ZShop ck7, LogNextChar 1.4.2, Cherry's Info 1.0.5, not yet released)
+
+`tests/test_saved_data.py`, `test_check_boxes.py`, `test_every_file_loads.py` and `test_pbinfo_chat_and_counts.py` run these in the simulated client, with the client's rule for saved tables.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| SD1 | Note a saved search and a price in the auction house's history. Switch **Advanced AuctionHouse** off in `/ck`, Reload UI, log out to the character screen, log in, switch it on again and Reload UI. | The saved search, the price history and the window's size are still there. |
+| SD2 | The same with **Ultimate Mail Mod**: change its scale in `/umm`, switch it off, Reload UI, log out and in, switch it on. | The scale and the recent names are still there. |
+| SD3 | In zBag's quick sell window add an item name under *Never Sell*. Log out and in twice without opening that window. | The entry is still there. |
+| SD4 | Log in with another character that never had a list. | Its lists are empty. |
+| SD5 | Put one item under both *Always Sell* and *Never Sell*, and quick sell at a merchant. | It is not sold. |
+| SD6 | `/zshop`: click **Show daily reward button** and **Lock the button in place**. `/lnc settings`: click **Show the buttons**. | Each click changes the button at once. |
+| SD7 | Target a monster and type `/mobinfo`, then `/mobinfo party` in a party. | Its health and class are printed, then sent to the party. |
+| SD8 | Hover a material you carry, move half of the stack to the bank, and hover it again. | The numbers for bags and bank follow. |
+
+## The Chrome page after F5, large account lists and saved times (Global Bank 1.6.16, extension 1.4.6, not yet released)
+
+Reload the extension first; the page's sidebar says Version 1.4.6. `tests/test_globalbank_times_and_pages.py` and the native host's tests cover the rest; the reload and **Open Global Bank** also ran in a real Chromium.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| GP1 | On the Chrome page open **Mail**, then press F5. | Mail comes back with its list, and the sidebar shows the helper's state. |
+| GP2 | Leave the page on **Mail** and press **Open Global Bank** in the popup. | The open page comes to the front; no second one opens. |
+| GP3 | Unlock **Gameforge accounts** and change a note. | The line under the list doesn't say that the helper's folder didn't take its copy. `Interface\GlobalBankHelper\GameforgeAccounts.json` has the new time. |
+| GP4 | On a Windows with the Finnish region, log out of a character and open **Characters**. | *Last saved* reads like 2026-12-25 16:40, with a colon. |
+| GP5 | Start two game windows and press **Cascade game windows**. | Windows asks for permission once, then the windows line up. The next cascade doesn't ask. |
+
 ## Show all client buffs and debuffs (Cherry's Info 1.0.4, not yet released)
 
 `tests/test_cherrys_info_all_buffs.py` runs AllBuffs.lua, the options window and the XML pool with a simulated client whose effect list works like the client source (sprite/rolesprite.cpp): reading, rows, timers, one read per burst of events, no garbage while running, cancel, move and the counts of `/cinfo buffs`. The game's own buff frame names (PlayerBuffFrame, PlayerBuffButtonN, PlayerDebuffButtonN) are assumed from the kit's other code; `/cinfo buffs` reports what the client really has.

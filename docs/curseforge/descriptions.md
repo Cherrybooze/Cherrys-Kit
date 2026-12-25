@@ -417,12 +417,12 @@ zBag 5.07 by adisadicul, updated for Cherry's Kit.
 
 ## Recent changes
 
+- **5.07-ck23**: the quick sell window's *Always Sell* and *Never Sell* list is kept after every logout, each character has its own, and *Never Sell* wins when an item matches both. The Polish and Traditional Chinese texts load again.
 - **5.07-ck22**: *Stats* labels also show on gear and on the bank's slots; a single stat's name has its own colour (changeable under **Stat colours...** in **/zb**) and its icon an outline in the tooltip line's colour; a stat that adds two tooltip lines counts as one.
 - **5.07-ck21**: a *Stats* tick beside the bag search writes a single-stat mana stone's stat on its icon (*str*, *stam*, *patt*), or *2x* to *6x* for stones with more stats. *Item shop next to bank (zBag)* in **/zb** puts the one bank's item shop bank in its own box on the right side of the bank, with the bank search under it; *Next to bag (zBag)* does the same for the equipment slots.
 - **5.07-ck20**: *Numbers on mouseover only* sits next to *Show bag slot numbers* in **/zb**, with a new *Slot number font size* setting (- and +) right under it.
 - **5.07-ck19**: slot numbers show only on the slot under the mouse; untick *Numbers on mouseover only* in **/zb** to see every number again. Search *#clean* for mana stones without stats, or *#dirty* for mana stones with stats.
 - **5.07-ck18**: the bag and bank search also finds items by their stats. Type a stat name such as *stamina* or *dexterity* and every item with that stat lights up. Numbers aren't needed.
-- **5.07-ck17**: a smaller file to read at login. The slot numbers on the 220 bag and bank buttons share one template, so that file went from 229 KB to 123 KB with the same buttons.
 
 ## Features
 
@@ -498,6 +498,7 @@ Built for players with many characters and bank alts. Each character saves a sma
 
 ## Recent changes
 
+- **1.6.16**: the Chrome page keeps working after F5, and **Open Global Bank** goes to the page already open instead of opening another. Large Gameforge account lists reach the helper, not only Chrome. Saved times no longer follow the Windows region (08.12), which the transfer log couldn't read. The cascade task asks for permission once more, because it now ignores your own Python settings.
 - **1.6.15**: the Chrome page groups characters by account with one heading for each Gameforge account and its RoM accounts under it (a RoM account's only character sits on one line with the account's name), copies a Gameforge account's name with a click and says in red when its password is missing, links characters the site showed with the same e-mail address to one Gameforge account, follows a character renamed in a transfer under its new name, and shows each server's gold on the Gold overview.
 - **1.6.14**: the Chrome page's Mail page puts the mails sent together on one line, with their items as pictures (hover for stats), its own search and a Compact switch; sent mail keeps its real time.
 - **1.6.12**: the Chrome page has a *Transfer log* page listing every character with a transfer still under way, with its route, maintenance and countdown. The Addons page no longer offers the older release as an update for an addon installed from a newer build; it says *Newer than the release*.
@@ -515,7 +516,6 @@ Built for players with many characters and bank alts. Each character saves a sma
 - **1.5.9**: logging in is enough to record a character's bank, also when it is empty. No bank visit needed.
 - **1.5.8**: Steam shows as one more account: characters saved from Steam group together on each server, in the window and on the page.
 - **1.5.7**: the game's own macro icons show on the Global Bank page, with no need to log in first.
-- **1.5.6**: the page has a Macros tab, with every character's macros in one library you can group and search, and a macro window like the game's, and an Addon settings tab. It keeps the newest copy of your save files and one from about a day earlier, to compare and restore from.
 
 ## In game
 
@@ -628,12 +628,12 @@ Ultimate Mail Mod 7.0.1 ("continued"), updated for Cherry's Kit with a rewritten
 
 ## Recent changes
 
+- **7.0.1-ck19**: a session with the addon switched off in `/ck`, or with zMail as the mailbox, no longer deletes its settings and name lists. The French texts for sending name the recipient again.
 - **7.0.1-ck17**: clicking **Inbox** loads mail that came while a portable mailbox was open (at a mailbox in the world the window says to click it again); with full bags, Take all leaves the mails with items and still takes the gold mails; **Recent** and **Mine** keep to the server you play on; mass send always offers **Send safely** next to **Send fast**; the `/umm` settings window is laid out in sections with a tooltip on everything and a **Default speeds** button.
 - **7.0.1-ck16**: items in the arcane transmutor can be mailed: drop one from the open transmutor on a mail and it is sent from there (or from the bag slot it is moved back to).
 - **7.0.1-ck15**: copy and paste in the modern window's text boxes. **Ctrl+A** selects everything in the box, clicking into a filled **To** selects the name (as in the classic window), text pasted from Windows loses the extra carriage returns that come with its line breaks, and a Ctrl+V that puts nothing in the box says why in the line at the bottom.
 - **7.0.1-ck14**: a new mail window, on by default, with its own scale setting; **Classic mail window** in `/umm` switches back, without Reload UI. The **Inbox** filters by gold, items, unread, sender and search, and never reads a mail on its own, so unread mails keep their time. **Compose** sends one mail or many to one name: pick the name, type the gold (or click a gold preset), long text in numbered parts, up to 10 items dropped on **+**, and extra gold mails filled from the gold mails in the inbox, so 7 gold caps can go to 7 characters in one Send. Ctrl+Backspace takes gold back to the last comma, a name whole, and text a word at a time. **Mass send** also marks by name, and by category with one click on two rows of icon boxes under the bags, and **Activity** lists what went out this session. Recently mailed names are kept per server.
 - **7.0.1-ck13**: **Compose** shows your recently sent recipients as the first name column, before **Characters** and **Friends**. In a guild, the window widens a little on Compose so **Guildies** fit too. **Mass Send Items** gets **Use last** too, and marked items keep their marks when the game updates your bags. Compose keeps the name in **To** across tabs until **Reset**, and clicking into a filled **To** selects the whole name.
-- **7.0.1-ck12**: mass send no longer stops with "no longer in that bag slot" on an item that never moved, such as one you just bought. **/umm trace** shows both links of any mail it skips.
 
 ## Features
 
@@ -722,10 +722,10 @@ Advanced AuctionHouse 6.0.2 by Mavoc, TellTod, Noguai and Graves, updated to 6.2
 
 ## Recent changes
 
+- **6.2.7**: a session with the addon switched off in `/ck` no longer deletes its settings, price history and saved searches.
 - **6.2.6**: refreshed hub dependency, standalone compatibility and installation documentation; new patch version preserves the published 6.2.5 package.
 - **6.2.5**: the auction cache drops an item as soon as its auction ends, not only after two days.
 - **6.2.4**: items are read with the addon's own hidden tooltip instead of borrowing the game's skill-upgrade tooltip. This should end a brief black flash some players saw when raising a skill to its maximum, which still needs a check in game.
-- **6.2.3**: bid and sell list clicks select the row you actually clicked after scrolling, and the green, yellow and orange stat filters no longer error on ordinary items.
 
 ## Features
 
@@ -862,6 +862,7 @@ ZShop by Pyrr and Cherry, updated for Cherry's Kit.
 
 ## Recent changes
 
+- **1.2.0-ck7**: *Show daily reward button* and *Lock the button in place* do what they say, and the daily button's check mark no longer carries over to the next character.
 - **1.2.0-ck6**: on Steam, the daily button opens the reward page in your normal browser, logged in as this character, instead of Steam's overlay, so Global Bank's Chrome extension works on it. The item shop button and `/zshop depot` stay in Steam's browser. Not yet tried in game.
 - **1.2.0-ck5**: ZShop reads the time from Cherry's Kit's clock, so the daily reminder works without the Global Bank helper running.
 
@@ -987,10 +988,10 @@ Cherry's Info brings together five addons that used to be separate downloads: Ch
 
 ## Recent changes
 
+- **1.0.5**: `/mobinfo` works (its file didn't load), a material's count in tooltips follows your bags, the quest tracker's map pin has its picture, and the Portuguese texts load.
 - **1.0.3**: it no longer saves the names of the game's macro icons, because the Global Bank page works them out itself.
 - **1.0.2**: the macro window has an Import button, which lists Global Bank's macro library with a search bar for names and groups.
 - **1.0.1**: the overhead health bars option no longer builds about 100 frame names on every pass, and three tab labels are written the way the game's file format requires.
-- **1.0**: the first version, made from those five. `/cinfo` opens one window with four tabs, and `/cq` opens it on Quests. If you had turned one of the five off in `/ck`, it's on again, because they share one switch now: turn that part off on its tab instead.
 
 ## The settings window (`/cinfo`)
 
@@ -1146,10 +1147,10 @@ Made for alts. One click, and you are on the next character without touching the
 
 ## Recent changes
 
+- **1.4.2**: *Show the buttons* in `/lnc settings` hides and shows them; the click changed nothing before.
 - **1.4.1**: Prev on top and Next under it, counting down like the character list, and a **Logout** button at their left for an ordinary logout (also `/lnc logout`).
 - **1.4.0**: The character screen numbers your characters, and Next and Prev show the number they log into, big under their name. **Edit character order** renumbers them with arrows. A modern login screen in the style of rom weakauras and Cherry's Bar, with gold beside a coin on the character screen, tidier character, server and settings panels, and new check boxes. **Modern look** in the settings panel switches back to the game's own look at once.
 - **1.3.4**: `Install login screen.bat` asks Windows for administrator rights and installs in that window, so a protected game folder can't refuse it.
-- **1.3.3**: Next and Prev no longer stay on the character screen. The login screen waits for the whole character list before it picks, and a logout you cancel drops the queued switch. Run `Install login screen.bat` again after updating.
 
 ## Features
 

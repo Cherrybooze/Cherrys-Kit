@@ -413,6 +413,6 @@ pbInfo - Xml/QuestTracker.xml
 				end;
 			</OnUpdate>
 		</Scripts>
-		<NormalTexture file="Interface\\AddOns\\pbInfo\\Textures\\WorldMap\\Redpin.tga"/>
+		<NormalTexture file="Interface\AddOns\CherrysKit\CherrysInfo\Textures\WorldMap\Redpin.tga"/>
 	</Button>
 </Ui>

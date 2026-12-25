@@ -51,9 +51,10 @@ const GBTransfers = (() => {
     const ms = Date.parse(text || '');
     return Number.isFinite(ms) ? ms : 0;
   };
-  // "2026-11-04 08:12", the PC's own time when the game saved: the helper writes the save file's time like that
+  // "2026-11-04 08:12", the PC's own time when the game saved: the helper writes the save file's time like that. Before
+  // Global Bank 1.6.16 it followed Windows' region, so a Finnish PC's saves can still say 08.12.
   function savedTime(character) {
-    const found = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/.exec(String(character?.saved || ''));
+    const found = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d)[:.](\d\d)/.exec(String(character?.saved || ''));
     return found ? new Date(+found[1], found[2] - 1, +found[3], +found[4], +found[5]).getTime() : 0;
   }
 

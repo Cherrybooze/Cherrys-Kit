@@ -110,7 +110,7 @@
     {
       "folder": "zBag",
       "title": "zBag",
-      "version": "5.07-ck22",
+      "version": "5.07-ck23",
       "command": "/zb",
       "description_file": "05-zbag.md",
       "summary": "Bags, searching, sorting, quick sell and an All bags view.",
@@ -144,7 +144,7 @@
     {
       "folder": "GlobalBank",
       "title": "Global Bank",
-      "version": "1.6.15",
+      "version": "1.6.16",
       "command": "/gb",
       "description_file": "06-global-bank.md",
       "summary": "A searchable view of your characters' bags, banks and gold.",
@@ -188,7 +188,7 @@
     {
       "folder": "UltimateMailMod",
       "title": "Ultimate Mail Mod",
-      "version": "7.0.1-ck18",
+      "version": "7.0.1-ck19",
       "command": "/umm",
       "alternative_to": "zMail",
       "description_file": "09-ultimate-mail-mod.md",
@@ -223,7 +223,7 @@
     {
       "folder": "AdvancedAuctionHouse",
       "title": "Advanced AuctionHouse",
-      "version": "6.2.6",
+      "version": "6.2.7",
       "command": "/aah",
       "description_file": "10-advanced-auctionhouse.md",
       "summary": "Auction searching, stat filters, history and a resizable window.",
@@ -279,7 +279,7 @@
     {
       "folder": "ZShop",
       "title": "ZShop",
-      "version": "1.2.0-ck6",
+      "version": "1.2.0-ck7",
       "command": "/zshop",
       "description_file": "12-zshop.md",
       "summary": "Item-shop access and a daily loyalty reward shortcut.",
@@ -305,7 +305,7 @@
     {
       "folder": "CherrysInfo",
       "title": "Cherry's Info",
-      "version": "1.0.4",
+      "version": "1.0.5",
       "command": "/cinfo, /cq",
       "description_file": "16-cherrys-info.md",
       "summary": "Quest tracker with Ctrl+click NPCs, richer tooltips with IDs, target portrait HP%, chat filters and 10,500+ macro icons.",
@@ -445,7 +445,7 @@
     {
       "folder": "LogNextChar",
       "title": "LogNextChar",
-      "version": "1.4.1",
+      "version": "1.4.2",
       "command": "/lnc",
       "description_file": "19-lognextchar.md",
       "summary": "Next and Prev buttons that log you straight into the neighbouring character, with its own login screen: gets past a stuck server list, saved logins, keyboard controls.",

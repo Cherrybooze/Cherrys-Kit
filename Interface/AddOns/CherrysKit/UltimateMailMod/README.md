@@ -1,6 +1,6 @@
 # Ultimate Mail Mod
 
-Version **7.0.1-ck18** · Kit release **0.11.120** · [All addons / hub](../README.md)
+Version **7.0.1-ck19** · Kit release **0.11.121** · [All addons / hub](../README.md)
 
 **A modern mail window for moving lots of mail between your characters and friends, with a mass send that no longer gets stuck after about 60 mails. The classic window is one switch away.**
 
@@ -21,6 +21,12 @@ Ultimate Mail Mod 7.0.1 ("continued"), updated for Cherry's Kit with a rewritten
 > **Other addons:** AddonManager lists it when you have that addon. Its libraries, LibStub and Sol, come with it.
 
 <!-- end of requirements -->
+
+## Updated in 7.0.1-ck19
+
+**Switched off in the hub, it keeps its settings.** At logout the game writes only the saved tables an addon registered in that session. Ultimate Mail Mod registered its own once it had started, so a session with it switched off in `/ck`, or with zMail as the mailbox, lost its settings and name lists. It is registered as the file loads now. Simulated-client coverage only so far; it still needs an in-game check.
+
+**French texts.** The classic window's question before sending named no recipient in French, and its mass send wrote a broken mail text; both are put right.
 
 ## Updated in 7.0.1-ck18
 

@@ -90,6 +90,10 @@ function Invoke-GBQuiet([string]$exe, [string[]]$arguments) {
     finally { $ErrorActionPreference = $before }
 }
 
+# What the task runs, kept in WindowCascadeTask.txt. Another Python, or a task made before -I (Global Bank 1.6.16), is
+# made again, with Windows' question.
+function Get-GBCascadeTaskLine($python) { return $python.quiet + ' -I' }
+
 # The task is ready when it exists, its copy of the script is this kit's, and it runs the Python found now.
 function Test-GBCascadeTask([string]$dataFolder, $python) {
     if (-not (Invoke-GBQuiet 'schtasks.exe' @('/Query', '/TN', $script:GBCascadeTask))) { return $false }
@@ -97,7 +101,7 @@ function Test-GBCascadeTask([string]$dataFolder, $python) {
         $copy = Get-GBCascadeCopy
         if (-not [IO.File]::Exists($copy)) { return $false }
         if ((Get-FileHash -LiteralPath $copy).Hash -ne (Get-FileHash -LiteralPath $script:GBCascadeScript).Hash) { return $false }
-        return ([IO.File]::ReadAllText((Join-Path $dataFolder 'WindowCascadeTask.txt'))).Trim() -eq $python.quiet
+        return ([IO.File]::ReadAllText((Join-Path $dataFolder 'WindowCascadeTask.txt'))).Trim() -eq (Get-GBCascadeTaskLine $python)
     } catch { return $false }
 }
 
@@ -120,7 +124,7 @@ function New-GBCascadeTask([string]$dataFolder, $python) {
     if (-not $text) { throw 'Windows gave permission, but the task could not be made.' }
     $result = $text | ConvertFrom-Json
     if (-not $result.ok) { throw ('The task could not be made: ' + [string]$result.error) }
-    [IO.File]::WriteAllText((Join-Path $dataFolder 'WindowCascadeTask.txt'), $python.quiet)
+    [IO.File]::WriteAllText((Join-Path $dataFolder 'WindowCascadeTask.txt'), (Get-GBCascadeTaskLine $python))
     return $true
 }
 

@@ -1,6 +1,6 @@
 # Global Bank
 
-Version **1.6.15** · Kit release **0.11.119** · [All addons / hub](../README.md)
+Version **1.6.16** · Kit release **0.11.121** · [All addons / hub](../README.md)
 
 **See every character's bags, bank and gold in one window, from any character, with item search.**
 
@@ -23,6 +23,18 @@ Built for players with many characters and bank alts. Each character saves a sma
 > **Older copy:** this addon has no original to give way to, but if `Interface\AddOns\GlobalBank` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
 
 <!-- end of requirements -->
+
+## Updated in 1.6.16
+
+**The Chrome page works after F5** (extension 1.4.6). The page keeps its open tab in its address, and after a reload the extension no longer knew the page by that address: no list loaded until the tab was closed and opened again. **Open Global Bank** in the popup goes to the page that is already open, instead of opening another each time.
+
+**Large Gameforge account lists reach the helper.** The encrypted file is sent in one piece, and the helper refused anything over 16 KB, so with many linked characters only Chrome's copy was saved. It takes the whole file now.
+
+**Times on Finnish, Danish, Thai and other Windows.** The helper wrote a save's time the way Windows' region does (08.12), and the page's transfer log couldn't read that. Saved times are always written as 2026-11-04 08:12 now; older ones are changed at the next update, and characters removed with **Remove entry** stay removed.
+
+**Administrator task.** The task behind **Cascade game windows** starts Python without your user account's own Python settings and packages, so another program can't add its code there. Windows asks for permission once more, at the next cascade. The Addons page finds folders by the name they have on the disk only.
+
+These have tests for the page, the helper and a real Chrome; they still need a check on Windows.
 
 ## Updated in 1.6.15
 

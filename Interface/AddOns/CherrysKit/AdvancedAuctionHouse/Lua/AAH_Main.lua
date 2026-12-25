@@ -32,7 +32,7 @@ end
 LoadLocales()
 
 
-local VERSION = "v6.2.6"
+local VERSION = "v6.2.7"
 local DEFAULT_SETTINGS = { -- NB: all settings without default value will be deleted!
 	HistoryMaxSaved = 10,
 	PriceHistoryAutoshow = false,
