@@ -356,6 +356,14 @@ class LibraryTests(SaveFolderCase):
         self.fdb(['interface\\icons\\skill_mag1-1.dds'])
         self.assertEqual(self.message(type='macro-icons')['stock'], ['interface\\icons\\skill_mag1-1'], 'a patch changes the list')
 
+    def test_the_first_of_the_game_s_icons_is_number_0(self):
+        entry = self.message(type='macro-save', name='First', icon=0, text='/cast X')['entry']
+        self.assertEqual(entry['icon'], 0)
+        self.assertIn('n = "First", i = 0,', (self.data / 'GlobalBankMacros.lua').read_text(encoding='utf-8'))
+        path = self.tmp / 'message.json'
+        path.write_text(json.dumps({'type': 'macro-save', 'name': 'None', 'icon': -1, 'text': '/cast X'}), encoding='utf-8')
+        self.assertIn('Choose an icon', self.run_ps(f"Invoke-MacroMessage ([IO.File]::ReadAllText('{path}', [Text.Encoding]::UTF8) | ConvertFrom-Json) $data $save", expect_error=True))
+
     def test_extra_icon_lists_and_no_game_folder(self):
         answer = self.message(type='macro-icons')
         self.assertEqual(answer['stock'], [])
@@ -440,6 +448,111 @@ class PageTests(unittest.TestCase):
                 "console.log(JSON.stringify(c.G.auraNames(t)))")
         out = subprocess.run([node, '-e', code], capture_output=True, text=True, check=True).stdout
         self.assertEqual(json.loads(out), ['My cast', 'In combat'])
+
+    # Just enough of a page for the Macros tab: elements by id, and the pictures as GBIcons would put them in
+    PAGE = r"""
+const assert = require('node:assert/strict'), fs = require('fs'), vm = require('vm');
+const ids = {}, images = [], sent = [];
+function node(tag) {
+  const listeners = {};
+  const made = {tag, className: '', textContent: '', title: '', type: '', value: '', hidden: false, checked: false, dataset: {}, children: [], parent: null,
+    append(...items) { for (const item of items) { this.children.push(item); item.parent = this; } },
+    replaceChildren(...items) { this.children = []; this.append(...items); },
+    addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
+    async fire(type, event = {}) { for (const fn of listeners[type] || []) fn({preventDefault() {}, ...event}); await settle(); },
+    get childElementCount() { return this.children.length; },
+    get options() { return this.children; },
+    get selectedIndex() { return this.children.findIndex(child => child.value === this.value); },
+    set selectedIndex(index) { this.value = this.children[index].value; },
+    get nextElementSibling() { return this.parent.children[this.parent.children.indexOf(this) + 1]; },
+    showModal() { this.open = true; }, close() { this.open = false; }};
+  if (tag === 'img') images.push(made);
+  return made;
+}
+const settle = async () => { for (let i = 0; i < 20; i++) await null; };
+const byId = id => (ids[id] ||= node('div'));
+const document = {createElement: node, getElementById: byId, querySelectorAll: () => images.filter(image => image.dataset.icon)};
+const GBIcons = {load: async (names, send, show) => names.forEach(name => show(name, 'picture of ' + name))};
+const context = vm.createContext({console, document, GBIcons, TextEncoder, Date, window: {confirm: () => true}});
+vm.runInContext(fs.readFileSync(process.argv[1], 'utf8') + ';this.GBBackups = GBBackups;', context);
+const STOCK = Array.from({length: 100}, (_, i) => `interface\\\\icons\\\\skill_war1-${i + 1}`);
+const macros = [0, 1, 99, 100, 100002, -1].map((icon, slot) => ({slot, icon, name: 'M' + slot, text: '/x', library: null}));
+const overview = {characters: [{name: 'Alice', macros}], noMacros: [], library: {groups: [], macros: []}};
+const answers = {
+  'backup-overview': () => ({json: JSON.stringify(overview), total: JSON.stringify(overview).length}),
+  'macro-icons': () => ({categories: [{code: '10000', name: 'Extra'}], stock: STOCK}),
+  'macro-icon-list': () => ({paths: ['icons/one', 'icons/two', 'icons/three']}),
+  'macro-save': message => ({entry: {id: 'x', name: message.name, icon: message.icon, text: message.text, groups: []}}),
+};
+const send = async message => { sent.push(message); return (answers[message.type] || (() => ({})))(message); };
+const page = context.GBBackups.create(send, {selectedNames: () => [], shows: () => true});
+// What a square with an icon shows: its picture, or the number while it has none
+const shown = square => square.children[0].hidden ? square.children[1].textContent : square.children[0].src;
+const slotButton = index => byId('macro-slots').children[index];
+const choices = () => byId('macro-icon-grid').children;
+const war = n => `picture of interface/icons/skill_war1-${n}`;
+"""
+
+    def run_page(self, body):
+        node = shutil.which('node')
+        if not node:
+            self.skipTest('needs node')
+        code = self.PAGE + '(async () => {\n' + body + '\n})().catch(error => { console.error(error); process.exit(1); });'
+        done = subprocess.run([node, '-e', code, str(HELPER / 'ChromeExtension/backups.js')], capture_output=True, text=True, encoding='utf-8')
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_macros_show_the_picture_the_game_shows(self):
+        # The game's icons are numbered from 0 (CMacroFrame::GetMacroIcon), Cherry's Info's lists from 1
+        self.run_page("""
+  await page.showMacros(); await settle();
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map(index => shown(slotButton(index).children[0])),
+    [war(1), war(2), war(100), '100', 'picture of Interface/icons/two', '']);
+  assert.equal(slotButton(0).children[0].title, 'Icon 0');
+  assert.equal(slotButton(5).children[0].title, '');
+""")
+
+    def test_the_icon_picker_counts_like_the_game(self):
+        self.run_page("""
+  await page.showMacros(); await settle();
+  // A new macro
+  slotButton(9).onclick(); await byId('macro-slot-edit').fire('click');
+  assert.equal(shown(byId('macro-edit-icon').children[0]), war(2));
+  // One with the first icon opens on it, and the last one on its own page
+  slotButton(0).ondblclick(); await settle();
+  assert.equal(shown(byId('macro-edit-icon').children[0]), war(1));
+  await byId('macro-edit-icon').fire('click');
+  assert.equal(byId('macro-icon-page').textContent, 'Page 1 of 3');
+  assert.deepEqual([choices().length, choices()[0].title, choices()[0].className], [45, `${STOCK[0]} (icon 0)`, 'macro-icon-choice selected']);
+  assert.equal(shown(choices()[0].children[0]), war(1));
+  slotButton(2).ondblclick(); await settle(); await byId('macro-edit-icon').fire('click');
+  assert.deepEqual([byId('macro-icon-page').textContent, choices().length, choices()[9].className], ['Page 3 of 3', 10, 'macro-icon-choice selected']);
+  // The first of a page, and one picked by its number
+  await byId('macro-icon-prev').fire('click');
+  assert.equal(choices()[0].title, `${STOCK[45]} (icon 45)`);
+  byId('macro-icon-number').value = '0'; await byId('macro-icon-number').fire('change');
+  await byId('macro-icon-ok').fire('click');
+  assert.equal(shown(byId('macro-edit-icon').children[0]), war(1));
+  // Nothing typed, a fraction and a negative number change nothing
+  for (const typed of ['', '1.5', '-1']) {
+    byId('macro-icon-number').value = typed; await byId('macro-icon-number').fire('change');
+    await byId('macro-icon-ok').fire('click');
+    assert.equal(shown(byId('macro-edit-icon').children[0]), war(1), typed);
+  }
+  await byId('macro-edit-form').fire('submit');
+  assert.deepEqual(sent.filter(message => 'icon' in message).map(message => [message.type, message.icon]), [['backup-macro-set', 0], ['macro-save', 0]]);
+""")
+
+    def test_the_extra_icons_count_from_1(self):
+        self.run_page("""
+  await page.showMacros(); await settle();
+  slotButton(4).ondblclick(); await settle(); await byId('macro-edit-icon').fire('click');
+  assert.deepEqual([byId('macro-icon-category').value, byId('macro-icon-page').textContent], ['10000', 'Page 1 of 1']);
+  assert.deepEqual(choices().map(choice => choice.title), ['Interface/icons/one (icon 100001)', 'Interface/icons/two (icon 100002)', 'Interface/icons/three (icon 100003)']);
+  assert.equal(choices()[1].className, 'macro-icon-choice selected');
+  // The next category after the last one is the game's own again
+  await byId('macro-icon-right').fire('click');
+  assert.equal(choices()[0].title, `${STOCK[0]} (icon 0)`);
+""")
 
 
 if __name__ == '__main__':

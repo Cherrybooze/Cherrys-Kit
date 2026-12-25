@@ -143,6 +143,23 @@ class KittyFocusedTests(unittest.TestCase):
         self.lua.execute("this={GetParent=function() error('menu entry used as owner') end}; menuCallback(owner,{})")
         self.assertTrue(self.lua.eval('updated==row'))
 
+    def test_a_new_macro_gets_one_of_the_game_s_icons(self):
+        # The game counts its macro icons from 0; a number past the last one shows the default icon
+        self.lua.execute('''
+          local saved, seen = {}, {}
+          HasMacro = function(slot) return saved[slot] ~= nil end
+          GetMacroInfo = function(slot) local m = saved[slot]; if m then return m.icon, m.name, m.body end end
+          EditMacro = function(slot, name, icon, body) saved[slot] = {icon = icon, name = name, body = body} end
+          GetNumMacroIcons = function() return 3 end
+          for i = 1, 40 do
+            local slot, _, created = Kitty.Macro.create('kitty ' .. i)
+            assert(created, 'macro ' .. i)
+            seen[saved[slot].icon] = true
+          end
+          assert(seen[0] and seen[1] and seen[2])
+          for icon in pairs(seen) do assert(icon >= 0 and icon <= 2, icon) end
+        ''')
+
     def test_slots_macros_and_draft_modes(self):
         self.lua.execute('''
           assert(not Kitty.Macro.isKittyBody('/run Kitty.attack("other"); print("target")','target'))

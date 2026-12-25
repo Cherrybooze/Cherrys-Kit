@@ -123,7 +123,7 @@ function Get-MacroCleanGroups($library, $groups) {
 function Test-MacroContent([string]$name, [string]$text, [int]$icon) {
     if ($script:BackupUtf8.GetByteCount($name) -gt 255) { throw 'That macro name is too long.' }
     if ($script:BackupUtf8.GetByteCount($text) -gt 1023) { throw 'That macro text is too long.' }
-    if ($icon -lt 1) { throw 'Choose an icon for the macro.' }
+    if ($icon -lt 0) { throw 'Choose an icon for the macro.' }
     if (-not $name.Trim() -and -not $text.Trim()) { throw 'Give the macro a name or some text.' }
 }
 
@@ -282,7 +282,7 @@ function Get-MacroFdbPath([string]$dataDirectory) {
     return Join-Path (Split-Path -Parent (Split-Path -Parent $dataDirectory)) 'fdb\interface.fdb'
 }
 
-# The game's own icons, numbered from 1 the way the client numbers them: for each class in this order, every
+# The game's own icons, in the order the client numbers them, from 0: for each class in this order, every
 # Interface\Icons\skill_<class><1-99>-<1-99>.dds that exists. Kept until a patch changes interface.fdb.
 function Get-MacroStockIcons([string]$dataDirectory) {
     $path = Get-MacroFdbPath $dataDirectory
