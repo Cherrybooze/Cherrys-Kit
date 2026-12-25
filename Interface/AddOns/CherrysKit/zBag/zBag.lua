@@ -915,15 +915,13 @@ function zBag_SellLots()
 									--yecho(zBagQSItemFilter[i]["Name"] .. "Always Sell Item Action");
 									if (zBagQSItemFilter[i]["Name"] == thisItemData.name) then
 										--yecho("match alwaysSellThisItem!");
-										alwaysSellThisItem = 1;
-										break; -- exit the for loop
+										alwaysSellThisItem = 1; -- no break: a Never Sell entry further down still counts
 									end
 								elseif ((zBagQSItemFilter[i]["StoreAction"]==2) and (zBagQSItemFilter[i]["EntryType"]==3)) then
 									--yecho(zBagQSItemFilter[i]["Name"] .. "Always Sell Item Type Action");	
 									if (zBagQSItemFilter[i]["Name"] == thisItemData.type) then
 										--yecho("match alwaysSellThisItem 2nd!");
-										alwaysSellThisItem = 1;
-										break; -- exit the for loop
+										alwaysSellThisItem = 1; -- no break: a Never Sell entry further down still counts
 									end									
 								end
 							end

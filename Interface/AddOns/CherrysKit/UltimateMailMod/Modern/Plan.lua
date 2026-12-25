@@ -12,7 +12,9 @@ M.Default("UMM_M_ERR_TO", "Enter a name in To.");
 M.Default("UMM_M_ERR_SELF", "You can't send mail to yourself (%s).");
 M.Default("UMM_M_ERR_SUBJECT", "Enter a subject.");
 M.Default("UMM_M_ERR_NOTHING", "Nothing to send yet: write a mail, add an item, or enter gold.");
-M.Default("UMM_M_ERR_SHORT", "Not enough gold: %s short, counting this character and the inbox.");
+M.Default("UMM_M_ERR_SHORT", "Not enough gold: %s short, even with the inbox.");
+M.Default("UMM_M_ERR_SHORT_HAND", "Not enough gold on this character: %s short.");
+M.Default("UMM_M_ERR_SHORT_TICK", "The tick on the right lets Send use the inbox's gold too.");
 
 P.CAP = 999999999;      -- the most gold a character can carry, and the most one mail can hold
 P.BODY_LIMIT = 2000;    -- the game's mail text holds 2048 bytes; each part stops a little short
@@ -142,8 +144,9 @@ end
 -- (autoSubject: the subject the page filled in from the first item or gold; only mails with text
 -- and nothing else take it, item and gold mails keep their own); items are
 -- { index, link, name, count, icon }; gold rows { to, amount, row } (to "" = form.to).
--- ctx: { hand, pool, player }. Returns { steps, errors, mails, takes, goldMails, goldTotal,
--- itemMails, textParts, short, recipients }.
+-- ctx: { hand, pool, player, inboxOff } (inboxOff: the player keeps the inbox's gold out of it).
+-- Returns { steps, errors, mails, takes, goldMails, goldTotal, itemMails, textParts, short,
+-- shortRows, recipients }.
 function P.Compose(form, ctx)
   ctx = ctx or {};
   local plan = { steps = {}, errors = {}, mails = 0, takes = 0, goldMails = 0, goldTotal = 0,
@@ -183,7 +186,10 @@ function P.Compose(form, ctx)
   end
   if ((main > 0 or note) and to == "") then table.insert(errors, UMM_M_ERR_TO); end
   if (subject == "" and autoSubject == "" and main > table.getn(items)) then table.insert(errors, UMM_M_ERR_SUBJECT); end
-  if (plan.short > 0) then table.insert(errors, string.format(UMM_M_ERR_SHORT, M.Gold(plan.short))); end
+  if (plan.short > 0) then
+    table.insert(errors, string.format(ctx.inboxOff and UMM_M_ERR_SHORT_HAND or UMM_M_ERR_SHORT, M.Gold(plan.short)));
+    if (ctx.inboxOff) then table.insert(errors, UMM_M_ERR_SHORT_TICK); end
+  end
 
   for k = 1, main do
     local item = items[k];

@@ -300,25 +300,32 @@ end; ]]
 	end;
 end;
 
+-- Cherry's Kit: a bag slot changed, so every material is counted again when it is next shown. The
+-- slot alone can't say which count is old: an emptied one has no name left, and what was in it may
+-- be in the bank now.
+function pbInfo.Tooltip.forgetItemCounts()
+	for name in pairs(pbInfo.MatDBitemCount) do
+		pbInfo.MatDBitemCount[name] = nil;
+	end;
+end;
+
 function pbInfo.Tooltip.getItemCount(name)
 	local count = {0, 0, false};
 	local itemLink = false;
 	if (not pbIsEmpty(name) and type(name) == "string") then
 		for	i = 1, 240 do
-			local item = {};
-			item.texture, item.name, item.count, item.locked = GetGoodsItemInfo(i);
-			if (item.name == name and item.count > 0) then
-				count[1] = count[1] + item.count;
+			local _, itemName, itemCount = GetGoodsItemInfo(i);
+			if (itemName == name and itemCount > 0) then
+				count[1] = count[1] + itemCount;
 				if (not itemLink) then
 					itemLink = GetBagItemLink(i);
 				end;
 			end;
 		end;
 		for	i = 1, 160 do
-			local item = {};
-			item.texture, item.name, item.count, item.locked = GetBankItemInfo(i);
-			if (item.name == name and item.count > 0) then
-				count[2] = count[2] + item.count;
+			local _, itemName, itemCount = GetBankItemInfo(i);
+			if (itemName == name and itemCount > 0) then
+				count[2] = count[2] + itemCount;
 				if (not itemLink) then
 					itemLink = GetBankItemLink(i);
 				end;

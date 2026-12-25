@@ -155,8 +155,11 @@ function U.IsUnit(a, b)
   if testIndex(a) or testIndex(b) then
     return a == b
   end
-  if call(UnitIsUnit, a, b) then
-    return true
+  -- The client answers for two units it can both see. Only for a member too far away to be seen it
+  -- gives nil, and then the name decides: two pets of one kind share theirs.
+  local same = call(UnitIsUnit, a, b)
+  if same ~= nil then
+    return same and same ~= 0 and true or false
   end
   local na, nb = U.Name(a), U.Name(b)
   return na ~= nil and na == nb

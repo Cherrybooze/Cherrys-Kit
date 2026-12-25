@@ -9,6 +9,9 @@ import unittest
 from login_ui import LoginUI, ROOT
 
 MEDIA = "interface/loginxml/media/"
+# The login screen says LogNextChar's version, so both are read from the one place it is changed
+with open(os.path.join(ROOT, "..", "AddOns", "LogNextChar", "LogNextChar.lua"), encoding="utf-8") as lnc:
+    VERSION = re.search(r'(?m)^me\.version = "([^"]+)"', lnc.read()).group(1)
 
 # Global Bank on this PC: two characters' gold, and the helper running
 GLOBAL_BANK = r"""
@@ -72,7 +75,7 @@ class LoadsTest(unittest.TestCase):
                     self.assertEqual(set(ui.missing()) - {"Slider.GetStepRange"}, set())
 
     def test_top_right_names_the_login_screen_without_an_account_name(self):
-        for account, label in (("TNTLogin", "Loginxml 1.4.2"), ("", "Loginxml 1.4.2"), ("cherry", "cherry")):
+        for account, label in (("TNTLogin", "Loginxml " + VERSION), ("", "Loginxml " + VERSION), ("cherry", "cherry")):
             with self.subTest(account=account):
                 ui = LoginUI(before=f"CLIENT.account = '{account}'")
                 ui.character_screen()
@@ -80,7 +83,7 @@ class LoadsTest(unittest.TestCase):
                 ui.server_screen()
                 ui.event("OPEN_SERVER_LIST")
                 self.assertEqual(ui.state(ui.g("LoginAccount")).text, label)
-        self.assertEqual(ui.lua.eval("login.version"), "1.4.2")
+        self.assertEqual(ui.lua.eval("login.version"), VERSION)
 
     def test_modern_unless_turned_off(self):
         self.assertTrue(shown(None).lua.eval("LoginLook.modern"))

@@ -191,8 +191,10 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     transferTask(() => recordTransferPage(String(sender.tab.id), read, siteKind)).then(reply, error => reply({ok:false,error:String(error?.message || error)}));
     return true;
   }
-  const control = sender.url === chrome.runtime.getURL('control.html');
-  const popup = !sender.tab && sender.url === chrome.runtime.getURL('popup.html');
+  // The page keeps its open tab in the address (control.html#mail), and Chrome names the sender with it after a reload.
+  const from = String(sender.url || '').split('#')[0];
+  const control = from === chrome.runtime.getURL('control.html');
+  const popup = !sender.tab && from === chrome.runtime.getURL('popup.html');
   const shop = !!sender.tab && validPage(sender.url || '');
   if (sender.id !== chrome.runtime.id || (!control && !popup && !shop)) return;
   if (shop && message?.type === 'session-ready') {

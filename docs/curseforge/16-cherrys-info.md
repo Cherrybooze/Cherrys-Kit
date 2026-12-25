@@ -17,11 +17,11 @@ Cherry's Info brings together five addons that used to be separate downloads: Ch
 
 ## Recent changes
 
+- **1.0.5**: `/mobinfo` works (its file didn't load), a material's count in tooltips follows your bags, the quest tracker's map pin has its picture, and the Portuguese texts load.
 - **1.0.4**: **Show all client buffs and debuffs** on the Target & World tab hides the game's buff icons, which stop at a fixed number, and shows every buff and debuff the game holds on you, up to 96, with times, stacks, tooltips and right-click to cancel. Shift+drag moves them; hidden effects can be shown too.
 - **1.0.3**: it no longer saves the names of the game's macro icons, because the Global Bank page works them out itself.
 - **1.0.2**: the macro window has an Import button, which lists Global Bank's macro library with a search bar for names and groups.
 - **1.0.1**: the overhead health bars option no longer builds about 100 frame names on every pass, and three tab labels are written the way the game's file format requires.
-- **1.0**: the first version, made from those five. `/cinfo` opens one window with four tabs, and `/cq` opens it on Quests. If you had turned one of the five off in `/ck`, it's on again, because they share one switch now: turn that part off on its tab instead.
 
 ## The settings window (`/cinfo`)
 

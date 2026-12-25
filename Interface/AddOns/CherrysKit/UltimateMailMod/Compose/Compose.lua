@@ -41,9 +41,8 @@ function UMMComposeShortcutTooltip(button, kind, index)
     GameTooltip:AddLine(UMM_COMPOSER_TIP_USELAST, 1, 1, 1);
     GameTooltip:AddLine(UMMSettings:LastRecipient() or UMM_HISTORY_EMPTY, 1, 0.8, 0);
   else
-    local amount = UMMSettings:GoldPreset(index);
     GameTooltip:SetText(string.format(UMM_SETTINGS_GOLDPRESET, index));
-    GameTooltip:AddLine(string.format(UMM_COMPOSER_TIP_GOLDPRESET, UMMFormatNumber(amount)), 1, 1, 1);
+    GameTooltip:AddLine(string.format(UMM_COMPOSER_TIP_GOLDPRESET, UMMFormatNumber(UMMSettings:GoldPreset(index) or 0)), 1, 1, 1);
   end
   GameTooltip:Show();
 end
@@ -377,8 +376,9 @@ function UMMComposeMailTemplate_OnLoad(this)
     for i = 1, 2 do
       local preset = getglobal(self:GetName().."FooterGoldPreset"..i);
       if (preset) then
-        preset:SetText(UMMFormatNumber(UMMSettings:GoldPreset(i)));
-        if (enabled) then preset:Show(); else preset:Hide(); end
+        local amount = UMMSettings:GoldPreset(i);   -- nil: emptied in the settings, no button
+        preset:SetText(amount and UMMFormatNumber(amount) or "");
+        if (enabled and amount) then preset:Show(); else preset:Hide(); end
         if (busy) then preset:Disable(); else preset:Enable(); end
       end
     end

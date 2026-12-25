@@ -76,11 +76,7 @@ pbInfo - Xml/pbInfo.xml
 					elseif (event == "SEARCH_GROUP_RESULT" and (pbInfoSettings["PLAYERINFO"] or pbInfoSettings["TOOLTIPSHOWPLAYERINFO"])) then
 						pbInfo.PlayerDB.ParseGroupSearch();
 					elseif (event == "BAG_ITEM_UPDATE" and pbInfoSettings["MATINFOITEMCOUNT"]) then
-						-- arg1: 1-49 ItemShop, 50-55 Arcane Transmutor, 60-240 Bags
-						if (type(arg1) == "number") then
-							local _, name = GetGoodsItemInfo(arg1);
-							pbInfo.MatDBitemCount[name] = nil;
-						end;
+						pbInfo.Tooltip.forgetItemCounts();
 					end;
 				end;
 			</OnEvent>

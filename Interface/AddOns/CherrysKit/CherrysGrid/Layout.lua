@@ -19,8 +19,9 @@ local CORNER = {
 
 L.width, L.height = 0, 0
 
--- Member positions (top left of each, inside the layout frame) and the frame's size.
-function L.Compute()
+-- Member positions (top left of each, inside the layout frame) and the frame's size, for the
+-- groups shown now (or the groups given).
+function L.Compute(groups)
   local P = G.P
   local w, h = G.Frames.Size()
   local s = tonumber(P.scale) or 1
@@ -30,7 +31,7 @@ function L.Compute()
   local spots = {}
   local maxW, maxH = 0, 0
   local offset = 0 -- along the direction groups are stacked
-  for _, grp in ipairs(G.Roster.groups) do
+  for _, grp in ipairs(groups or G.Roster.groups) do
     local longest = 0
     for i, e in ipairs(grp.units) do
       local x, y
@@ -107,6 +108,37 @@ function L.SavePosition()
   L.Position(L.width, L.height)
 end
 
+-- Changes the corner the layout grows from. The frames stay where they are: P.x / P.y move to the
+-- new corner. With nobody shown now, that corner is worked out for the size the layout had last,
+-- or for one full party.
+local ONE_PARTY = { { units = { {}, {}, {}, {}, {}, {} } } }
+function L.SetAnchor(corner)
+  local P = G.P
+  local from, to = CORNER[P.anchor] or CORNER.TOPLEFT, CORNER[corner] or CORNER.TOPLEFT
+  local W, H = L.shownWidth, L.shownHeight
+  if not W then
+    local _
+    _, W, H = L.Compute(ONE_PARTY)
+  end
+  local us = uiScale()
+  P.x = (tonumber(P.x) or 300) + (to[1] - from[1]) * W * us
+  P.y = (tonumber(P.y) or 300) + (to[2] - from[2]) * H * us
+  P.anchor = corner
+end
+
+-- Puts the layout in the middle of the screen, whichever corner it grows from.
+function L.Center()
+  local P = G.P
+  local us = uiScale()
+  local W, H = L.width * us, L.height * us
+  local c = CORNER[P.anchor] or CORNER.TOPLEFT
+  -- the client gives the screen's size in pixels, as P.x and P.y are
+  local sw = GetScreenWidth and tonumber(GetScreenWidth()) or 1024
+  local sh = GetScreenHeight and tonumber(GetScreenHeight()) or 768
+  P.x = (sw - W) / 2 + c[1] * W
+  P.y = (sh - H) / 2 + c[2] * H
+end
+
 local function rgb(t, def)
   t = t or def
   return t[1] or 0, t[2] or 0, t[3] or 0, t[4] or 1
@@ -122,6 +154,9 @@ function L.Apply(rosterUpdated)
   if not rosterUpdated then G.UpdateRoster() end
   local spots, W, H = L.Compute()
   L.width, L.height = W, H
+  if W > 0 then
+    L.shownWidth, L.shownHeight = W, H
+  end
 
   local used = {}
   for _, spot in ipairs(spots) do

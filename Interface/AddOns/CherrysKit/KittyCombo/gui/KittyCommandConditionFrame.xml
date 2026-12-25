@@ -837,7 +837,7 @@
 						Kitty.protectFunction(function()
 							local index = KittyCommandConditionFrame_ScrollBar:GetValue() + this:GetParent():GetID() - 1;
 							if(IsShiftKeyDown() ~= true) then
-								Kitty.CommandConditionFrame.targetConditionList:remove(index);
+								Kitty.CommandConditionFrame.removeRow(index);
 							else
 								Kitty.CommandConditionFrame.targetConditionList:update(index, {["conditionType"]=""});
 							end

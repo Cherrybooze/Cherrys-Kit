@@ -221,12 +221,27 @@ Kitty.SkillManager.soulPointList = {
 -- Static functions
 -- Usable suit skill check
 Kitty.SkillManager.isAvailableSuitSkill = function(skillName)
+	return Kitty.SkillManager.plateSlot(skillName) ~= nil;
+end;
+-- The suit skill's slot on the skill plate, or nil. SkillPlateUpdate takes this slot, not the number a skill has
+-- in the list of learnt suit skills.
+Kitty.SkillManager.plateSlot = function(skillName)
 	for index = 0, (SkillPlateUpdate(-1) - 1) do
 		if(SkillPlateUpdate(index) == skillName) then
-			return true;
+			return index;
 		end
 	end
-	return false;
+	return nil;
+end;
+-- Total and remaining cooldown the plate shows for a suit skill; nil when it isn't on the plate, or from a client
+-- whose SkillPlateUpdate returns only the name and the icon.
+Kitty.SkillManager.plateCooldown = function(skillName)
+	local slot = Kitty.SkillManager.plateSlot(skillName);
+	if(slot == nil) then
+		return nil;
+	end
+	local _, _, cooldown, remaining = SkillPlateUpdate(slot);
+	return cooldown, remaining;
 end;
 Kitty.SkillManager.castTarget = function(skillName, unitId)
 	if(skillName ~= nil) then
@@ -279,8 +294,7 @@ Kitty.SkillManager.update = function(self)
 		for skillIndex = 0, count-1 do
 			--GetSuitSkill_List( int Jobindex, int Skillindex ) => string Name, string Texture, int index
 			local skill, texture, index = GetSuitSkill_List(classIndex, skillIndex);	-- 8 / 8 / 8 / 0 / 0 / 8 / 0 / 0 / 11
-			--SkillPlateUpdate(int index) return: ( string Name, string Texture, float total cooldown, float current cooldown );
-			local _, _, cooldown, remaining = SkillPlateUpdate(skillIndex)
+			local cooldown, remaining = Kitty.SkillManager.plateCooldown(skill);
 			if(self.skillTable[skill] == nil) then
 				-- Add
 				self.skillTable[skill] = {};
@@ -361,7 +375,7 @@ Kitty.SkillManager.fetchSkill = function(skillName)
 			detail.texture = location.texture;
 			detail.tabIndex = location.tabIndex;
 			detail.skillIndex = location.skillIndex;
-			local _, _, cooldown, remaining = SkillPlateUpdate(location.skillIndex);	-- as update() does
+			local cooldown, remaining = Kitty.SkillManager.plateCooldown(skillName);	-- as update() does
 			detail.cooldown = cooldown;
 			detail.remaining = remaining;
 			detail.index = location.index;
@@ -554,6 +568,9 @@ Kitty.Autoshot = function()
 		end
 		-- Not on the action bar: remember that until the bar changes
 		Kitty.autoshotMissing = true
+		if type(SetAction) ~= "function" then
+			return -- this client can't put a skill on the bar from an addon
+		end
 		for i = 80, 1, -1 do 
 			if GetActionInfo(i) == nil then
 				SetAction(i, 492589)
@@ -583,6 +600,9 @@ Kitty.SkillManager.isOnCooldown = function(self, skillName, threshold)
     if(detail == nil) then return false; end
     threshold = math.abs(tonumber(threshold) or 0.6);
     local tracked = self.cooldownManager and self.cooldownManager.skillTable[skillName];
+    -- "Custom" is the 3 s entry CASTING_START leaves for any name. canCast counts it for suit skills only, so for
+    -- a book skill with a cast time and no cooldown it is not a cooldown here either.
+    if(tracked and tracked.skilltype == "Custom" and not detail.isSuitSkill) then tracked = nil; end
     if(tracked and tracked.timestamp + tracked.cooldown - Kitty.getTime() > threshold) then return true; end
     return (tonumber(detail.remaining) or 0) > threshold;
 end;

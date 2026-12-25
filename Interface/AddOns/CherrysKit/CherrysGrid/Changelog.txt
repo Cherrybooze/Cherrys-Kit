@@ -1,5 +1,13 @@
 Cherry's Grid
 
+1.1.7 (2026-12-25)
+- "Grow from" leaves the frames where they are, and /grid reset puts them in the middle of the
+  screen from any corner.
+- The Debuffs and Buffs pages change the profile in use now, also after the group changed. All
+  classes on the Clicks page shows and changes its own bindings.
+- The mana bar follows a class swap. Another player in a raid slot is not shown as damage. Of two
+  pets with one name, only the target is marked.
+
 1.1.6 (2026-11-01)
 - Drawing a member makes no new tables, and the member list only rebuilds when someone or a
   setting changed. CherrysGrid.xml shares one template: 598 KB to 105 KB, with the same frames.

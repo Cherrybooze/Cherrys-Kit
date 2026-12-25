@@ -1,6 +1,6 @@
 # ZShop
 
-Version **1.2.0-ck6** · Kit release **0.11.115** · [All addons / hub](../README.md)
+Version **1.2.0-ck7** · Kit release **0.11.121** · [All addons / hub](../README.md)
 
 **Open the item shop, or go straight to today's daily loyalty reward, with one click.**
 
@@ -18,6 +18,10 @@ ZShop by Pyrr and Cherry, updated for Cherry's Kit.
 > **Original addon:** ZShop by Pyrr. If `Interface\AddOns\ZShop` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
 
 <!-- end of requirements -->
+
+## Updated in 1.2.0-ck7
+
+**The two tick boxes work.** *Show daily reward button* and *Lock the button in place* in `/zshop` asked the game for something it doesn't have, so a click changed nothing. After a character change, a character that never opened the daily page no longer starts with the last one's check mark. Simulated-client coverage only so far; it still needs an in-game check.
 
 ## Updated in 1.2.0-ck6
 

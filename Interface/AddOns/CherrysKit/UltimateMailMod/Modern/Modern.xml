@@ -1,97 +1,16 @@
 <Ui xmlns="http://www.runewaker.com/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.runewaker.com/UI.xsd">
   <!-- Written by tools/gen_umm_modern_xml.py: change that file, not this one.
        Ultimate Mail Mod's modern mail window: only the frames that take clicks, typing or the
-       mouse wheel. Modern/Core.lua sizes, places and skins them the first time a mailbox opens
+       mouse wheel. The Lua files here size, place and skin them the first time a mailbox opens
        the window; until then each handler finds nothing to call. Every frame has a size here:
-       without one the client keeps resizing it to its parent. -->
-  <Button name="UMMModernButtonTemplate" virtual="true" enableMouse="true" text="">
-    <Size><AbsDimension x="1" y="1"/></Size>
-    <Scripts>
-      <OnClick>UMMModern_On(&quot;click&quot;, this, key);</OnClick>
-      <OnEnter>UMMModern_On(&quot;enter&quot;, this);</OnEnter>
-      <OnLeave>UMMModern_On(&quot;leave&quot;, this);</OnLeave>
-      <OnMouseDown>UMMModern_On(&quot;down&quot;, this, key);</OnMouseDown>
-      <OnMouseUp>UMMModern_On(&quot;up&quot;, this, key);</OnMouseUp>
-      <OnMouseWheel>UMMModern_On(&quot;wheel&quot;, this, delta or arg1);</OnMouseWheel>
-    </Scripts>
-  </Button>
-  <Button name="UMMModernSlotTemplate" virtual="true" enableMouse="true" text="">
-    <Size><AbsDimension x="1" y="1"/></Size>
-    <Scripts>
-      <OnClick>UMMModern_On(&quot;click&quot;, this, key);</OnClick>
-      <OnEnter>UMMModern_On(&quot;enter&quot;, this);</OnEnter>
-      <OnLeave>UMMModern_On(&quot;leave&quot;, this);</OnLeave>
-      <OnMouseDown>UMMModern_On(&quot;down&quot;, this, key);</OnMouseDown>
-      <OnMouseUp>UMMModern_On(&quot;up&quot;, this, key);</OnMouseUp>
-      <OnMouseWheel>UMMModern_On(&quot;wheel&quot;, this, delta or arg1);</OnMouseWheel>
-      <OnReceiveDrag>UMMModern_On(&quot;drop&quot;, this);</OnReceiveDrag>
-    </Scripts>
-  </Button>
-  <Frame name="UMMModernHitTemplate" virtual="true" enableMouse="true">
-    <Size><AbsDimension x="1" y="1"/></Size>
-    <Scripts>
-      <OnEnter>UMMModern_On(&quot;enter&quot;, this);</OnEnter>
-      <OnLeave>UMMModern_On(&quot;leave&quot;, this);</OnLeave>
-      <OnMouseDown>UMMModern_On(&quot;down&quot;, this, key);</OnMouseDown>
-      <OnMouseUp>UMMModern_On(&quot;up&quot;, this, key);</OnMouseUp>
-      <OnMouseWheel>UMMModern_On(&quot;wheel&quot;, this, delta or arg1);</OnMouseWheel>
-    </Scripts>
-  </Frame>
-  <Frame name="UMMModernUpdateTemplate" virtual="true" hidden="true">
-    <Size><AbsDimension x="1" y="1"/></Size>
-    <Scripts>
-      <OnUpdate>UMMModern_On(&quot;update&quot;, this, elapsedTime);</OnUpdate>
-    </Scripts>
-  </Frame>
-  <EditBox name="UMMModernEditTemplate" virtual="true" inherits="UIPanelEditBoxTemplate" enableMouse="true" letters="255" historyLines="0" autoFocus="false">
-    <Size><AbsDimension x="1" y="1"/></Size>
-    <Scripts>
-      <OnTextChanged>UMMModern_On(&quot;text&quot;, this);</OnTextChanged>
-      <OnEnterPressed>UMMModern_On(&quot;enterkey&quot;, this);</OnEnterPressed>
-      <OnEscapePressed>UMMModern_On(&quot;esc&quot;, this);</OnEscapePressed>
-      <OnTabPressed>UMMModern_On(&quot;tab&quot;, this);</OnTabPressed>
-      <OnEditFocusGained>UMMModern_On(&quot;focus&quot;, this);</OnEditFocusGained>
-      <OnEditFocusLost>UMMModern_On(&quot;unfocus&quot;, this);</OnEditFocusLost>
-      <OnEnter>UMMModern_On(&quot;enter&quot;, this);</OnEnter>
-      <OnLeave>UMMModern_On(&quot;leave&quot;, this);</OnLeave>
-      <OnKeyDown>UMMModern_On(&quot;keydown&quot;, this, key);</OnKeyDown>
-      <OnCursorChanged>UMMModern_On(&quot;cursor&quot;, this, arg1, arg2);</OnCursorChanged>
-    </Scripts>
-  </EditBox>
-  <EditBox name="UMMModernGoldTemplate" virtual="true" inherits="UIPanelEditBoxTemplate" enableMouse="true" numeric="true" letters="11" historyLines="0" autoFocus="false">
-    <Size><AbsDimension x="1" y="1"/></Size>
-    <Scripts>
-      <OnTextChanged>UMMModern_On(&quot;text&quot;, this);</OnTextChanged>
-      <OnEnterPressed>UMMModern_On(&quot;enterkey&quot;, this);</OnEnterPressed>
-      <OnEscapePressed>UMMModern_On(&quot;esc&quot;, this);</OnEscapePressed>
-      <OnTabPressed>UMMModern_On(&quot;tab&quot;, this);</OnTabPressed>
-      <OnEditFocusGained>UMMModern_On(&quot;focus&quot;, this);</OnEditFocusGained>
-      <OnEditFocusLost>UMMModern_On(&quot;unfocus&quot;, this);</OnEditFocusLost>
-      <OnEnter>UMMModern_On(&quot;enter&quot;, this);</OnEnter>
-      <OnLeave>UMMModern_On(&quot;leave&quot;, this);</OnLeave>
-      <OnKeyDown>UMMModern_On(&quot;keydown&quot;, this, key);</OnKeyDown>
-      <OnCursorChanged>UMMModern_On(&quot;cursor&quot;, this, arg1, arg2);</OnCursorChanged>
-    </Scripts>
-  </EditBox>
-  <EditBox name="UMMModernBodyTemplate" virtual="true" inherits="UIMultiEditBoxTemplate" enableMouse="true" multiLine="true" letters="8000" historyLines="0" autoFocus="false">
-    <Size><AbsDimension x="1" y="1"/></Size>
-    <Scripts>
-      <OnTextChanged>UMMModern_On(&quot;text&quot;, this);</OnTextChanged>
-      <OnEscapePressed>UMMModern_On(&quot;esc&quot;, this);</OnEscapePressed>
-      <OnEditFocusGained>UMMModern_On(&quot;focus&quot;, this);</OnEditFocusGained>
-      <OnEditFocusLost>UMMModern_On(&quot;unfocus&quot;, this);</OnEditFocusLost>
-      <OnEnter>UMMModern_On(&quot;enter&quot;, this);</OnEnter>
-      <OnLeave>UMMModern_On(&quot;leave&quot;, this);</OnLeave>
-      <OnKeyDown>UMMModern_On(&quot;keydown&quot;, this, key);</OnKeyDown>
-    </Scripts>
-    <FontString inherits="GameEditFont" spacing="1"/>
-    <TextInsets><AbsInset left="8" right="8" top="6" bottom="6"/></TextInsets>
-  </EditBox>
+       without one the client keeps resizing it to its parent. The templates are in
+       Menu/Settings.xml, which the game loads before this file. -->
   <Frame name="UMMModernFrame" parent="UIParent" frameStrata="MEDIUM" enableMouse="true" hidden="true">
     <Size><AbsDimension x="1" y="1"/></Size>
     <Scripts>
       <OnShow>UMMModern_On(&quot;show&quot;, this);</OnShow>
       <OnHide>UMMModern_On(&quot;hide&quot;, this);</OnHide>
+      <OnMouseDown>UMMModern_On(&quot;down&quot;, this, key);</OnMouseDown>
     </Scripts>
     <Frames>
       <Frame name="UMMModernTitle" inherits="UMMModernHitTemplate"/>
@@ -101,6 +20,7 @@
       <Button name="UMMModernTab2" inherits="UMMModernButtonTemplate" frameLevel="2"/>
       <Button name="UMMModernTab3" inherits="UMMModernButtonTemplate" frameLevel="2"/>
       <Button name="UMMModernTab4" inherits="UMMModernButtonTemplate" frameLevel="2"/>
+      <Button name="UMMModernTab5" inherits="UMMModernButtonTemplate" frameLevel="2"/>
       <Button name="UMMModernGear" inherits="UMMModernButtonTemplate" frameLevel="2"/>
       <Button name="UMMModernClose" inherits="UMMModernButtonTemplate" frameLevel="2"/>
       <Button name="UMMModernStop" inherits="UMMModernButtonTemplate" frameLevel="2"/>
@@ -236,90 +156,121 @@
           <Button name="UMMModernComposeSlot10" inherits="UMMModernSlotTemplate"/>
           <Button name="UMMModernComposeAdd" inherits="UMMModernSlotTemplate"/>
           <Button name="UMMModernComposeCOD" inherits="UMMModernButtonTemplate"/>
-          <EditBox name="UMMModernComposeMoney" inherits="UMMModernGoldTemplate"/>
+          <EditBox name="UMMModernComposeMoney" inherits="UMMModernGoldTemplate" letters="14"/>
+          <Button name="UMMModernComposeClear" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMModernComposePresets" inherits="UMMModernButtonTemplate"/>
           <Button name="UMMModernComposePreset1" inherits="UMMModernButtonTemplate"/>
           <Button name="UMMModernComposePreset2" inherits="UMMModernButtonTemplate"/>
-          <Frame name="UMMModernGold">
-            <Size><AbsDimension x="1" y="1"/></Size>
-            <Frames>
-              <Frame name="UMMModernGoldRow1">
-                <Size><AbsDimension x="1" y="1"/></Size>
-                <Frames>
-                  <EditBox name="UMMModernGoldRow1To" inherits="UMMModernEditTemplate"/>
-                  <EditBox name="UMMModernGoldRow1Amount" inherits="UMMModernGoldTemplate"/>
-                  <Button name="UMMModernGoldRow1Remove" inherits="UMMModernButtonTemplate"/>
-                </Frames>
-              </Frame>
-              <Frame name="UMMModernGoldRow2">
-                <Size><AbsDimension x="1" y="1"/></Size>
-                <Frames>
-                  <EditBox name="UMMModernGoldRow2To" inherits="UMMModernEditTemplate"/>
-                  <EditBox name="UMMModernGoldRow2Amount" inherits="UMMModernGoldTemplate"/>
-                  <Button name="UMMModernGoldRow2Remove" inherits="UMMModernButtonTemplate"/>
-                </Frames>
-              </Frame>
-              <Frame name="UMMModernGoldRow3">
-                <Size><AbsDimension x="1" y="1"/></Size>
-                <Frames>
-                  <EditBox name="UMMModernGoldRow3To" inherits="UMMModernEditTemplate"/>
-                  <EditBox name="UMMModernGoldRow3Amount" inherits="UMMModernGoldTemplate"/>
-                  <Button name="UMMModernGoldRow3Remove" inherits="UMMModernButtonTemplate"/>
-                </Frames>
-              </Frame>
-              <Frame name="UMMModernGoldRow4">
-                <Size><AbsDimension x="1" y="1"/></Size>
-                <Frames>
-                  <EditBox name="UMMModernGoldRow4To" inherits="UMMModernEditTemplate"/>
-                  <EditBox name="UMMModernGoldRow4Amount" inherits="UMMModernGoldTemplate"/>
-                  <Button name="UMMModernGoldRow4Remove" inherits="UMMModernButtonTemplate"/>
-                </Frames>
-              </Frame>
-              <Frame name="UMMModernGoldRow5">
-                <Size><AbsDimension x="1" y="1"/></Size>
-                <Frames>
-                  <EditBox name="UMMModernGoldRow5To" inherits="UMMModernEditTemplate"/>
-                  <EditBox name="UMMModernGoldRow5Amount" inherits="UMMModernGoldTemplate"/>
-                  <Button name="UMMModernGoldRow5Remove" inherits="UMMModernButtonTemplate"/>
-                </Frames>
-              </Frame>
-              <Frame name="UMMModernGoldRow6">
-                <Size><AbsDimension x="1" y="1"/></Size>
-                <Frames>
-                  <EditBox name="UMMModernGoldRow6To" inherits="UMMModernEditTemplate"/>
-                  <EditBox name="UMMModernGoldRow6Amount" inherits="UMMModernGoldTemplate"/>
-                  <Button name="UMMModernGoldRow6Remove" inherits="UMMModernButtonTemplate"/>
-                </Frames>
-              </Frame>
-              <Frame name="UMMModernGoldRow7">
-                <Size><AbsDimension x="1" y="1"/></Size>
-                <Frames>
-                  <EditBox name="UMMModernGoldRow7To" inherits="UMMModernEditTemplate"/>
-                  <EditBox name="UMMModernGoldRow7Amount" inherits="UMMModernGoldTemplate"/>
-                  <Button name="UMMModernGoldRow7Remove" inherits="UMMModernButtonTemplate"/>
-                </Frames>
-              </Frame>
-              <Frame name="UMMModernGoldRow8">
-                <Size><AbsDimension x="1" y="1"/></Size>
-                <Frames>
-                  <EditBox name="UMMModernGoldRow8To" inherits="UMMModernEditTemplate"/>
-                  <EditBox name="UMMModernGoldRow8Amount" inherits="UMMModernGoldTemplate"/>
-                  <Button name="UMMModernGoldRow8Remove" inherits="UMMModernButtonTemplate"/>
-                </Frames>
-              </Frame>
-              <Button name="UMMModernGoldAdd" inherits="UMMModernButtonTemplate"/>
-              <Button name="UMMModernGoldFill" inherits="UMMModernButtonTemplate"/>
-              <Button name="UMMModernGoldClear" inherits="UMMModernButtonTemplate"/>
-            </Frames>
-          </Frame>
+          <Button name="UMMModernComposePreset3" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMModernComposePreset4" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMModernComposePreset5" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMModernComposePreset6" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMModernComposePreset7" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMModernComposePreset8" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMModernComposePreset9" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMModernComposePreset10" inherits="UMMModernButtonTemplate"/>
           <Button name="UMMModernComposeReset" inherits="UMMModernButtonTemplate"/>
           <Button name="UMMModernComposeSend" inherits="UMMModernButtonTemplate"/>
-          <Frame name="UMMModernReview" inherits="UMMModernHitTemplate" frameStrata="DIALOG" hidden="true">
-            <Frames>
-              <Frame name="UMMModernReviewList" inherits="UMMModernHitTemplate"/>
-              <Button name="UMMModernReviewBack" inherits="UMMModernButtonTemplate"/>
-              <Button name="UMMModernReviewGo" inherits="UMMModernButtonTemplate"/>
-            </Frames>
-          </Frame>
+        </Frames>
+      </Frame>
+      <Frame name="UMMModernGoldMail" hidden="true">
+        <Size><AbsDimension x="1" y="1"/></Size>
+        <Frames>
+          <Button name="UMMModernGoldFill" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldAll" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldAssign" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMModernGoldClear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine1To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine1Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine1Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine2To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine2Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine2Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine3To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine3Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine3Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine4To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine4Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine4Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine5To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine5Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine5Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine6To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine6Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine6Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine7To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine7Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine7Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine8To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine8Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine8Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine9To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine9Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine9Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine10To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine10Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine10Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine11To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine11Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine11Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine12To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine12Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine12Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine13To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine13Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine13Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine14To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine14Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine14Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine15To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine15Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine15Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine16To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine16Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine16Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine17To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine17Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine17Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine18To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine18Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine18Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine19To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine19Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine19Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine20To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine20Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine20Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine21To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine21Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine21Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine22To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine22Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine22Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine23To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine23Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine23Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine24To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine24Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine24Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine25To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine25Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine25Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine26To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine26Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine26Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine27To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine27Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine27Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine28To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine28Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine28Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine29To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine29Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine29Clear" inherits="UMMModernButtonTemplate"/>
+          <EditBox name="UMMModernGoldLine30To" inherits="UMMModernEditTemplate"/>
+          <EditBox name="UMMModernGoldLine30Amount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernGoldLine30Clear" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMModernGoldSend" inherits="UMMModernButtonTemplate"/>
         </Frames>
       </Frame>
       <Frame name="UMMModernMass" hidden="true">
@@ -385,9 +336,43 @@
           <Button name="UMMModernMassCat34" inherits="UMMModernButtonTemplate"/>
           <Button name="UMMModernMassCat35" inherits="UMMModernButtonTemplate"/>
           <Button name="UMMModernMassCat36" inherits="UMMModernButtonTemplate"/>
+          <Frame name="UMMModernMassPrices" inherits="UMMModernHitTemplate" hidden="true">
+            <Frames>
+              <EditBox name="UMMModernMassPriceAll" inherits="UMMModernGoldTemplate"/>
+              <Button name="UMMModernMassPriceAssign" inherits="UMMModernButtonTemplate"/>
+              <Button name="UMMModernMassPriceRow1" inherits="UMMModernButtonTemplate"/>
+              <EditBox name="UMMModernMassPrice1" inherits="UMMModernGoldTemplate"/>
+              <Button name="UMMModernMassPriceRow2" inherits="UMMModernButtonTemplate"/>
+              <EditBox name="UMMModernMassPrice2" inherits="UMMModernGoldTemplate"/>
+              <Button name="UMMModernMassPriceRow3" inherits="UMMModernButtonTemplate"/>
+              <EditBox name="UMMModernMassPrice3" inherits="UMMModernGoldTemplate"/>
+              <Button name="UMMModernMassPriceRow4" inherits="UMMModernButtonTemplate"/>
+              <EditBox name="UMMModernMassPrice4" inherits="UMMModernGoldTemplate"/>
+              <Button name="UMMModernMassPriceRow5" inherits="UMMModernButtonTemplate"/>
+              <EditBox name="UMMModernMassPrice5" inherits="UMMModernGoldTemplate"/>
+              <Button name="UMMModernMassPriceRow6" inherits="UMMModernButtonTemplate"/>
+              <EditBox name="UMMModernMassPrice6" inherits="UMMModernGoldTemplate"/>
+              <Button name="UMMModernMassPriceRow7" inherits="UMMModernButtonTemplate"/>
+              <EditBox name="UMMModernMassPrice7" inherits="UMMModernGoldTemplate"/>
+              <Button name="UMMModernMassPriceRow8" inherits="UMMModernButtonTemplate"/>
+              <EditBox name="UMMModernMassPrice8" inherits="UMMModernGoldTemplate"/>
+              <Button name="UMMModernMassPriceRow9" inherits="UMMModernButtonTemplate"/>
+              <EditBox name="UMMModernMassPrice9" inherits="UMMModernGoldTemplate"/>
+              <Button name="UMMModernMassPriceRow10" inherits="UMMModernButtonTemplate"/>
+              <EditBox name="UMMModernMassPrice10" inherits="UMMModernGoldTemplate"/>
+              <Button name="UMMModernMassPriceRow11" inherits="UMMModernButtonTemplate"/>
+              <EditBox name="UMMModernMassPrice11" inherits="UMMModernGoldTemplate"/>
+              <Button name="UMMModernMassPriceRow12" inherits="UMMModernButtonTemplate"/>
+              <EditBox name="UMMModernMassPrice12" inherits="UMMModernGoldTemplate"/>
+              <Button name="UMMModernMassPriceRow13" inherits="UMMModernButtonTemplate"/>
+              <EditBox name="UMMModernMassPrice13" inherits="UMMModernGoldTemplate"/>
+              <Button name="UMMModernMassPriceRow14" inherits="UMMModernButtonTemplate"/>
+              <EditBox name="UMMModernMassPrice14" inherits="UMMModernGoldTemplate"/>
+            </Frames>
+          </Frame>
           <Button name="UMMModernMassClear" inherits="UMMModernButtonTemplate"/>
           <Button name="UMMModernMassCOD" inherits="UMMModernButtonTemplate"/>
-          <EditBox name="UMMModernMassCODAmount" inherits="UMMModernGoldTemplate"/>
+          <Button name="UMMModernMassView" inherits="UMMModernButtonTemplate"/>
           <Button name="UMMModernMassSend" inherits="UMMModernButtonTemplate"/>
           <Button name="UMMModernMassFast" inherits="UMMModernButtonTemplate"/>
         </Frames>
@@ -419,6 +404,13 @@
           <Button name="UMMModernActivityClear" inherits="UMMModernButtonTemplate"/>
         </Frames>
       </Frame>
+      <Frame name="UMMModernSide" hidden="true">
+        <Size><AbsDimension x="1" y="1"/></Size>
+        <Frames>
+          <Button name="UMMModernSideInbox" inherits="UMMModernButtonTemplate"/>
+          <Frame name="UMMModernSideList" inherits="UMMModernHitTemplate"/>
+        </Frames>
+      </Frame>
       <Frame name="UMMModernPicker" inherits="UMMModernHitTemplate" frameStrata="DIALOG" hidden="true">
         <Frames>
           <Button name="UMMModernPickerChip1" inherits="UMMModernButtonTemplate"/>
@@ -436,6 +428,19 @@
           <Button name="UMMModernPickerRow8" inherits="UMMModernButtonTemplate"/>
           <Button name="UMMModernPickerRow9" inherits="UMMModernButtonTemplate"/>
           <Button name="UMMModernPickerRow10" inherits="UMMModernButtonTemplate"/>
+        </Frames>
+      </Frame>
+      <Frame name="UMMModernReview" inherits="UMMModernHitTemplate" frameStrata="DIALOG" hidden="true">
+        <Frames>
+          <Frame name="UMMModernReviewList" inherits="UMMModernHitTemplate"/>
+          <Button name="UMMModernReviewBack" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMModernReviewGo" inherits="UMMModernButtonTemplate"/>
+        </Frames>
+      </Frame>
+      <Frame name="UMMModernAsk" inherits="UMMModernHitTemplate" frameStrata="DIALOG" hidden="true">
+        <Frames>
+          <Button name="UMMModernAskNo" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMModernAskYes" inherits="UMMModernButtonTemplate"/>
         </Frames>
       </Frame>
     </Frames>

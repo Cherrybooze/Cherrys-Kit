@@ -86,9 +86,10 @@ function C.Table(scope)
 end
 
 -- What a key does: this class's binding, else the all-classes one, else the default.
-function C.Get(key)
+-- scope "all" leaves this class's own binding out, for editing the all-classes ones.
+function C.Get(key, scope)
   local d = G.DB()
-  local mine = d.bindings[G.ClassKey()]
+  local mine = scope ~= "all" and d.bindings[G.ClassKey()]
   if type(mine) == "table" and mine[key] then
     return mine[key], "class"
   end

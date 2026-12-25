@@ -1,6 +1,6 @@
 # Cherry's Info
 
-Version **1.0.4** · Kit release **0.11.115** · [All addons / hub](../README.md)
+Version **1.0.5** · Kit release **0.11.121** · [All addons / hub](../README.md)
 
 <!-- requirements: tools/curseforge_pages.py writes this -->
 
@@ -20,6 +20,12 @@ Version **1.0.4** · Kit release **0.11.115** · [All addons / hub](../README.md
 **Quests, tooltips, ID numbers, target health and macro icons in one addon, with one settings window (`/cinfo` and `/cq`).**
 
 Cherry's Info brings together five addons that used to be separate downloads: **Cherry's Quests**, **pbInfo**, **TooltipIds**, **PortraitHP** and **Extended Macro Icons**. They now share one folder (`CherrysKit/CherrysInfo/`), one switch in `/ck` and one window.
+
+## Updated in 1.0.5
+
+**`/mobinfo` works.** A typing mistake in its file kept the whole command from loading. It prints your target's health and class, or sends them to `party`, `guild` or a name.
+
+**Counts and pictures.** A material's count in tooltips is right after your bags change; before, the old count could stay. The quest tracker's map pin shows its picture, and the Portuguese texts load. Simulated-client coverage only so far; it still needs an in-game check.
 
 ## Updated in 1.0.4
 

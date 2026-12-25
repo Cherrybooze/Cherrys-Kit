@@ -214,8 +214,22 @@ function UMMInboxTOCTemplate_OnShow(this)
 end
 
 function UMMInboxTOCTemplate_OnHide(this)
+  UMMReturnConfirm:Clear();
   this:HideTOC();
   UMMMailManager:HideInbox();
+end
+
+-- Cherry's Kit: how many of the ticked mails Return sends back.
+local function CountReturns()
+  local count = 0;
+  for i = 1, UMMMailManager.MailCount do
+    local mail = UMMMailManager.Mails[i];
+    if (mail.Tagged == true and mail.CanReply == true
+        and mail.CODAmount + mail.AttachedItems + mail.AttachedMoney + mail.AttachedDiamonds > 0) then
+      count = count + 1;
+    end
+  end
+  return count;
 end
 
 function UMMInboxToolsTemplate_OnLoad(this)
@@ -290,6 +304,17 @@ function UMMInboxToolsTemplate_OnLoad(this)
     elseif (string.lower(action) == "tagempty") then
       UMMMailManager:MassTagMails("empty");
       getglobal(self:GetParent():GetName().."TOC"):RefreshTOC();
+    elseif (string.lower(action) == "return") then
+      -- Cherry's Kit: asks first; the ticks may change meanwhile
+      local count = CountReturns();
+      if (count == 0) then return; end
+      UMMClassicReturn(count, function()
+        if (CountReturns() == count and UMMMailManager:CanMassReturn()) then
+          UMMMailManager:StartAutomation(action);
+          self:CheckSelection();
+        end
+      end);
+      return;
     else
       UMMMailManager:StartAutomation(action);
     end

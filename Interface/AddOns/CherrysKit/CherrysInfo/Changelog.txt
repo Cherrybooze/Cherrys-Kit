@@ -1,5 +1,13 @@
 Cherry's Info
 
+1.0.5 (2026-12-25)
+- inc.Chat.lua: a stray bracket kept the file, and so /mobinfo, from loading.
+- Tooltips: every BAG_ITEM_UPDATE drops the cached material counts (its argument is the body slot plus
+  one, and an emptied slot has no name left to look up); counting makes no table per slot.
+- QuestTracker.xml: the map pin's picture path pointed at the old pbInfo folder.
+- lang.Portuguese.lua: a missing bracket kept the language from loading.
+- Libs/lib.WordWrap.lua removed: it was never loaded and didn't compile.
+
 1.0.4 (2026-11-20)
 - "Show all client buffs and debuffs" (Target & World tab, off by default): hides the game's player
   buff frame and draws every buff and debuff the client holds for the player (UnitBuff / UnitDebuff,

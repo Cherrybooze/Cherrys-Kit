@@ -237,7 +237,7 @@ end
 ---------------------------------------------------------------------------
 
 -- CHAT_MSG_GUILD -> GUILD, CHAT_MSG_PARTY_LEADER -> PARTY, CHAT_MSG_WHISPER_INFORM -> WHISPER,
--- CHAT_MSG_CHANNEL -> CHANNEL<arg8> (CHANNEL when the number is unknown).
+-- CHAT_MSG_CHANNEL -> CHANNEL<arg3>, the number the channel is sent to with (CHANNEL when it is unknown).
 function Cr.ChannelFromEvent(ev)
   if type(ev) ~= "string" then
     return nil
@@ -250,7 +250,7 @@ function Cr.ChannelFromEvent(ev)
   kind = string.gsub(kind, "_INFORM$", "")
   kind = string.gsub(kind, "_WARNING$", "")
   if kind == "CHANNEL" then
-    local n = tonumber(arg8)
+    local n = tonumber(arg3) or tonumber(arg8)
     return n and ("CHANNEL" .. n) or "CHANNEL"
   end
   return kind
@@ -274,12 +274,33 @@ local function lockMark()
   return (e and e.text or "|cff80ff80[locked]|r") .. " "
 end
 
+-- A lock someone typed, as the emoji or as :lock:, would make a plain line look decrypted: it shows as a word.
+local function typedLocks(msg)
+  local e = C.byCode and C.byCode.lock
+  if not e then
+    return msg
+  end
+  if string.find(msg, e.text, 1, true) then
+    msg = string.gsub(msg, e.text, "(lock)")
+  end
+  if string.find(msg, ":[lL][oO][cC][kK]") then
+    msg = C.ReplaceShortcodes(msg, function(entry, typed)
+      return entry == e and "(lock)" or typed
+    end)
+  end
+  return msg
+end
+
 function Cr.Incoming(msg)
-  if type(msg) ~= "string" or not string.find(msg, Cr.MARK, 1, true) then
+  if type(msg) ~= "string" then
     return msg
   end
   local cfg = Cr.Config()
-  if not cfg.on then
+  if not cfg.on or next(cfg.keys) == nil then
+    return msg
+  end
+  msg = typedLocks(msg)
+  if not string.find(msg, Cr.MARK, 1, true) then
     return msg
   end
   local keys = Cr.KeysFor(Cr.current)
@@ -301,15 +322,14 @@ end
 -- Outgoing
 ---------------------------------------------------------------------------
 
--- Which channel a SendChatMessage call goes to: its type, plus the number for custom channels.
-function Cr.ChannelOf(kind, ...)
+-- Which channel a SendChatMessage(text, type, language, extra) call goes to: its type, plus the number for custom
+-- channels. That is the extra; the language can be a number too.
+function Cr.ChannelOf(kind, language, extra)
   kind = string.upper(tostring(kind or "SAY"))
   if kind == "CHANNEL" then
-    for p = 1, select("#", ...) do
-      local v = tonumber((select(p, ...)))
-      if v then
-        return "CHANNEL" .. v
-      end
+    local n = tonumber(extra) or tonumber(language)
+    if n then
+      return "CHANNEL" .. n
     end
   end
   return kind

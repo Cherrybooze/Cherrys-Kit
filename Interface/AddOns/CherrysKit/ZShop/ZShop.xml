@@ -30,11 +30,11 @@
 			<Button name="ZShopFrameBrowser" inherits="UIPanelButtonTemplate" text="Opens in: web browser"><Size><AbsDimension x="268" y="26" /></Size><Anchors><Anchor point="TOPLEFT" relativeTo="$parent" relativePoint="TOPLEFT"><Offset><AbsDimension x="16" y="108" /></Offset></Anchor></Anchors><Scripts><OnClick>ZShop.SetBrowser(ZShop.config.browser == false);</OnClick></Scripts></Button>
 			<CheckButton name="ZShopFrameShowButton" inherits="UIPanelCheckButtonTemplate"><Size><AbsDimension x="27" y="27" /></Size><Anchors><Anchor point="TOPLEFT" relativeTo="$parent" relativePoint="TOPLEFT"><Offset><AbsDimension x="16" y="142" /></Offset></Anchor></Anchors>
 				<Layers><Layer level="BACKGROUND"><FontString name="$parentLabel" inherits="GameFontHighlight" text="Show daily reward button"><FontHeight><AbsValue val="13" /></FontHeight><Anchors><Anchor point="LEFT" relativeTo="$parent" relativePoint="RIGHT"><Offset><AbsDimension x="5" y="0" /></Offset></Anchor></Anchors></FontString></Layer></Layers>
-				<Scripts><OnClick>ZShop.Button.SetShown(this:GetChecked() and true or false);</OnClick></Scripts>
+				<Scripts><OnClick>ZShop.Button.SetShown(this:IsChecked() and true or false);</OnClick></Scripts>
 			</CheckButton>
 			<CheckButton name="ZShopFrameLockButton" inherits="UIPanelCheckButtonTemplate"><Size><AbsDimension x="27" y="27" /></Size><Anchors><Anchor point="TOPLEFT" relativeTo="$parent" relativePoint="TOPLEFT"><Offset><AbsDimension x="16" y="172" /></Offset></Anchor></Anchors>
 				<Layers><Layer level="BACKGROUND"><FontString name="$parentLabel" inherits="GameFontHighlight" text="Lock the button in place"><FontHeight><AbsValue val="13" /></FontHeight><Anchors><Anchor point="LEFT" relativeTo="$parent" relativePoint="RIGHT"><Offset><AbsDimension x="5" y="0" /></Offset></Anchor></Anchors></FontString></Layer></Layers>
-				<Scripts><OnClick>ZShop.Button.SetLocked(this:GetChecked() and true or false);</OnClick></Scripts>
+				<Scripts><OnClick>ZShop.Button.SetLocked(this:IsChecked() and true or false);</OnClick></Scripts>
 			</CheckButton>
 		</Frames>
 		<Scripts>

@@ -26,6 +26,8 @@ Without the login screen installed, Next and Prev only log you out, and you pick
 
 Fixed: "Log in if only one character" (and "Log in the first character") worked once per game start: after the first login, or a login stopped by a character that needed a new name, they did nothing until the game was restarted, and turning the toggle off and on didn't help. They now act once each time you come from the account or server screen. Run `Install login screen.bat` again after updating.
 
+*Show the buttons* in `/lnc settings` hides and shows them: its tick box asked the game for something it doesn't have, so a click changed nothing. Simulated-client coverage only so far; it still needs an in-game check.
+
 ## Updated in 1.4.1
 
 The buttons under the minimap now go **Prev** on top and **Next** under it, counting down the same way as the character list. A **Logout** button hangs at their left, halfway down: it logs out to the character screen and picks nothing there, and `/lnc logout` does the same. It is not greyed out with one character. The three move together when unlocked; buttons you moved before keep their spot.

@@ -34,7 +34,7 @@ function C.MarkOurs(wrapper)
   return wrapper
 end
 
-C.version = "0.11.5"
+C.version = "0.11.6"
 C.MAX_WINDOWS = 10
 C.MIN_FONT, C.MAX_FONT = 6, 40
 C.MIN_W, C.MIN_H = 120, 60
@@ -502,7 +502,7 @@ local function decorateText(msg, pics)
   if d.emoji == "off" or type(msg) ~= "string" then
     return msg
   end
-  local out = swapEmoji(msg, render, pics)
+  local out = swapEmoji(C.JoinSurrogates(msg), render, pics)
   if d.smileys then
     out = string.gsub(" " .. out .. " ", "(%s)(%S+)(%f[%s])", function(pre, word)
       local code = C.SMILEYS[word]
@@ -910,6 +910,9 @@ function C.GetFontSize(i)
   if saved then
     return saved
   end
+  if C.Win and C.Win.Owns(i) then
+    return C.Win.FONT -- Cherry's Chat draws this window
+  end
   local f = C.Chat(i)
   if has(f, "GetFont") then
     local ok, _, size = pcall(f.GetFont, f)
@@ -998,6 +1001,7 @@ function C.ChangeFont(i, size)
   for _, k in ipairs(targets(i)) do
     C.Window(k).font = size
     ok = C.SetFont(k, size) or ok
+    ok = C.Win and C.Win.FontChanged(k) or ok
   end
   if not ok then
     print("this client did not take a font size. Please send the /cchat probe lines to Cherry.")
@@ -1019,6 +1023,9 @@ end
 function C.ResetWindow(i)
   for _, k in ipairs(targets(i)) do
     db().windows[k] = nil
+    if C.Win then
+      C.Win.FontChanged(k)
+    end
   end
   print("saved sizes cleared. Reload UI to get the client's own sizes back.")
   C.Refresh()
@@ -1672,7 +1679,9 @@ end
 
 function C.Start()
   if C.started then
-    C.ApplySaved()
+    if C.active then
+      C.ApplySaved()
+    end
     return
   end
   C.started = true

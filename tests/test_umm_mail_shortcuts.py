@@ -20,6 +20,8 @@ class MailShortcutsTests(unittest.TestCase):
         for name in ("Library/Colors.lua", "Locales/EN.lua", "Library/Config.lua", "Library/Kit.lua", "Library/PopUpDialog.lua",
                      "Compose/Compose.lua", "History/History.lua", "Menu/Menu.lua", "Menu/Settings.lua", "UltimateMailMod.lua"):
             self.load(name)
+            if name == "Locales/EN.lua" and getattr(self, "locale", None):
+                self.load(f"Locales/{self.locale}.lua")   # over the English, as Library/Tools.lua does it
         # Tools' only load-time dependency is locale loading through the game file API.
         # Stub that boundary; the actual number formatter and utility functions run.
         self.lua.execute('''
@@ -41,7 +43,7 @@ class MailShortcutsTests(unittest.TestCase):
             self.load("Library/Templates.lua")
             self.load("Recipient/Recipient.lua")
             self.load_xml("Recipient/Recipient.xml")
-        for name in ("Library/PopUpDialog.xml", "Compose/Compose.xml", "History/History.xml", "Menu/Menu.xml", "Menu/Settings.xml"):
+        for name in ("Library/PopUpDialog.xml", "Compose/Compose.xml", "History/History.xml", "Menu/Menu.xml"):
             self.load_xml(name)
         self.g.UMMFrame_OnLoad(self.g.UMMFrame)
         # The native mailbox/inbox subsystem supplies the outer visible mail frame.
@@ -156,7 +158,12 @@ class MailShortcutsTests(unittest.TestCase):
           assert(UMMConfig.Settings.MailShortcuts==true)
           assert(UMMSettings:Get("AudioWarning")==false)
           assert(UMMConfig.Settings.FastDelay==.9 and UMMConfig.Characters[1]=="Alt" and UMMConfig.NewMail.Alt==2)
-          assert(UMMConfig.Settings.GoldPreset1==100000 and UMMConfig.Settings.GoldPreset2==1000000)
+          -- the defaults are not written to the save file
+          assert(UMMSettings:GoldPreset(1)==100000 and UMMSettings:GoldPreset(2)==1000000 and UMMSettings:GoldPreset(10)==999999999)
+          assert(UMMConfig.Settings.GoldPreset1==nil and UMMConfig.Settings.GoldPreset2==nil)
+          UMMConfig.Settings.GoldPreset1,UMMConfig.Settings.GoldPreset2,UMMConfig.Settings.GoldPreset3=100000,2500000,"junk"
+          UMMSettings:Init()
+          assert(UMMConfig.Settings.GoldPreset1==nil and UMMSettings:GoldPreset(2)==2500000 and UMMSettings:GoldPreset(3)==10000000)
           UMMSettings:Set("MailShortcuts",false);UMMSettings:Init()
           assert(UMMSettings:ShortcutsEnabled()==false)
         ''')
@@ -195,7 +202,7 @@ class MailShortcutsTests(unittest.TestCase):
     def test_shared_reload_on_another_character_preserves_history_presets_and_opt_out(self):
         self.send("Destination")
         self.lua.execute('''
-          UMMSettings:SetGoldPresets(250000,1750000)
+          UMMSettings:SetGoldPresets({250000,1750000})
           UMMSettings:Set("MailShortcuts",false)
           savedUMM=UMMConfig;ummPlayer="SenderTwo"
         ''')
@@ -257,126 +264,45 @@ class MailShortcutsTests(unittest.TestCase):
         self.g.UMMMailComposer.SendCompleted(self.g.UMMMailComposer, "ok")
         self.assertEqual(self.history(), ["Destination"])
 
-    def test_shortcut_checkbox_and_gold_edits_run_native_xml_and_validate_both_amounts_atomically(self):
+    def test_the_classic_window_has_buttons_for_the_first_two_presets(self):
         self.compose()
-        self.g.UMMSettingsFrame.Show(self.g.UMMSettingsFrame)
-        self.assertTrue(self.g.UMMSettingsFrameCheck4.checked)
-        self.assertEqual(self.g.UMMSettingsFrameCheck4Name.text, "Mail shortcuts")
-        self.click("UMMSettingsFrameCheck4")
-        self.assertFalse(self.g.UMMConfig.Settings.MailShortcuts)
-        self.assertFalse(self.g.UMMFrameTab2ComposerFooterGoldPreset1.visible)
-        first, second = self.g.UMMSettingsFramePreset1, self.g.UMMSettingsFramePreset2
-        first.SetText(first, "250000")
-        second.SetText(second, "0")
-        self.click("UMMSettingsFrameSavePresets")
-        self.assertEqual((self.g.UMMConfig.Settings.GoldPreset1, self.g.UMMConfig.Settings.GoldPreset2), (100000, 1000000))
-        self.click("UMMSettingsFrameCheck4")
-        self.assertEqual((first.text, second.text), ("250000", "0"))
-        second.SetText(second, "1750000")
-        self.script(second.name, "OnEnterPressed")
-        self.assertEqual((self.g.UMMConfig.Settings.GoldPreset1, self.g.UMMConfig.Settings.GoldPreset2), (250000, 1750000))
-        self.assertEqual(self.g.UMMFrameTab2ComposerFooterGoldPreset2.text, "1,750,000")
-        for bad in ("-1", "1.5", "1000000000", "1e6", "NaN", ""):
-            first.SetText(first, bad)
-            self.assertFalse(self.g.UMMSettingsUI_SavePresets())
-            self.assertEqual(self.g.UMMConfig.Settings.GoldPreset1, 250000)
-        self.script(first.name, "OnEscapePressed")
-        self.assertEqual(first.text, "250,000")
-
-    def type_keys(self, box, keys):
-        """Client EditBox order: change the text, OnTextChanged, then move the caret.
-        The helper frame's OnUpdate runs on the next frame."""
-        for key in keys:
-            text, caret = box.text, int(box.caret or 0)
-            if key == "BACK":
-                if caret == 0:
-                    continue
-                text, caret = text[:caret - 1] + text[caret:], caret - 1
-            elif key == "DEL":
-                text = text[:caret] + text[caret + 1:]
-            elif len(text) >= 11:  # letters="11" in the template
-                continue
-            else:
-                text, caret = text[:caret] + key + text[caret:], caret + 1
-            box.text = text
-            self.script(box.name, "OnTextChanged")
-            box.caret = caret
-            self.next_frame()
-
-    def next_frame(self):
-        helper = self.g.UMMSettingsFramePresetFormat
-        if helper.visible:
-            self.script(helper.name, "OnUpdate")
-        self.assertFalse(helper.visible)
-
-    def test_gold_presets_show_backpack_commas_while_typing_and_cap_at_999_999_999(self):
-        self.g.UMMSettingsFrame.Show(self.g.UMMSettingsFrame)
-        first, second = self.g.UMMSettingsFramePreset1, self.g.UMMSettingsFramePreset2
+        first, second = (self.g[f"UMMFrameTab2ComposerFooterGoldPreset{i}"] for i in (1, 2))
         self.assertEqual((first.text, second.text), ("100,000", "1,000,000"))
-        self.assertFalse(self.g.UMMSettingsFramePresetFormat.visible)
-        first.caret = len(first.text)
-        self.type_keys(first, "000")
-        self.assertEqual((first.text, first.caret, first.selStart), ("100,000,000", 11, 11))
-        self.type_keys(first, "5")  # full: nine digits are the most a preset can hold
-        self.assertEqual(first.text, "100,000,000")
-        first.caret = 4
-        self.type_keys(first, ["BACK", "BACK"])  # over the comma, then the zero before it
-        self.assertEqual((first.text, first.caret), ("1,000,000", 1))
-        self.type_keys(first, "9")
-        self.assertEqual((first.text, first.caret), ("19,000,000", 2))
-        first.caret = len(first.text)
-        self.type_keys(first, ["BACK"] * 3)
-        self.assertEqual((first.text, first.caret), ("19,000", 6))
-        first.caret = 0
-        self.type_keys(first, "7")
-        self.assertEqual((first.text, first.caret), ("719,000", 1))
-        # A paste can bring more digits than typing allows: the cap applies.
-        first.text, first.caret = "12345678901", 11
-        self.script(first.name, "OnTextChanged")
-        self.next_frame()
-        self.assertEqual((first.text, first.caret), ("999,999,999", 11))
-        second.caret = len(second.text)
-        self.type_keys(second, ["BACK"] * 6 + list("25"))
-        self.assertEqual(second.text, "125")
-        self.click("UMMSettingsFrameSavePresets")
-        self.assertEqual((self.g.UMMConfig.Settings.GoldPreset1, self.g.UMMConfig.Settings.GoldPreset2), (999999999, 125))
-        self.assertEqual((first.text, second.text), ("999,999,999", "125"))
+        self.lua.execute('assert(UMMSettings:SetGoldPresets({"250,000",1750000}))')
+        self.assertEqual((first.text, second.text), ("250,000", "1,750,000"))
+        self.lua.execute('assert(UMMSettings:SetGoldPresets({""}))')  # emptied: no button; the second stays
+        self.assertEqual((first.visible, second.visible, second.text), (False, True, "1,750,000"))
+        self.click("UMMFrameTab2ComposerFooterGoldPreset2")
+        self.assertEqual(self.g.UMMFrameTab2ComposerFooterMoney.text, "1750000")
+        self.lua.execute('UMMSettings:Set("MailShortcuts",false)')
+        self.assertEqual((first.visible, second.visible), (False, False))
+        self.lua.execute('UMMSettings:Set("MailShortcuts",true)')
+        self.assertEqual((first.visible, second.visible), (False, True))
+
+    def test_gold_presets_are_saved_all_or_none(self):
+        save = self.lua.eval("function(...) return UMMSettings:SetGoldPresets({...}) end")
+        self.assertTrue(save(250000, 1750000))
+        for bad in ("-1", "1.5", "1000000000", "1e6", "NaN", "0", " "):
+            self.assertEqual(save("5", "6", bad), (False, 3), bad)
+            self.assertEqual(self.lua.eval("UMMSettings:GoldPreset(1)"), 250000, bad)
+        # one given as the default goes back out of the save file
+        self.assertTrue(save(100000))
+        self.assertIsNone(self.g.UMMConfig.Settings.GoldPreset1)
+        self.assertEqual(self.lua.eval("UMMSettings:GoldPreset(1)"), 100000)
+        # an emptied one stays empty after the next login
+        self.assertTrue(save(""))
+        self.lua.execute("UMMSettings:Init()")
+        self.assertEqual((self.lua.eval("UMMSettings:GoldPreset(1)"), self.lua.eval("UMMSettings:GoldPreset(2)")), (None, 1750000))
+
+    def test_an_edited_amount_keeps_its_commas_and_its_caret(self):
         for before, text, expected in (("1,234", "1,2340", ("12,340", 6)), ("", "0001", ("0,001", 5)),
                                        ("1,234", "1234", ("234", 0)), ("999,999,999", "", ("", 0))):
             self.assertEqual(tuple(self.g.UMMSettingsUI_RegroupGold(before, text)), expected)
-
-    def test_forget_own_chars_asks_yes_or_no_before_resetting_the_list(self):
-        self.lua.execute('UMMConfig.Characters={"SenderOne","AltOne","AltTwo"}')
-        self.g.UMMSettingsFrame.Show(self.g.UMMSettingsFrame)
-        buttons = ("Check", "Trace", "Defaults", "Reset")
-        question = ("ConfirmText", "ConfirmYes", "ConfirmNo")
-
-        def shown(names):
-            return [self.g["UMMSettingsFrame" + name].visible for name in names]
-
-        self.assertEqual(shown(question), [False] * 3)
-        self.click("UMMSettingsFrameReset")
-        self.assertEqual(shown(buttons), [False] * 4)
-        self.assertEqual(shown(question), [True] * 3)
-        self.assertEqual(self.g.UMMSettingsFrameConfirmText.text, "Confirm resetting own character list?")
-        self.assertEqual((self.g.UMMSettingsFrameConfirmYes.text, self.g.UMMSettingsFrameConfirmNo.text), ("Yes", "No"))
-        # No takes the clicked button's place, so a double click cannot confirm.
-        self.assertEqual(list(self.g.UMMSettingsFrameConfirmNo.anchor.values()),
-                         list(self.g.UMMSettingsFrameReset.anchor.values()))
-        self.assertEqual(len(list(self.g.UMMConfig.Characters.values())), 3)
-        self.click("UMMSettingsFrameConfirmNo")
-        self.assertEqual(shown(buttons), [True] * 4)
-        self.assertEqual(shown(question), [False] * 3)
-        self.assertEqual(len(list(self.g.UMMConfig.Characters.values())), 3)
-        self.click("UMMSettingsFrameReset")
-        self.g.UMMSettingsFrame.Hide(self.g.UMMSettingsFrame)  # closing the window answers no
-        self.assertEqual(shown(buttons) + shown(question), [True] * 4 + [False] * 3)
-        self.g.UMMSettingsFrame.Show(self.g.UMMSettingsFrame)
-        self.click("UMMSettingsFrameReset")
-        self.click("UMMSettingsFrameConfirmYes")
-        self.assertEqual(list(self.g.UMMConfig.Characters.values()), ["SenderOne"])
-        self.assertIn("List of own characters has been reset.", self.g.ummMessages[len(self.g.ummMessages)])
-        self.assertEqual(shown(buttons), [True] * 4)
+        # pasted over the old amount: as many digits, but that is not a comma taken out with Backspace
+        for text, expected in (("25000000", "25,000,000"), ("10000000", "10,000,000")):
+            self.assertEqual(self.g.UMMSettingsUI_RegroupGold("10,000,000", text)[0], expected)
+        self.assertEqual(tuple(self.g.UMMSettingsUI_RegroupGold("", "12345678901")), ("999,999,999", 11))
+        self.assertEqual(tuple(self.g.UMMSettingsUI_RegroupGold("", "12345678901", 99_999_999_999)), ("12,345,678,901", 14))
 
     def test_history_tab_is_visually_third_retains_mass_send_and_only_composes_on_selection(self):
         self.send("Older")
@@ -419,16 +345,11 @@ class MailShortcutsTests(unittest.TestCase):
         self.assertEqual(len(list(self.g.ummWidgets.keys())), count)
         self.assertEqual(len(self.history()), 20)
 
-    def test_history_sanitizes_old_saved_data_and_settings_defaults_keep_recipients(self):
+    def test_history_sanitizes_old_saved_data(self):
         self.lua.execute('''
           UMMConfig.RecipientHistory={"  Alpha  ","alpha","Beta","",false,"bad|link",string.rep("x",256),"Gamma"}
           UMMSettings:Init()
         ''')
-        self.assertEqual(self.history(), ["Alpha", "Beta", "Gamma"])
-        self.lua.execute('UMMSettings:SetGoldPresets(1,999999999);UMMSettings:Set("MailShortcuts",false)')
-        self.g.UMMSettingsUI_Button("defaults")
-        self.assertTrue(self.g.UMMConfig.Settings.MailShortcuts)
-        self.assertEqual(self.g.UMMConfig.Settings.GoldPreset1, 100000)
         self.assertEqual(self.history(), ["Alpha", "Beta", "Gamma"])
 
     def test_recent_names_are_kept_per_server_and_the_old_shared_list_goes_to_the_first_server(self):
@@ -600,6 +521,95 @@ class ComposeRecentColumnTests(MailShortcutsTests):
         self.assertEqual(self.g.UMMFrame.width, 950)
         self.g.UMMMenuSelectTab(1)
         self.assertEqual(self.g.UMMFrame.width, 805)
+
+
+class ClassicReturnTests(unittest.TestCase):
+    """The classic inbox and its reader ask before mail goes back to its sender."""
+
+    def setUp(self):
+        self.h = MailShortcutsTests()
+        self.h.setUp()
+        self.lua, self.g = self.h.lua, self.h.g
+        for name in ("Inbox/Inbox", "Inbox/MailViewer"):
+            self.lua.execute((UMM / f"{name}.lua").read_bytes().decode("latin-1"), name=name)   # one of them is not UTF-8
+            self.h.load_xml(f"{name}.xml")
+        self.lua.execute('''
+          returned={}
+          local function mail(author,money,fields)
+            local m={Author=author,Subject="From "..author,Tagged=true,CanReply=true,CODAmount=0,AttachedItems=0,
+              AttachedMoney=money,AttachedDiamonds=0}
+            for k,v in pairs(fields or {}) do m[k]=v end
+            return m
+          end
+          UMMMailManager={MailCount=4,
+            Mails={mail("Ann",5),mail("Bob",7),mail("Empty",0),mail("System",9,{CanReply=false})},
+            GetTagCount=function() return 4 end,CanMassReturn=function() return true end,CanMassDelete=function() end,
+            StartAutomation=function(_,action) table.insert(returned,action) end,
+            ReturnMail=function(self,index) table.insert(returned,self.Mails[index].Author);return true end}
+          UMMFixtureWidget("Frame","ClassicInbox","UIParent").ViewerClosed=function() end
+          UIPanelBackdropFrame_SetTexture=function() end   -- the game's own template code
+        ''')
+        for name, template in (("UMMFrameTab1Tools", "UMMInboxToolsTemplate"), ("UMMFrameTab1Viewer", "UMMMailViewerTemplate")):
+            self.h.instantiate(ET.fromstring(f'<Frame xmlns="http://www.runewaker.com/" name="{name}" inherits="{template}"/>'), "UMMFrameTab1")
+        self.g.UMMFrameTab1.visible = True
+        self.g.UMMFrameTab1Viewer.priv_ParentFrameName = "ClassicInbox"
+        self.g.UMMFrameTab1Viewer.priv_ViewIndex = 2
+        self.tools, self.reader = "UMMFrameTab1ToolsButtonReturn", "UMMFrameTab1ViewerReturn"
+
+    def question(self):
+        dialog = self.g.UMMReturnConfirm
+        return self.g.UMMReturnConfirmLabel1.text if dialog.IsVisible(dialog) else None
+
+    def returned(self):
+        return list(self.g.returned.values())
+
+    def answer(self, yes):
+        self.h.script("UMMReturnConfirmButton1" if yes else "UMMReturnConfirmButton2")
+        self.assertIsNone(self.question())
+
+    def test_ticked_mails_go_back_only_after_yes(self):
+        self.assertIsNone(self.question())
+        self.h.script(self.tools)
+        self.assertEqual(self.question(), "|cffffffffReturn 2 mails to their senders?|r", "the empty and the system mail stay")
+        self.assertEqual((self.g.UMMReturnConfirmButton1.text, self.g.UMMReturnConfirmButton2.text), ("Yes", "No"))
+        self.assertEqual(self.returned(), [])
+        self.answer(False)
+        self.assertEqual(self.returned(), [])
+        self.h.script(self.tools)
+        self.answer(True)
+        self.assertEqual(self.returned(), ["return"])
+
+    def test_a_list_that_changed_under_the_question_is_not_returned(self):
+        self.h.script(self.tools)
+        self.lua.execute("UMMMailManager.Mails[2].AttachedMoney=0")
+        self.answer(True)
+        self.assertEqual(self.returned(), [])
+
+    def test_the_reader_returns_the_mail_it_asked_about_and_no_other(self):
+        self.h.script(self.reader)
+        self.assertEqual(self.question(), "|cffffffffReturn this mail to its sender?|r")
+        self.lua.execute('UMMMailManager.Mails[2].Author="Someone else"')
+        self.answer(True)
+        self.assertEqual(self.returned(), [])
+        self.h.script(self.reader)
+        self.answer(True)
+        self.assertEqual(self.returned(), ["Someone else"])
+        self.assertFalse(self.g.UMMFrameTab1Viewer.visible, "the reader closes with its mail")
+
+    def test_closing_the_reader_takes_its_question_along(self):
+        self.h.script(self.reader)
+        self.assertIsNotNone(self.question())
+        self.g.UMMFrameTab1Viewer.Hide(self.g.UMMFrameTab1Viewer)
+        self.assertIsNone(self.question())
+        self.assertEqual(self.returned(), [])
+
+    def test_with_the_question_switched_off_mail_goes_back_at_once(self):
+        self.lua.execute('UMMSettings:Set("ConfirmReturn",false)')
+        self.h.script(self.reader)
+        self.assertIsNone(self.question())
+        self.h.script(self.tools)
+        self.assertIsNone(self.question())
+        self.assertEqual(self.returned(), ["Bob", "return"])
 
 
 if __name__ == "__main__":
