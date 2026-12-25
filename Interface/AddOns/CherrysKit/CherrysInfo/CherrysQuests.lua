@@ -75,7 +75,7 @@ Q.DEFAULTS = {
   scale = 1,
   width = 240,
   font = "game",        -- "game" or a font file of rom weakauras (Media/Fonts)
-  outline = "NORMAL",   -- NORMAL | OUTLINE | THICK
+  outline = "NORMAL",   -- NONE | NORMAL (a thin outline) | THICK
   titleSize = 13,
   textSize = 11,
   bgAlpha = 0.5,
@@ -141,6 +141,9 @@ function Q.DB()
     if db.settings[k] == nil then
       db.settings[k] = Q.Copy(v)
     end
+  end
+  if db.settings.outline == "OUTLINE" then
+    db.settings.outline = "NONE" -- what the game made of that word up to 1.0.4
   end
   if type(db.chars) ~= "table" then
     db.chars = {}

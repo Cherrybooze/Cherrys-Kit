@@ -27,7 +27,7 @@ Cherry's Kit is the base package that every Cherry's Kit addon needs. On its own
 - **Resizable**: the - and + buttons next to the close button, or drag the bottom right corner (right for bigger, left for smaller). The size is saved.
 - **Your own chat commands**: every command is listed in `Interface\AddOns\CherrysKit\Commands.lua`. Open it in Notepad, change the text between the quotes, save and Reload UI. Commands an addon already owns keep working with extra words (`/kc <class>`, `/rwa unlock`).
 - **Install only what you want**: every addon is its own download and runs with just the hub. Whatever it would do with another addon is simply missing until you install that one, with no errors and no lit bug button on the minimap. **Single addons or the full kit**, below, lists what that is.
-- **A real clock for other addons**: the game gives addons no clock. Once the Global Bank for RoM Chrome extension has told the hub the time (Chrome starting is enough), Cherry's Bar's Clock and ZShop's daily reminder use it until Windows restarts. Nothing keeps running for it.
+- **A real clock for other addons**: the game gives addons no clock. Once the Global Bank for RoM Chrome extension has told the hub the time (Chrome starting is enough), Cherry's Bar's Clock, ZShop's daily reminder and Cherry's Info's chat timestamps use it until Windows restarts. Nothing keeps running for it.
 - **Why everything lives under `CherrysKit`**: One folder, loaded and controlled by the hub, keeps the kit simple to develop and lets the hub's switches cover every addon in it. It also keeps the kit out of the way of anyone who'd rather run their own version of an addon. Compatibility with addons managed separately can't be guaranteed, so when one is there, the kit's version stays off instead of clashing with it.
 - **Original addons**: if the addon a kit addon came from, or an older separate copy, is still in its own folder (for example `Interface\AddOns\zBag` next to `Interface\AddOns\CherrysKit`), it takes precedence. The kit's version stays off, and the hub says so for each one, in chat and in its window. `!setup_cherryskit.bat` moves such folders to `Interface\offloaded_addons`, but only when the kit's own copy is installed. Then Reload UI to use the kit's version.
 - Only lists the kit addons you actually have installed.
@@ -46,7 +46,7 @@ Every addon runs with just this hub. The full kit adds nothing an addon needs, o
 - **zBag + Global Bank**: a Global Bank button on the one-bag window.
 - **zBag + Advanced AuctionHouse**: clicks in the bag work in the auction window.
 - **Global Bank + Advanced AuctionHouse**: a searchable cache of your auction searches.
-- **Global Bank + Cherry's Bar or ZShop**: the real time, for the Clock and the daily reminder.
+- **Global Bank + Cherry's Bar, ZShop or Cherry's Info**: the real time, for the Clock, the daily reminder and chat timestamps.
 - **Global Bank + LogNextChar**: each character's gold and last save on the character screen, and whole accounts recorded at once.
 - **Global Bank + Cherry's Info**: an Import button in the macro window, and the extra macro icons on the Global Bank page.
 - **Ultimate Mail Mod + LogNextChar**: the mail window closes before switching characters.

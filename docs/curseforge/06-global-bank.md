@@ -10,7 +10,7 @@
 > - **ZShop:** ZShop's daily reminder gets the real time from the Chrome extension or helper
 > - **Cherry's Bar:** Cherry's Bar's Clock gets the real time from the Chrome extension
 > - **LogNextChar:** the character screen shows each character's gold and last save, the server screen shows the helper's status, and its list of your account's characters boxes them together on the page and fills in their servers
-> - **Cherry's Info:** the macro window's Import button brings in macros from the page's library, and the page shows its extra macro icons
+> - **Cherry's Info:** the macro window's Import button brings in macros from the page's library, the page shows its extra macro icons, and its chat timestamps get the real time from the Chrome extension
 >
 > **Older copy:** this addon has no original to give way to, but if `Interface\AddOns\GlobalBank` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
 
@@ -20,7 +20,7 @@ Built for players with many characters and bank alts. Each character saves a sma
 
 ## Recent changes
 
-- **1.6.16**: the Chrome page keeps working after F5, and **Open Global Bank** goes to the page already open instead of opening another. Large Gameforge account lists reach the helper, not only Chrome. Saved times no longer follow the Windows region (08.12), which the transfer log couldn't read. The cascade task asks for permission once more, because it now ignores your own Python settings.
+- **1.6.16**: the Chrome page keeps working after F5, and **Open Global Bank** goes to the page already open instead of opening another. Large Gameforge account lists reach the helper, not only Chrome. Saved times no longer follow the Windows region (08.12), which the transfer log couldn't read. Macros on the page have the same picture as in game. The cascade task asks for permission once more, because it now ignores your own Python settings.
 - **1.6.15**: the Chrome page groups characters by account with one heading for each Gameforge account and its RoM accounts under it (a RoM account's only character sits on one line with the account's name), copies a Gameforge account's name with a click and says in red when its password is missing, links characters the site showed with the same e-mail address to one Gameforge account, follows a character renamed in a transfer under its new name, and shows each server's gold on the Gold overview.
 - **1.6.14**: the Chrome page's Mail page puts the mails sent together on one line, with their items as pictures (hover for stats), its own search and a Compact switch; sent mail keeps its real time.
 - **1.6.12**: the Chrome page has a *Transfer log* page listing every character with a transfer still under way, with its route, maintenance and countdown. The Addons page no longer offers the older release as an update for an addon installed from a newer build; it says *Newer than the release*.

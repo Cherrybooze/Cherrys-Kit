@@ -6,6 +6,46 @@ pbInfo - Includes/inc.Mouseover.lua
 	
 	contains changes by Fliewatuet: https://forum.runesofmagic.com/showthread.php?t=180013
 ]]
+-- Cherry's Kit: true when something a unit's tooltip shows has changed since the last call, or pbInfo.Tooltip.dirty was set.
+-- pbInfo.Kit.TooltipTick asks ten times a second, so this makes no strings or tables.
+local shown, changed = {}, false;
+local function look(what, value)
+	if (shown[what] ~= value) then
+		shown[what], changed = value, true;
+	end;
+end;
+function pbInfo.Tooltip.Changed()
+	changed = pbInfo.Tooltip.dirty == true;
+	pbInfo.Tooltip.dirty = nil;
+	look("name", UnitName("mouseover"));
+	if (shown["name"]) then
+		look("level", UnitLevel("mouseover"));
+		look("health", UnitHealth("mouseover"));
+		look("healthMax", UnitMaxHealth("mouseover"));
+		look("mana", UnitMana("mouseover"));
+		look("skill", UnitSkill("mouseover"));
+		look("target", pbInfoSettings["SHOWMOUSEOVERTARGET"] and UnitName("mouseovertarget") or nil);
+	end;
+	return changed;
+end;
+
+-- Cherry's Kit: puts the tooltip at its fixed position, if there is one. The game moves it, so this is done again and again.
+function pbInfo.Tooltip.Stick(mouseExists, level)
+	if (pbInfoSettings["STICKYTOOLTIP"] == true) then
+		if ((mouseExists and (level or 0) > 0) or pbInfoSettings["STICKYALLTOOLTIPS"]) then
+			if (mouseExists) then
+				GameTooltip["cursor"] = false;
+			elseif (GameTooltip["cursor"] == false) then
+				GameTooltip:Hide();
+				GameTooltip["cursor"] = nil;
+			end;
+			local scale, x, y = GetUIScale(), unpack(pbInfoSettings["GameTooltipPosition"]);
+			GameTooltip:ClearAllAnchors();
+			GameTooltip:SetAnchor("TOPLEFT", "TOPLEFT", "UIParent", x / scale, y / scale);
+		end;
+	end;
+end;
+
 function pbInfo.Tooltip.Scripts.OnUpdate() -- thx to dr00gz for the idea and some hints!
 	-- A fresh per-update snapshot; never retain facts across mouseover changes.
 	local mouseExists = UnitExists("mouseover");
@@ -21,25 +61,16 @@ function pbInfo.Tooltip.Scripts.OnUpdate() -- thx to dr00gz for the idea and som
 	end;
 	-- update player information
 	if (isPlayer and pbInfoSettings["PLAYERINFO"]) then
-		pbInfo.Tooltip.getPlayerInfo(mouseName, mC, mL, sC, sL)
+		pbInfo.PlayerDB.Learn(mouseName, mC, mL, sC, sL);
 	end;
 	-- real tooltip stuff
-	if (pbInfoSettings["STICKYTOOLTIP"] == true) then
-		if ((mouseExists and (mL or 0) > 0) or pbInfoSettings["STICKYALLTOOLTIPS"]) then
-			if (mouseExists) then
-				GameTooltip["cursor"] = false;
-			elseif (GameTooltip["cursor"] == false) then
-				GameTooltip:Hide();
-				GameTooltip["cursor"] = nil;
-			end;
-			local scale, x, y = GetUIScale(), unpack(pbInfoSettings["GameTooltipPosition"]);
-			GameTooltip:ClearAllAnchors();
-			GameTooltip:SetAnchor("TOPLEFT", "TOPLEFT", "UIParent", x / scale, y / scale);
-		end;
-	end;
+	pbInfo.Tooltip.Stick(mouseExists, mL);
+	-- show detailed information if target is a mob that can attack the player, or if it's a player
+	local detailed = mouseExists and (mL or 0) > 0 and pbInfoSettings["MODIFYTOOLTIP"]
+		and (isPlayer or canAttack or (pbInfoSettings["ALLNPC"] and type(pbInfo.MatDB[mouseName]) ~= "table"));
     -------- <add source="fliewatuet" date="25.10.2009">
-    -- (re-)adding quest information to GameTooltip, if available
-    if (pbInfoSettings["MODIFYTOOLTIP"] and mouseExists and not isPlayer and not isMine) then
+    -- (re-)adding quest information to GameTooltip, if available (the detailed information has it at its end)
+    if (pbInfoSettings["MODIFYTOOLTIP"] and mouseExists and not isPlayer and not isMine and not detailed) then
         local name = mouseName;
         GameTooltip:ClearLines();
         GameTooltip:SetText(name, 1, 1, 0);
@@ -52,8 +83,7 @@ function pbInfo.Tooltip.Scripts.OnUpdate() -- thx to dr00gz for the idea and som
     -------- </add>
 	if ((pbInfoSettings["MODIFYTOOLTIP"] or pbInfoSettings["SHOWMATERIALINFO"]) and mouseExists and (mL or 0) > 0) then
 		local name = mouseName;
-		if (pbInfoSettings["MODIFYTOOLTIP"] and (isPlayer or canAttack or (pbInfoSettings["ALLNPC"] and type(pbInfo.MatDB[name]) ~= "table"))) then
-			-- show detailed information if target is a mob that can attack the player, or if it's a player
+		if (detailed) then
 			local nameText = name;
 			local masterName = UnitMaster("mouseover");
 			if (masterName) then
@@ -129,37 +159,26 @@ end; ]]
 				skillText = skill .. "%";
 			else -- players? That's easy .. .
 				healthMax = UnitMaxHealth("mouseover");
-				healthRatio = math.ceil(100 * health / healthMax);
+				healthRatio = healthMax > 0 and math.ceil(100 * health / healthMax) or 0;
 				healthText = pbAddThousandsSeparator(health) .. " / " .. pbAddThousandsSeparator(healthMax) .. " (" .. healthRatio .. "%)";
 				manaText = pbAddThousandsSeparator(mana) .. " / " .. pbAddThousandsSeparator(manaMax);
-				if (manaType == 1) then
+				if (manaType == 1 and manaMax > 0) then
 					manaText = manaText .. " (" .. math.ceil(100 * mana / manaMax) .. "%)";
 				end;
 				skillText = skill .. " / " .. skillMax;
-				if (skillType == 1) then
+				if (skillType == 1 and skillMax > 0) then
 					skillText = skillText .. " (" .. math.ceil(100 * skill / skillMax) .. "%)";
 				end;
 				-- playerinfo like guild and title
 				if (pbInfoSettings["TOOLTIPSHOWPLAYERINFO"]) then
 					pbInfo.Tooltip.getPlayerInfo(name, mC, mL, sC, sL);
-					if (type(pbInfo.PlayerDB.Players[pbInfo.RealmName][name]) == "table") then
-						local player = pbInfo.PlayerDB.Players[pbInfo.RealmName][name];
-						if (not pbIsEmpty(player["guild"])) then
-							GameTooltip:AddLine(pbInfo.Locale["Tooltip"]["GUILD"] .. ": " .. player["guild"], 1.0, 1.0, 1.0);
-						end;
-						if (not pbIsEmpty(player["title"])) then
-							GameTooltip:AddLine(pbInfo.Locale["Tooltip"]["TITLE"] .. ": " .. player["title"], 1.0, 1.0, 1.0);
-						end;
-						if ((pbInfo.PlayerDB.Players[pbInfo.RealmName][name]["_time"] - 60) < GetTime()) then
-							pbInfo.PlayerDB.Players[pbInfo.RealmName][name]["name"] 	= name;
-							pbInfo.PlayerDB.Players[pbInfo.RealmName][name]["mC"] 	= mC;
-							pbInfo.PlayerDB.Players[pbInfo.RealmName][name]["mL"] 	= mL;
-							pbInfo.PlayerDB.Players[pbInfo.RealmName][name]["sC"] 	= sC;
-							pbInfo.PlayerDB.Players[pbInfo.RealmName][name]["sL"] 	= sL;
-							pbInfo.PlayerDB.Players[pbInfo.RealmName][name]["_time"] = GetTime();
-						end;
+					local player = pbInfo.PlayerDB.Get(name);
+					if (not pbIsEmpty(player["guild"])) then
+						GameTooltip:AddLine(pbInfo.Locale["Tooltip"]["GUILD"] .. ": " .. player["guild"], 1.0, 1.0, 1.0);
 					end;
-
+					if (not pbIsEmpty(player["title"])) then
+						GameTooltip:AddLine(pbInfo.Locale["Tooltip"]["TITLE"] .. ": " .. player["title"], 1.0, 1.0, 1.0);
+					end;
 				end;
 			end;
 			if (pbInfoSettings["HEALTHCOLORFADE"] == true) then
@@ -306,6 +325,7 @@ end;
 function pbInfo.Tooltip.forgetItemCounts()
 	for name in pairs(pbInfo.MatDBitemCount) do
 		pbInfo.MatDBitemCount[name] = nil;
+		pbInfo.Tooltip.dirty = true;
 	end;
 end;
 
@@ -359,23 +379,18 @@ function pbInfo.Tooltip.getItemCount(name)
 	return count;
 end;
 
+-- Cherry's Kit: asks the server for a player's guild and title, which a unit under the mouse doesn't show. Once a minute
+-- per player (a search doesn't find everyone), and never more than one search a second.
 function pbInfo.Tooltip.getPlayerInfo(name, mC, mL, sC, sL)
-	if (type(pbInfo.PlayerDB.Players[pbInfo.RealmName][name]) == "table" and (pbInfo.PlayerDB.Players[pbInfo.RealmName][name]["_time"] + 60) > GetTime()) then -- building new table only every 60sec
-		return pbInfo.PlayerDB.Players[pbInfo.RealmName][name];
-	end;
-	if (pbIsEmpty(mC) or type(pbInfo.Classes[mC]) ~= "table") then mC = -1; else mC = pbInfo.Classes[mC]["index"]; end;
-	if (pbIsEmpty(sC) or type(pbInfo.Classes[sC]) ~= "table") then sC = -1; else sC = pbInfo.Classes[sC]["index"]; end;
-	if (pbIsEmpty(mL)) then mLm = 0; mLx = 100; else mLm = tonumber(mL); mLx = tonumber(mL); end;
-	if (pbIsEmpty(sL)) then sLm = 0; sLx = 100; else sLm = tonumber(sL); sLx = tonumber(sL); end;
-	-- Cherry's Kit: every tooltip refresh asks again until the answer arrives; one search a second is plenty.
-	local now = GetTime();
-	if (pbInfo.Tooltip.searchedAt and now >= pbInfo.Tooltip.searchedAt and now - pbInfo.Tooltip.searchedAt < 1) then
-		return false;
-	end;
-	pbInfo.Tooltip.searchedAt = now;
+	local now, tip = GetTime(), pbInfo.Tooltip;
+	local found = pbInfo.PlayerDB.Get(name)["_time"];
+	if (found and now - found < 60) then return; end;
+	if (tip.searchedAt and now - tip.searchedAt < ((tip.searchedFor == name and 60) or 1)) then return; end;
+	tip.searchedAt, tip.searchedFor = now, name;
+	mC = (pbInfo.Classes[mC] and pbInfo.Classes[mC]["index"]) or -1;
+	sC = (pbInfo.Classes[sC] and pbInfo.Classes[sC]["index"]) or -1;
 	-- will be parsed in pbInfo.PlayerDB.ParseGroupSearch()
-	SearchGroupPeople(mC, mLm, mLx, sC, sLm, sLx); -- SearchGroupPeople(mC, mLmin, mLmax, sC, sLmin, sLmax);
-	return false;
+	SearchGroupPeople(mC, mL, mL, sC, sL, sL); -- SearchGroupPeople(mC, mLmin, mLmax, sC, sLmin, sLmax);
 end;
 
 function pbInfo.Tooltip.Scripts.OnLoad()
@@ -395,10 +410,11 @@ end;
 
 pbInfo.Hooked.OnEnter_MinimapTimeIcon = pbInfo.Original("OnEnter_MinimapTimeIcon", OnEnter_MinimapTimeIcon);
 function OnEnter_MinimapTimeIcon(icon)
-	if (os and os.date and pbInfoSettings["SHOWCLOCKTOOLTIP"]) then
+	local now = pbInfoSettings["ENABLE"] ~= false and pbInfoSettings["SHOWCLOCKTOOLTIP"] and pbDate(pbInfoSettings["TimeStampFormat"]);
+	if (now) then
 		GameTooltip:ClearLines();
 		GameTooltip:SetOwner(icon, "ANCHOR_LEFT", 4, 0);
-		GameTooltip:SetText(os.date(pbInfoSettings["TimeStampFormat"]):lower());
+		GameTooltip:SetText(now:lower());
 		-- a copy of the original code:  0-29=morning, 30-119=day, 120-149=dusk, 150-239=night
 		local gametime = GetCurrentGameTime();
 		local candaratime = UI_MINIMAP_TIME_NIGHT; 
@@ -409,9 +425,9 @@ function OnEnter_MinimapTimeIcon(icon)
 		elseif (gametime < 150) then
 			candaratime = UI_MINIMAP_TIME_DUSK;
 		end;
-	--	GameTooltip:AddLine("Candara-Zeit: " .. os.date("%H:%M", (3600 * 5) + (360 * gametime)) .. " (" .. candaratime .. ")");
 		GameTooltip:AddLine(pbInfo.Locale["ClockTooltip"]["CNDTIME"] .. ": " .. candaratime);
-		GameTooltip:AddLine(pbInfo.Locale["ClockTooltip"]["ONLINE"] .. ": " .. os.date("!%H:%M"));
+		local minutes = math.floor((GetTime() - pbInfo.startedAt) / 60);
+		GameTooltip:AddLine(pbInfo.Locale["ClockTooltip"]["ONLINE"] .. ": " .. string.format("%d:%02d", math.floor(minutes / 60), minutes % 60));
 		GameTooltip:Show();
 	else
 		pbInfo.Hooked.OnEnter_MinimapTimeIcon(icon);
@@ -429,90 +445,51 @@ end;
 -- Thingie-Tooltips:
     - "The Blessing of the Wind God Complete the blessing of the God of Wind( 0 / 1 )"
 ]]
+-- Cherry's Kit: put together once, as long as the game says the same about the same unit.
+local questMsgWas, questUnitWas, questText;
 function pbInfo.Tooltip.cleanUpQuestMsg(questMsg)
-	local newQuestMsgTable = { };
-	local newQuestMsg = "";
-	-- split up multiple quests (we get them from the game seperated with \n)
-	for qline in string.gmatch(questMsg, "([^\n]+)\n?") do
-		newQuestMsg = newQuestMsg .. pbInfo.Tooltip.cleanUpSingleQuestMsg(qline);
+	local unit = UnitName("mouseover");
+	if (questMsg ~= questMsgWas or unit ~= questUnitWas) then
+		questMsgWas, questUnitWas = questMsg, unit;
+		local lines = {};
+		-- split up multiple quests (we get them from the game seperated with \n)
+		for line in string.gmatch(questMsg, "[^\n]+") do
+			table.insert(lines, pbInfo.Tooltip.cleanUpSingleQuestMsg(line, unit));
+		end;
+		questText = table.concat(lines, "\n");
+	end;
+	return questText;
+end;
+
+-- One quest is "<QuestTitle>( x / y )" for something to kill, "<QuestTitle> <Item> ( x / y )" for things to collect, several
+-- of them in a row, or only the title when nothing is counted. A title can have parentheses of its own.
+function pbInfo.Tooltip.cleanUpSingleQuestMsg(questMsg, unit)
+	-- That means that we first have to find out, where exactly the QuestTitle ends: it is the
+	-- longest title in the quest book that our questMsg starts with.
+	local titleEnd = 0;
+	for i = 1, GetNumQuestBookButton_QuestBook() do
+		local name = GetQuestRequest(i, -2); -- GetQuestInfo writes the kind of quest behind some names, a unit's text doesn't
+		if (not pbIsEmpty(name) and string.len(name) > titleEnd and string.find(questMsg, name, 1, true) == 1) then
+			titleEnd = string.len(name);
+		end;
+	end;
+	-- not in the quest book: use what we got, only a bit shorter
+	if (titleEnd == 0) then
+		return (string.gsub(questMsg, "%(%s*(%d+)%s*/%s*(%d+)%s*%)", "(%1/%2)"));
+	end;
+	local newQuestMsg = string.sub(questMsg, 1, titleEnd);
+	for text, count, goal in string.gmatch(string.sub(questMsg, titleEnd + 1), "%s*(.-)%s*%(%s*(%d+)%s*/%s*(%d+)%s*%)") do
+		newQuestMsg = newQuestMsg .. "\n" .. pbInfo.Tooltip.colorQuestRequest((text ~= "" and text) or unit or "", tonumber(count), tonumber(goal));
 	end;
 	return newQuestMsg;
 end;
 
-function pbInfo.Tooltip.cleanUpSingleQuestMsg(questMsg)
+-- One request of a quest: green when it is done, else its count in yellow, or in red at 0.
+function pbInfo.Tooltip.colorQuestRequest(text, count, goal)
 	local RED, GREEN, YELLOW, GRAY = "FF0000", "00FF00", "FFFF00", "DDDDDD";
-	local newQuestMsg = "";
-	--local p, q, r = string.match(questMsg, "([^(]+)%( (%d+) / (%d+) %)");
-	local p = string.match(questMsg, "([^(]+)%(");
-	local qRequestLine = "";
-	-- if its not in the expected form just use what we get and be done with it
-	if (type(p) == "nil") then
-		return questMsg;
-	end;
-	-- We get the first line of every quest like this: "<QuestTitle> <QuestRequest>( x / y )"
-	-- That means that we first have to find out, where exactly the QuestTitle ends
-	-- and the QuestRequest starts. To do this, we check every quest we have and
-	-- see if its title corresponds with the start of our questMsg
-	local AQB_TQUESTS = GetNumQuestBookButton_QuestBook();
-	local idx, catid, name, track, level, daily;
-	local ret1, ret2, qRequest;
-	for i = 1, AQB_TQUESTS do
-		idx, catid, name, track, level, daily = GetQuestInfo(i);
-		-- msg("idx: "..idx.." |name: "..name.." |track: "..track.." |level: "..level);
-		ret1, ret2 = string.find(p, name, 1, true);
-
-		-- if we find something, put together the new Quest Message to add to the tooltip
-		if (not pbIsEmpty(ret1) and ret1 == 1) then
-			--msg("ret1: "..ret1.." ret2: "..ret2);
-			newQuestMsg = string.sub(p, ret1, ret2) .. "\n";
-
-			qRequest = string.sub(p, ret2+1);
-			qRequestLine = string.sub(questMsg, ret2+1);
-
-			for p in string.gmatch(qRequestLine, "([^)]+%))\n?") do
-				newQuestMsg = newQuestMsg .. pbInfo.Tooltip.cleanUpQuestMsgProcessQuestRequest(p);
-			end;
-		break;
-		end;
-	end;
-
-	-- in case we did something wrong fall back to the input value
-	if (string.len(newQuestMsg) <= 0) then
-		local q, r;
-		p, q, r = string.match(questMsg, "([^(]+)%( (%d+) / (%d+) %)");
-		newQuestMsg = p .. "(" .. q .. "/" .. r .. ")";
-	end;
-
-	return newQuestMsg;
-end;
-
-function pbInfo.Tooltip.cleanUpQuestMsgProcessQuestRequest(qRequest)
-	local RED, GREEN, YELLOW, GRAY = "FF0000", "00FF00", "FFFF00", "DDDDDD";
-	local newQuestRequest = "";
-	-- first cut away leading and trailing spaces
-	qRequest = string.gsub(qRequest, "^%s*(.-)%s*$", "%1");
-	--msg("c: "..qRequest);
-	-- lets go to work
-	local p, q, r = string.match(qRequest, "([^(]+)%( (%d+) / (%d+) %)");
-	-- special case: we get something like "( 11 / 25 )", where the text before the number is missing
-	q, r = string.match(qRequest, "%( (%d+) / (%d+) %)");
-    -- print out a fine colored quest request 
-	if (p == nil) then
-		p = UnitName("mouseover");
-	end;
-	if (tonumber(q) >= tonumber(r)) then
-		newQuestRequest = pbColor(" - ", GRAY) .. pbColor(p .. ": ", GREEN) .. pbColor(q .. "/" .. r, GREEN);
-	else
-		newQuestRequest = pbColor(" - ", GRAY) .. pbColor(p .. ": ", GRAY);
-
-		-- color it
-		if (tonumber(q) > 0) then
-			newQuestRequest = newQuestRequest .. pbColor(q .. "/" .. r, YELLOW);
-		else
-			newQuestRequest = newQuestRequest .. pbColor(q .. "/" .. r, RED);
-		end;
-	end;
-	return newQuestRequest .. "\n";
+	local done = count >= goal;
+	return pbColor(" - ", GRAY) .. pbColor(text .. ": ", (done and GREEN) or GRAY)
+		.. pbColor(count .. "/" .. goal, (done and GREEN) or (count > 0 and YELLOW) or RED);
 end;
 -------- </add>
 

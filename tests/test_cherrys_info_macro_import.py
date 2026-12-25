@@ -34,7 +34,11 @@ function UIPanelScrollBar_OnValueChanged() end
 function ShowUIPanel(frame) frame:Show() end
 function HideUIPanel(frame) frame:Hide() end
 function getglobal(name) return _G[name] end
-function StaticPopup_Show(name) popups[#popups + 1] = name end
+function GetTime() return 0 end
+-- the game puts the question together with format
+function StaticPopup_Show(name, argument)
+  popups[#popups + 1] = { name = name, text = string.format(StaticPopupDialogs[name].text, argument) }
+end
 function CursorItemType() return nil end
 
 library_file = nil
@@ -181,10 +185,14 @@ class ImportWindowTests(unittest.TestCase):
         self.search('mend')
         self.lua.execute('CherrysEMI.ImportSelected()')
         self.assertEqual(self.lua.eval('#edits'), 0)
-        self.assertEqual(self.lua.eval('popups[1]'), 'CEMI_MACRO_IMPORT_CONFIRM')
-        self.assertIn('macro 1', self.lua.eval('StaticPopupDialogs.CEMI_MACRO_IMPORT_CONFIRM.text'))
+        self.assertEqual(self.lua.eval('popups[1].name'), 'CEMI_MACRO_IMPORT_CONFIRM')
+        self.assertEqual(self.lua.eval('popups[1].text'), 'Replace macro 1 with Mend?')
+        # another macro and another slot are chosen before the answer
+        self.search('shield')
+        self.lua.execute('CEMI_MacroFrame.selectedMacro = 2')
         self.lua.execute('StaticPopupDialogs.CEMI_MACRO_IMPORT_CONFIRM.OnAccept()')
         self.assertEqual(self.lua.eval('macros[1].name'), 'Mend')
+        self.assertIsNone(self.lua.eval('macros[2]'))
 
     def test_the_target_line_follows_the_slot_chosen_on_the_left(self):
         self.lua.execute('macros[2] = { name = "Old", icon = 1, text = "/old" }')

@@ -59,7 +59,7 @@ Cherry's Kit is the base package that every Cherry's Kit addon needs. On its own
 - **Resizable**: the - and + buttons next to the close button, or drag the bottom right corner (right for bigger, left for smaller). The size is saved.
 - **Your own chat commands**: every command is listed in `Interface\AddOns\CherrysKit\Commands.lua`. Open it in Notepad, change the text between the quotes, save and Reload UI. Commands an addon already owns keep working with extra words (`/kc <class>`, `/rwa unlock`).
 - **Install only what you want**: every addon is its own download and runs with just the hub. Whatever it would do with another addon is simply missing until you install that one, with no errors and no lit bug button on the minimap. **Single addons or the full kit**, below, lists what that is.
-- **A real clock for other addons**: the game gives addons no clock. Once the Global Bank for RoM Chrome extension has told the hub the time (Chrome starting is enough), Cherry's Bar's Clock and ZShop's daily reminder use it until Windows restarts. Nothing keeps running for it.
+- **A real clock for other addons**: the game gives addons no clock. Once the Global Bank for RoM Chrome extension has told the hub the time (Chrome starting is enough), Cherry's Bar's Clock, ZShop's daily reminder and Cherry's Info's chat timestamps use it until Windows restarts. Nothing keeps running for it.
 - **Why everything lives under `CherrysKit`**: One folder, loaded and controlled by the hub, keeps the kit simple to develop and lets the hub's switches cover every addon in it. It also keeps the kit out of the way of anyone who'd rather run their own version of an addon. Compatibility with addons managed separately can't be guaranteed, so when one is there, the kit's version stays off instead of clashing with it.
 - **Original addons**: if the addon a kit addon came from, or an older separate copy, is still in its own folder (for example `Interface\AddOns\zBag` next to `Interface\AddOns\CherrysKit`), it takes precedence. The kit's version stays off, and the hub says so for each one, in chat and in its window. `!setup_cherryskit.bat` moves such folders to `Interface\offloaded_addons`, but only when the kit's own copy is installed. Then Reload UI to use the kit's version.
 - Only lists the kit addons you actually have installed.
@@ -78,7 +78,7 @@ Every addon runs with just this hub. The full kit adds nothing an addon needs, o
 - **zBag + Global Bank**: a Global Bank button on the one-bag window.
 - **zBag + Advanced AuctionHouse**: clicks in the bag work in the auction window.
 - **Global Bank + Advanced AuctionHouse**: a searchable cache of your auction searches.
-- **Global Bank + Cherry's Bar or ZShop**: the real time, for the Clock and the daily reminder.
+- **Global Bank + Cherry's Bar, ZShop or Cherry's Info**: the real time, for the Clock, the daily reminder and chat timestamps.
 - **Global Bank + LogNextChar**: each character's gold and last save on the character screen, and whole accounts recorded at once.
 - **Global Bank + Cherry's Info**: an Import button in the macro window, and the extra macro icons on the Global Bank page.
 - **Ultimate Mail Mod + LogNextChar**: the mail window closes before switching characters.
@@ -488,7 +488,7 @@ Write to **cherry** on the Runes of Magic Discord. Add the output of `/zb probe`
 > - **ZShop:** ZShop's daily reminder gets the real time from the Chrome extension or helper
 > - **Cherry's Bar:** Cherry's Bar's Clock gets the real time from the Chrome extension
 > - **LogNextChar:** the character screen shows each character's gold and last save, the server screen shows the helper's status, and its list of your account's characters boxes them together on the page and fills in their servers
-> - **Cherry's Info:** the macro window's Import button brings in macros from the page's library, and the page shows its extra macro icons
+> - **Cherry's Info:** the macro window's Import button brings in macros from the page's library, the page shows its extra macro icons, and its chat timestamps get the real time from the Chrome extension
 >
 > **Older copy:** this addon has no original to give way to, but if `Interface\AddOns\GlobalBank` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
 
@@ -498,7 +498,7 @@ Built for players with many characters and bank alts. Each character saves a sma
 
 ## Recent changes
 
-- **1.6.16**: the Chrome page keeps working after F5, and **Open Global Bank** goes to the page already open instead of opening another. Large Gameforge account lists reach the helper, not only Chrome. Saved times no longer follow the Windows region (08.12), which the transfer log couldn't read. The cascade task asks for permission once more, because it now ignores your own Python settings.
+- **1.6.16**: the Chrome page keeps working after F5, and **Open Global Bank** goes to the page already open instead of opening another. Large Gameforge account lists reach the helper, not only Chrome. Saved times no longer follow the Windows region (08.12), which the transfer log couldn't read. Macros on the page have the same picture as in game. The cascade task asks for permission once more, because it now ignores your own Python settings.
 - **1.6.15**: the Chrome page groups characters by account with one heading for each Gameforge account and its RoM accounts under it (a RoM account's only character sits on one line with the account's name), copies a Gameforge account's name with a click and says in red when its password is missing, links characters the site showed with the same e-mail address to one Gameforge account, follows a character renamed in a transfer under its new name, and shows each server's gold on the Gold overview.
 - **1.6.14**: the Chrome page's Mail page puts the mails sent together on one line, with their items as pictures (hover for stats), its own search and a Compact switch; sent mail keeps its real time.
 - **1.6.12**: the Chrome page has a *Transfer log* page listing every character with a transfer still under way, with its route, maintenance and countdown. The Addons page no longer offers the older release as an update for an addon installed from a newer build; it says *Newer than the release*.
@@ -981,7 +981,7 @@ Write to **cherry** on the Runes of Magic Discord. Add the output of `/grid prob
 > **Alone or in the full kit:** installed alone, with just the hub, everything on this page works except the parts below. Each needs the addon named, and is missing until you install that addon too, or the full kit:
 > - **rom weakauras:** rom weakauras' fonts for the quest tracker; its triggers and icon picker can use the mob information and macro icon categories from here
 > - **Cherry's Chat:** class colours in chat from its player list
-> - **Global Bank:** the macro window's Import button lists its macro library
+> - **Global Bank:** the macro window's Import button lists its macro library, and chat timestamps and the clock tooltip get the real time from its Chrome extension
 >
 > **Original addons:** pbInfo v0.60 by p.b. a.k.a. novayuna, later odie2, PortraitHP v2019.07.14 by Nonante@Nuada, TooltipIds 1.0b3 by Rock5 and ExtendedMacroIcons 2.15 by Amurilon. If any of `Interface\AddOns\pbInfo`, `Interface\AddOns\PortraitHP`, `Interface\AddOns\TooltipIds`, `Interface\AddOns\ExtendedMacroIcons`, `Interface\AddOns\CherrysQuests` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
 
@@ -991,7 +991,7 @@ Cherry's Info brings together five addons that used to be separate downloads: Ch
 
 ## Recent changes
 
-- **1.0.5**: `/mobinfo` works (its file didn't load), a material's count in tooltips follows your bags, the quest tracker's map pin has its picture, and the Portuguese texts load.
+- **1.0.5**: whisper windows bring back the whole talk, in order and with your own lines. Chat timestamps and the clock tooltip work, with the time from the Global Bank for RoM Chrome extension. Health bars over heads show real numbers (`1234 / 5678`). Tooltips are put together only when something changes, and their quest lines work for (Group) and (Raid) quests too. Debuffs show their ID, a right click cancels the right buff, `/cq track` finds a name however you write its capitals, `/mobinfo` works, and the macro window shows all of the game's icons.
 - **1.0.3**: it no longer saves the names of the game's macro icons, because the Global Bank page works them out itself.
 - **1.0.2**: the macro window has an Import button, which lists Global Bank's macro library with a search bar for names and groups.
 - **1.0.1**: the overhead health bars option no longer builds about 100 frame names on every pass, and three tab labels are written the way the game's file format requires.
@@ -1013,10 +1013,10 @@ Changes apply at once, except the Extended Macro Icons tick, which applies after
 - **ID numbers** on units, items, skills, buffs and debuffs, titles, the item shop, stores, guild items and quests. Handy for tracking a buff by its ID in rom weakauras, and nothing gets printed to chat.
 - **Target health**: your target's health percent right on its portrait, and nothing when you have no target.
 - **Cast bar**: show the cast time, move it, or hide the game's bar so rom weakauras' "My cast" aura takes its place. Hidden by default.
-- **Health bars over heads**: real numbers and colour.
-- **Chat**: take out channel titles, XP and TP, debt and progress messages, add timestamps and players' class and level, and keep a number of lines per chat to look back on.
+- **Health bars over heads**: `1234 / 5678` instead of a percentage, for every kind of monster you have hovered or targeted once at full health, and in green to red if you like.
+- **Chat**: take out channel titles, XP and TP, debt and progress messages, add timestamps and players' class and level, and get back what was said before when you open a whisper window.
 - **About 10,500 more macro icons** in 58 categories. Edit a macro and click its icon, then switch category with the < > arrows. Your existing macros keep their icons, and the icon lists load on first use, for a faster loading screen.
-- **Auto repair** when you open a store, and a clock tooltip on the daylight icon.
+- **Auto repair** when you open a store, and a clock tooltip on the daylight icon. The game gives addons no clock, so this and the chat timestamps need the time from the Global Bank for RoM Chrome extension (starting Chrome once is enough).
 - Safe with Reload UI.
 
 Want the threat meter? Install **rom weakauras** and turn on its "Threat meter" aura.
@@ -1029,7 +1029,7 @@ Want the threat meter? Install **rom weakauras** and turn on its "Threat meter" 
 - `/cq`: the same window, on Quests
 - `/cq show`, `/cq hide`, `/cq lock`, `/cq unlock`, `/cq reset`: the quest tracker
 - `/cq npcs`: the NPCs Ctrl+click cycles through for each tracked quest
-- `/cq track <name>`: find an NPC by its exact name and track it
+- `/cq track <name>`: find an NPC by its name and track it
 - `/cq text 1`: the raw texts of the first tracked quest (for bug reports)
 - `/cq forget`: forget this character's NPC picks
 - `/emi`: open or close the macro window (the game's own macro button and key open it too)

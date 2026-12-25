@@ -2,9 +2,11 @@
 -- tracking list.
 --
 -- Client calls (Chronicles of Arcadia API list; also used by pbInfo):
---   NpcTrack_SearchNpcByDBID(id) => count     NpcTrack_SearchNpc(name, caseInsensitive) => count
+--   NpcTrack_SearchNpcByDBID(id) => count     NpcTrack_SearchNpc(text) => count of the names with text in
+--                                             them, letter case as in the name
 --   NpcTrack_GetNpc(i) => id, name, mapId, x, y (x and y 0..1 on that map)
---   NpcTrack_SetTarget(slot, id, r, g, b)     NpcTrackFrame_QuickTrackByNpcID(id) (the game's UI)
+--   NpcTrack_SetTarget(slot, id, r, g, b)     r, g, b 0..1; a slot above NpcTrack_GetMax() is emptied instead
+--   NpcTrackFrame_QuickTrackByNpcID(id)       (the game's UI)
 -- The quest texts are read after ViewQuest_QuestBook(index), like pbInfo does.
 
 local Q = CherrysQuests
@@ -50,22 +52,45 @@ function N.Lookup(id)
   return { id = id, gid = tonumber(gid) or id, name = name, map = map, x = tonumber(x), y = tonumber(y) }
 end
 
--- The NPC with exactly this name (any letter case), or nil.
-function N.Search(name)
-  name = plain(name)
-  if name == "" or string.len(name) < 3 then
-    return nil
-  end
-  local ok, count = Q.Call("NpcTrack_SearchNpc", name, true)
-  count = ok and tonumber(count) or 0
-  local want = string.lower(name)
-  for i = 1, math.min(count, 25) do
-    local okNpc, gid, found, map, x, y = Q.Call("NpcTrack_GetNpc", i)
-    if okNpc and type(found) == "string" and string.lower(plain(found)) == want then
-      return { id = tonumber(gid), gid = tonumber(gid), name = found, map = map, x = tonumber(x), y = tonumber(y) }
+-- The longest word of a name with a capital first letter and small ones after it: what the game has to look for when a
+-- name was typed without a care for them ("guardian of the forest", "ANNA").
+local function longestWord(name)
+  local longest = ""
+  for word in string.gmatch(name, "[^%s%-]+") do
+    if string.len(word) > string.len(longest) then
+      longest = word
     end
   end
-  return nil
+  return string.upper(string.sub(longest, 1, 1)) .. (string.gsub(string.sub(longest, 2), "[A-Z]", string.lower))
+end
+
+-- The NPC with exactly this name, or nil. Then also the first one with the name in its own, and how many of those
+-- there are. typed: a name somebody typed, so its letter case may be off (a second search of the game's whole list).
+function N.Search(name, typed)
+  name = plain(name)
+  if string.len(name) < 3 then
+    return nil, nil, 0
+  end
+  local want, partial, partials = string.lower(name), nil, 0
+  for try = 1, typed and 2 or 1 do
+    local ok, count = Q.Call("NpcTrack_SearchNpc", try == 1 and name or longestWord(name))
+    for i = 1, ok and tonumber(count) or 0 do
+      local okNpc, gid, found, map, x, y = Q.Call("NpcTrack_GetNpc", i)
+      local has = okNpc and type(found) == "string" and string.lower(plain(found)) or ""
+      if string.find(has, want, 1, true) then
+        local npc = (has == want or not partial)
+          and { id = tonumber(gid), gid = tonumber(gid), name = found, map = map, x = tonumber(x), y = tonumber(y) }
+        if has == want then
+          return npc, partial, partials
+        end
+        partial, partials = partial or npc, partials + 1
+      end
+    end
+    if partial then
+      break
+    end
+  end
+  return nil, partial, partials
 end
 
 -- Finds NPC mentions in one text, in reading order: links (|Hnpc:id|h[Name]|h), bare ids in
@@ -206,8 +231,13 @@ function N.Track(npc)
   if not ok and type(NpcTrack_SetTarget) == "function" then
     -- the search fills the tracker's result list that SetTarget points into
     Q.Call("NpcTrack_SearchNpcByDBID", npc.id)
-    ok = pcall(NpcTrack_SetTarget, slot > 0 and slot or 1, npc.id, 255, 127, 168)
-    how = "slot " .. (slot > 0 and slot or 1)
+    slot = slot > 0 and slot or 1
+    local okMax, most = Q.Call("NpcTrack_GetMax")
+    if okMax and (tonumber(most) or slot) < slot then
+      Q.Call("NpcTrack_SetMax", slot)
+    end
+    ok = pcall(NpcTrack_SetTarget, slot, npc.id, 1, 0.5, 0.66)
+    how = "slot " .. slot
     Q.Call("NpcTrackFrame_UpdateTarget")
     Q.Call("NpcTrackFrame_UpdateNpcList")
   end
@@ -293,16 +323,10 @@ function N.TrackByName(name)
     Q.Print("type a name: /cq track <NPC name>")
     return
   end
-  local npc = N.Search(name)
+  local npc, partial, partials = N.Search(name, true)
   if not npc then
-    local ok, count = Q.Call("NpcTrack_SearchNpc", name, true)
-    Q.Print("no NPC named exactly \"" .. name .. "\" (" .. (ok and tostring(count) or "no search") .. " partial matches).")
-    if ok and (tonumber(count) or 0) > 0 then
-      local okNpc, gid, found = Q.Call("NpcTrack_GetNpc", 1)
-      if okNpc and found then
-        npc = { id = tonumber(gid), gid = tonumber(gid), name = found }
-      end
-    end
+    Q.Print("no NPC named exactly \"" .. name .. "\" (" .. partials .. " partial matches).")
+    npc = partial
     if not npc then
       return
     end

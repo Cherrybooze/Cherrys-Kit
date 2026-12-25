@@ -388,6 +388,15 @@ function B.Draw()
   local rows = (B.count > 0) and (row + 1) or 1
   Q.Try(f, "SetWidth", width)
   Q.Try(f, "SetHeight", rows * rowH)
+  -- the icon under the mouse may show another effect now, or none
+  if B.hover then
+    local e = (B.hover <= B.count) and B.entries[B.hover]
+    if not e then
+      B.Leave()
+    elseif e.id ~= B.hoverId or e.kind ~= B.hoverKind then
+      B.Enter(B.hover, B.hoverFrame)
+    end
+  end
 end
 
 -- Timers only: no anchors, no files. A text is set only when it changes.
@@ -438,7 +447,8 @@ function B.OnLoad(frame)
 end
 
 function B.OnEvent(event, unit)
-  if event == "LOADING_END" or unit == "player" then
+  -- only the first event starts the short wait: in a fight they come one after another
+  if (event == "LOADING_END" or unit == "player") and not B.dirty then
     B.dirty = true
     B.wait = 0
   end
@@ -473,16 +483,43 @@ end
 -- Mouse: tooltip, right-click cancels a buff, Shift+drag moves the display
 ---------------------------------------------------------------------------
 
+local function idAt(getter, i)
+  local ok, name, _, _, id = pcall(getter, "player", i)
+  return ok and name and name ~= "" and tonumber(id) or nil
+end
+
+-- The place entry e has in the client's list now, nil when the effect is over. The list moves up when an effect
+-- ends, and the icons follow a moment later.
+function B.IndexNow(e)
+  local getter = e.kind == KIND_BUFF and UnitBuff or UnitDebuff
+  if type(getter) ~= "function" or not e.id or idAt(getter, e.index) == e.id then
+    return e.index
+  end
+  for i = 1, B.POOL do
+    local id = idAt(getter, i)
+    if not id or id == e.id then
+      return id and i
+    end
+  end
+end
+
 function B.Enter(i, frame)
   local e = (i <= B.count) and B.entries[i]
   if not e or not GameTooltip then
     return
   end
+  B.hover, B.hoverFrame, B.hoverId, B.hoverKind = i, frame, e.id, e.kind
+  local index = e.kind ~= KIND_HIDDEN and B.IndexNow(e)
+  if index == nil then
+    GameTooltip:Hide()
+    B.dirty = true
+    return
+  end
   GameTooltip:SetOwner(frame, "ANCHOR_BOTTOMLEFT")
   if e.kind == KIND_BUFF and type(GameTooltip.SetUnitBuff) == "function" then
-    GameTooltip:SetUnitBuff("player", e.index)
+    GameTooltip:SetUnitBuff("player", index)
   elseif e.kind == KIND_DEBUFF and type(GameTooltip.SetUnitDebuff) == "function" then
-    GameTooltip:SetUnitDebuff("player", e.index)
+    GameTooltip:SetUnitDebuff("player", index)
   else
     GameTooltip:ClearLines()
     GameTooltip:SetText(e.name or "?", 1, 1, 1)
@@ -500,6 +537,7 @@ function B.Enter(i, frame)
 end
 
 function B.Leave()
+  B.hover, B.hoverFrame = nil, nil
   if GameTooltip then
     GameTooltip:Hide()
   end
@@ -507,12 +545,11 @@ end
 
 function B.Click(i, key)
   local e = (i <= B.count) and B.entries[i]
-  if not e or B.moved then
-    B.moved = false
-    return
-  end
-  if key == "RBUTTON" and e.kind == KIND_BUFF and type(CancelPlayerBuff) == "function" then
-    pcall(CancelPlayerBuff, e.index)
+  if e and key == "RBUTTON" and e.kind == KIND_BUFF and type(CancelPlayerBuff) == "function" then
+    local index = B.IndexNow(e)
+    if index then
+      pcall(CancelPlayerBuff, index)
+    end
     B.dirty = true
   end
 end
@@ -529,7 +566,6 @@ function B.MouseUp()
     return
   end
   B.moving = false
-  B.moved = true
   Q.Try(CInfoBuffs, "StopMovingOrSizing")
   local f = CInfoBuffs
   local x, y

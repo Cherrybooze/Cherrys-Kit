@@ -46,10 +46,11 @@ pbInfo - Xml/QuestTracker.xml
 				end;
 			</OnLeave>
 			<OnClick>if (pbInfo.Off) then return end; 
+				local quest = pbInfo.QuestTracker.Quests[pbInfo.QuestTracker.TrackedQuests[this:GetID()]];
+				if (type(quest) ~= "table") then return; end; -- not read from the quest book yet
 				if (key == "LBUTTON" and IsShiftKeyDown()) then
 					local editbox = GetKeyboardFocus() or DEFAULT_CHAT_EDITBOX;
-					-- local questname = '"' .. pbInfo.QuestTracker.TrackedQuests[this:GetID()] .. '"';
-					local questname = QuestBook_GetQuestHyperLink(pbInfo.QuestTracker.Quests[pbInfo.QuestTracker.TrackedQuests[this:GetID()]]["index"]);
+					local questname = QuestBook_GetQuestHyperLink(quest["index"]);
 					if (not editbox:IsVisible()) then
 						ChatEdit_OpenEditBox(questname, editbox);
 					else
@@ -57,13 +58,13 @@ pbInfo - Xml/QuestTracker.xml
 					end;
 					editbox:SetPlaceCaret(string.len(editbox:GetText()));
 				elseif (key == "LBUTTON" and IsCtrlKeyDown()) then
-					local rewardNPC = pbInfo.QuestTracker.Quests[pbInfo.QuestTracker.TrackedQuests[this:GetID()]]["rewardNPC"];
+					local rewardNPC = quest["rewardNPC"];
 					if (type(rewardNPC) == "table") then
 						pbInfo.QuestTracker.ShowOnWorldmap(rewardNPC);
 					end;
 				elseif (key == "LBUTTON" and pbInfoSettings["QUESTTRACKEROPENQUESTBOOK"]) then
 					ShowUIPanel(UI_QuestBook);
-					ViewQuest_QuestBook(pbInfo.QuestTracker.Quests[pbInfo.QuestTracker.TrackedQuests[this:GetID()]]["index"]);
+					ViewQuest_QuestBook(quest["index"]);
 				end;
 			</OnClick>
 		</Scripts>
@@ -371,7 +372,7 @@ pbInfo - Xml/QuestTracker.xml
 					pbInfo.QuestTracker.UpdateTracker();
 				elseif ((event == "RESET_QUESTBOOK" or event == "ADDNEW_QUESTBOOK" or event == "QUEST_COMPLETE") and pbInfoSettings["QUESTTRACKER"]) then
 					pbInfo.QuestTracker.UpdateTrackerQuests();
-				elseif (event == "CHAT_MSG_SYSTEM") then
+				elseif (event == "CHAT_MSG_SYSTEM" and pbInfoSettings["QUESTTRACKER"]) then
 					pbInfo.QuestTracker.CheckDailyQuests(arg1)
 				end;
 			</OnEvent>

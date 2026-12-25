@@ -7,6 +7,35 @@ Cherry's Info
 - QuestTracker.xml: the map pin's picture path pointed at the old pbInfo folder.
 - lang.Portuguese.lua: a missing bracket kept the language from loading.
 - Libs/lib.WordWrap.lua removed: it was never loaded and didn't compile.
+- inc.ChatLog.lua: the whisper history keeps both sides (CHAT_MSG_WHISPER_INFORM too) oldest first and
+  each line once, is no longer emptied by a change in the settings, and is written into a window once
+  after it opens, also when it was only made small.
+- pbDate (lib.pbTools.lua): the client has no os library, so every use of os.date did nothing. Chat
+  timestamps, the clock tooltip and the history's times read CherrysClock instead, and stay away while
+  the time is unknown. Timestamps start switched off once (CLOCKTIMESTAMPS).
+- inc.BloodBars.lua: the client writes name, level, number and colour of the overhead bars again in
+  every frame after OnUpdate. Each of the 40 bars gets a label of its own (pbInfoBloodBarText<n>) in
+  place of the game's number.
+- inc.PlayerDB.lua: a known player keeps one table; a player under the mouse no longer loses guild and
+  title; at 1,000 players the list starts over. Guild and title are asked for once a minute per player.
+- inc.Tooltip.lua, pbInfoKit.lua: a unit's tooltip is rebuilt when its values change (looked at 10 times
+  a second without making strings) and once a second. Quest lines take the title from
+  GetQuestRequest(i, -2): GetQuestInfo adds the kind, such as (Group), to some names.
+- TooltipIds 1.0b3-ck4: debuff IDs; the unit names are read only while Unit IDs are on, and once per
+  game start instead of after every Reload UI; colours with a part under 16 are valid.
+- AllBuffs.lua: right-click and tooltip look up the effect's place in the client's list at that moment.
+- Npcs.lua: NpcTrack_SearchNpc wants the letter case of the name, so /cq track tries a second time with
+  its longest word written as a name; a slot above NpcTrack_GetMax() raises that limit; the pin's
+  colour is 0..1.
+- Extended Macro Icons 3.1.2: the game's own icons count from 0, so the first one can be picked and the
+  last cell isn't the default icon; the questions before deleting and importing name their macro and
+  act on it; the icon lists are let go when the window closes; an updated file is used after Reload UI.
+- Quest tracker: SetFont knows NONE, NORMAL (thin) and THICK; "OUTLINE" in saved settings becomes NONE,
+  which is how it was drawn.
+- inc.Configuration.lua: Reset (it called table.copy, which the client doesn't have); empty number
+  boxes keep the old value.
+- inc.QuestTracker.lua, QuestTracker.xml: rows without a quest, and quests for which the game names no
+  NPC (Ctrl+click), no longer raise an error.
 
 1.0.4 (2026-11-20)
 - "Show all client buffs and debuffs" (Target & World tab, off by default): hides the game's player

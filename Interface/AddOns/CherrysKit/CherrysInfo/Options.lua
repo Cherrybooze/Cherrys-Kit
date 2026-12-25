@@ -118,6 +118,9 @@ local function tiOpt(index, label, alsoIndex)
       if alsoIndex then
         opts[alsoIndex] = v and true or false
       end
+      if index == 1 and v and type(TooltipIds) == "table" and type(TooltipIds.StartScan) == "function" then
+        TooltipIds.StartScan()
+      end
     end,
   }
 end
@@ -152,9 +155,10 @@ O.SORTS = {
   { key = "track", label = "Order tracked" },
 }
 
+-- The key goes to the game's SetFont as it is; it knows these three words and no others.
 O.OUTLINES = {
-  { key = "NORMAL", label = "None" },
-  { key = "OUTLINE", label = "Outline" },
+  { key = "NONE", label = "None" },
+  { key = "NORMAL", label = "Outline" },
   { key = "THICK", label = "Thick outline" },
 }
 
@@ -170,6 +174,8 @@ O.SEPARATORS = {
   { key = ",", label = "Comma (1,000)" },
 }
 
+O.CLOCK_TIP = "The game gives addons no clock, so this needs the time from the Global Bank for RoM Chrome extension: starting Chrome once after Windows starts is enough. Without it nothing is added."
+
 -- style = true: changing it sets the fonts again.
 O.LIST = {
   { key = "shown", kind = "check", label = "Show the tracker" },
@@ -180,7 +186,8 @@ O.LIST = {
   { key = "width", kind = "num", label = "Width", min = 160, max = 420, step = 10 },
   { key = "font", kind = "choice", label = "Font", choices = Q.FontChoices, style = true,
     tip = "The extra fonts come with rom weakauras. Going back to the game font may need Reload UI." },
-  { key = "outline", kind = "choice", label = "Font outline", choices = O.OUTLINES, style = true },
+  { key = "outline", kind = "choice", label = "Font outline", choices = O.OUTLINES, style = true,
+    tip = "For the extra fonts. The game font keeps the look the game gives it." },
   { key = "titleSize", kind = "num", label = "Quest name size", min = 8, max = 22, step = 1, style = true },
   { key = "textSize", kind = "num", label = "Objective size", min = 8, max = 20, step = 1, style = true },
   { key = "bgAlpha", kind = "num", label = "Background", min = 0, max = 1, step = 0.1, fmt = pct },
@@ -317,11 +324,13 @@ O.TABS = {
         Q.AllBuffs.Restyle()
       end,
     },
-    pbOpt("MODIFYBLOODBARS", "check", "HP numbers on overhead health bars", { default = true }),
-    pbOpt("BLOODBARSCOLORFADE", "check", "Overhead health bar colour fade", { default = false }),
+    pbOpt("MODIFYBLOODBARS", "check", "HP numbers on overhead health bars", { default = true,
+      tip = "Shows 1234 / 5678 instead of the game's percentage, for every monster whose max HP is known. Hover or target one of them at full HP once and it is." }),
+    pbOpt("BLOODBARSCOLORFADE", "check", "Overhead numbers fade green to red", { default = false,
+      tip = "Colours the number on a health bar by the health that is left. The bar itself keeps the colour the game gives it." }),
     pbOpt("BloodBarsDelay", "num", "Overhead health bar refresh delay", { default = 0.2, min = 0.05, max = 1.0, step = 0.05, fmt = secs }),
     pbOpt("AUTOREPAIRALL", "check", "Auto-repair when opening a store", { default = true }),
-    pbOpt("SHOWCLOCKTOOLTIP", "check", "Clock tooltip on minimap daylight icon", { default = false }),
+    pbOpt("SHOWCLOCKTOOLTIP", "check", "Clock tooltip on minimap daylight icon", { default = false, tip = O.CLOCK_TIP }),
     pbOpt("PLAYERINFOSAVEDATA", "check", "Save learned player class & level cache", { default = false }),
     {
       key = "more_pbinfo",
@@ -346,7 +355,7 @@ O.TABS = {
     pbOpt("CHATFRAMEHIDEPROGRESS", "check", "Hide crafting & gathering progress", { default = false }),
     pbOpt("CHATFRAMEHIDEPROGRESSGATHER", "check", "Hide gathering progress only", { default = false }),
     pbOpt("CHATFRAMESHOWPLAYERINFO", "check", "Show player class & level in chat", { default = true }),
-    pbOpt("TIMESTAMP", "check", "Show timestamps in chat", { default = true }),
+    pbOpt("TIMESTAMP", "check", "Show timestamps in chat", { default = false, tip = O.CLOCK_TIP }),
     pbOpt("TIMESTAMPNOTINCOMBATLOG", "check", "No timestamps in combat log", { default = true }),
     pbOpt("TimeStampFormat", "choice", "Timestamp format", { default = "%H:%M:%S", choices = O.TIMESTAMPS }),
     pbOpt("ThousandsSeparatorFormat", "choice", "Thousands separator", { default = ".", choices = O.SEPARATORS }),

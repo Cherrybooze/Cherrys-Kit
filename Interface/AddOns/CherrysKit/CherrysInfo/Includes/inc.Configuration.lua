@@ -4,6 +4,16 @@ pbInfo - Includes/inc.Configuration.lua
 	by p.b. a.k.a. novayuna
 	released under the Creative Commons License By-Nc-Sa: http://creativecommons.org/licenses/by-nc-sa/3.0/
 ]]
+-- Cherry's Kit: gives settings what it doesn't have yet. A table is copied: the setting may change, its default may not.
+local function fillUp(settings, defaults)
+	for k, v in pairs(defaults) do
+		if (settings[k] == nil) then
+			settings[k] = (type(v) == "table" and fillUp({}, v)) or v;
+		end;
+	end;
+	return settings;
+end;
+
 function pbInfo.Scripts.OnLoad()
 	pbInfo.DefaultSettings = {
 		["ENABLE"]  						= true,
@@ -54,7 +64,7 @@ function pbInfo.Scripts.OnLoad()
 		["CHATFRAMEHIDEPROGRESS"]			= false, -- changed: hide all progress messages
 		["CHATFRAMEHIDEPROGRESSGATHER"]		= false, -- added: hide ghatering only
 		["CHATFRAMESHOWPLAYERINFO"]			= true,
-		["TIMESTAMP"] 						= true,
+		["TIMESTAMP"] 						= false,
 		["TIMESTAMPNOTINCOMBATLOG"] 		= true,
 		["TimeStampFormat"] 				= "%H:%M:%S",
 		["ThousandsSeparatorFormat"]		= ".",
@@ -81,15 +91,14 @@ function pbInfo.Scripts.OnLoad()
 		["extraLanguage"] 					= false
 	};
     if (type(pbInfoSettings) ~= "table") then
-		pbInfoSettings = pbInfo.DefaultSettings;
-	else
---		pbInfoSettings = {};
-		for k, v in pairs(pbInfo.DefaultSettings) do
-			if (type(pbInfoSettings[k]) == "nil") then
-				pbInfoSettings[k] = v;
-			end;
-		end;
+		pbInfoSettings = {};
 	end;
+	-- Cherry's Kit: up to 1.0.4 "Show timestamps in chat" was on and did nothing (the game gives addons no clock). Now that
+	-- it works it starts switched off, once, so nobody's chat changes unasked.
+	if (not pbInfoSettings["CLOCKTIMESTAMPS"]) then
+		pbInfoSettings["CLOCKTIMESTAMPS"], pbInfoSettings["TIMESTAMP"] = true, false;
+	end;
+	fillUp(pbInfoSettings, pbInfo.DefaultSettings);
 	GameTooltip:SetBackdropTileAlpha(pbInfoSettings["GameTooltipAlpha"]);
 	GameTooltip:SetBackdropEdgeAlpha(pbInfoSettings["GameTooltipAlpha"]);
 
@@ -99,7 +108,7 @@ function pbInfo.Scripts.OnLoad()
 	
 	if (pbInfoSettings["PLAYERINFOSAVEDATA"]) then
 		SaveVariables("pbInfoPlayers");
-		pbInfo.PlayerDB.Players = pbInfoPlayers or {};
+		pbInfo.PlayerDB.Load(pbInfoPlayers);
 	end;
 	if (type(pbInfo.PlayerDB.Players[pbInfo.RealmName]) ~= "table") then
 		pbInfo.PlayerDB.Players[pbInfo.RealmName] = {};
@@ -299,14 +308,19 @@ function pbInfo.Config.Save()
 	pbInfoSettings["CASTINGBARHIDEDEFAULT"] 		= (pbInfoConfig_SettingCastingBarHideDefault:IsChecked() 			and true) or false;
 	
 	-- more tricky options
-	local alpha = 100 - tonumber(pbInfoConfig_SettingGameTooltipAlpha:GetText());
-	if (pbIsEmpty(alpha) or alpha < 0 or alpha > 100) then alpha = 100 end;
-	pbInfoSettings["GameTooltipAlpha"] = alpha / 100;
+	-- Cherry's Kit: a box that holds no usable number keeps what was set before
+	local transparency = tonumber(pbInfoConfig_SettingGameTooltipAlpha:GetText());
+	if (transparency and transparency >= 0 and transparency <= 100) then
+		pbInfoSettings["GameTooltipAlpha"] = (100 - transparency) / 100;
+	end;
 	
-	pbInfoSettings["BloodBarsDelay"] = math.floor(tonumber(pbInfoConfig_SettingBloodBarsDelay:GetValue()) * 100) / 100;
+	pbInfoSettings["BloodBarsDelay"] = math.floor(tonumber(pbInfoConfig_SettingBloodBarsDelay:GetValue()) * 100 + 0.5) / 100;
 	pbInfoSettings["QuestTrackerFontSizes"] = {pbInfoConfig_SettingQuestTrackerFontSizesTitle:GetValue(), pbInfoConfig_SettingQuestTrackerFontSizesQuestTitle:GetValue(), pbInfoConfig_SettingQuestTrackerFontSizesQuestItems:GetValue()};
 	
-	pbInfoSettings["ChatLogMaxLinesPerChat"] = tonumber(pbInfoConfig_SettingChatLogMaxLinesPerChat:GetText());
+	local lines = tonumber(pbInfoConfig_SettingChatLogMaxLinesPerChat:GetText());
+	if (lines and lines >= 1) then
+		pbInfoSettings["ChatLogMaxLinesPerChat"] = math.floor(lines);
+	end;
 	
 	local langId = UIDropDownMenu_GetSelectedID(pbInfoConfig_SettingExtraLanguage);
 	pbInfoSettings["extraLanguage"] = (langId > 1 and pbInfo.Languages[langId]) or false;
@@ -369,7 +383,6 @@ end;
 
 function pbInfo.LoadScripts()
 	pbInfo.BloodBars.Scripts.OnLoad();
-	pbInfo.ChatLog.Scripts.OnLoad();
 	pbInfo.Tooltip.Scripts.OnLoad();
 end;
 
@@ -430,11 +443,7 @@ function pbInfo.Config.Hide()
 	pbInfoConfig:Hide();
 end;
 function pbInfo.Config.Reset()
-	pbInfoSettings = {};
---[[	for k, v in pairs(pbInfo.DefaultSettings) do
-		pbInfoSettings[k] = v;
-	end; ]]
-	table.copy(pbInfoSettings, pbInfo.DefaultSettings);
+	pbInfoSettings = fillUp({["CLOCKTIMESTAMPS"] = true}, pbInfo.DefaultSettings);
 	pbInfo.Config.Scripts.OnLoad(pbInfoConfig);
 	pbInfo.Config.Save();
 end;

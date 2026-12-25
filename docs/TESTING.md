@@ -113,6 +113,29 @@ Reload the extension first; the page's sidebar says Version 1.4.6. `tests/test_g
 | GP4 | On a Windows with the Finnish region, log out of a character and open **Characters**. | *Last saved* reads like 2026-12-25 16:40, with a colon. |
 | GP5 | Start two game windows and press **Cascade game windows**. | Windows asks for permission once, then the windows line up. The next cascade doesn't ask. |
 
+## Whispers, clock, health numbers, tooltips and macro icons (Cherry's Info 1.0.5, not yet released)
+
+`tests/test_cinfo_chat.py`, `test_cinfo_tooltips.py`, `test_cinfo_settings.py` and `test_cinfo_parts.py` run the whole addon with its windows against a stand-in for the game (`tests/cinfo_client.py`), built after the client source: whisper windows that fade and close, bars over heads that the game writes again in every frame, and its lists of buffs, quests, NPCs and macros. The options are in `/cinfo`.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| CI1 | Whisper back and forth with somebody a few times, close the whisper window and open it again. | The whole talk is there, oldest line first, each line once, with your own lines. |
+| CI2 | Make a whisper window with a few lines small and open it again. Change any tick on the **Chat & Macros** tab and do it once more. | The same lines each time, none twice. |
+| CI3 | Start Chrome once with the extension. Tick **Show timestamps in chat** and try each **Timestamp format**. Tick **Clock tooltip on minimap daylight icon** and hover that icon. | New lines start with this PC's time. The tooltip shows the time, the part of the day and how long you have been online. |
+| CI4 | Restart Windows, start the game without Chrome and say something. | No time in front of the line, and no error. |
+| CI5 | With the health bars over monsters on, hover an unhurt monster, then hit one of the same kind and level. | The number on both bars reads like `1234 / 5678` and goes down with every hit. Another kind of monster keeps its percentage until you hover one at full health. |
+| CI6 | Tick **Overhead numbers fade green to red** and fight. Then untick it and **HP numbers on overhead health bars**. | The number goes from green to red. Unticked, the game's percentage is back. |
+| CI7 | Take a quest with (Group) behind its name and hover a monster it needs. | The quest's name, and under it the count: red at 0, then yellow, green when it is done. |
+| CI8 | Tick **Show player guild and title info** and keep the mouse on a player in a guild. | Guild and title come up within two seconds and stay. |
+| CI9 | Tick **Show Buff & Debuff IDs** and hover a buff and a debuff on you. Tick **Show Unit IDs in tooltips**, wait for the line in chat, then Reload UI. | Both tooltips show an ID. Chat says *Id update complete* once, and not again after the reload. |
+| CI10 | Tick **Show all client buffs and debuffs**. With several buffs on, right-click one in the middle right after another ran out. | The buff you clicked ends, and no other. |
+| CI11 | Type `/cq track` with an NPC's name in small letters, then in capitals. Set **Tracking list slot** to 7 and Ctrl+click a quest. | The NPC is tracked both times. The quest's NPC stands in the seventh place of the tracking list. |
+| CI12 | Open `/emi`, edit a macro and click its icon. Scroll **Default Icons** to both ends, pick the very first icon and save. | Every square has a picture. The macro and its button on the action bar show the icon you picked. |
+| CI13 | Press the button that deletes a macro, select another macro while the question is open, and confirm. Do the same with **Import** on a used slot. | The question names the macro, and that one is deleted or replaced, not the one selected later. |
+| CI14 | Put a macro with an extra icon on the action bar, Reload UI, then log out and in. | The button keeps its picture. |
+| CI15 | Pick one of the extra fonts for the quest tracker and go through **Font outline**. | No outline, a thin one and a thick one, as the words say. |
+| CI16 | Open pbInfo's own window with **Everything else pbInfo can do**, empty a number box and save. Then press **! Reset pbInfo !**. | The old number is still there. After the reset everything is as after the first install, with timestamps off. |
+
 ## Show all client buffs and debuffs (Cherry's Info 1.0.4, not yet released)
 
 `tests/test_cherrys_info_all_buffs.py` runs AllBuffs.lua, the options window and the XML pool with a simulated client whose effect list works like the client source (sprite/rolesprite.cpp): reading, rows, timers, one read per burst of events, no garbage while running, cancel, move and the counts of `/cinfo buffs`. The game's own buff frame names (PlayerBuffFrame, PlayerBuffButtonN, PlayerDebuffButtonN) are assumed from the kit's other code; `/cinfo buffs` reports what the client really has.
@@ -411,7 +434,7 @@ None of this has run in the game yet. The tests use a simulated client, and the 
 | I3 | Untick **Extended Macro Icons** and Reload UI, then tick it and Reload UI. | The game's macro window comes back, then the extended one. The tick stays as you left it. |
 | I4 | Type `/emi`, `/ti`, `/pbinfo` and `/php`. | The macro window, the Tooltips & IDs tab twice, and target health toggling. None says "not installed". |
 | I5 | On Target & World, press **Open pbInfo's window**, then **Move cast bar**, and **Move tooltip box**. | Each opens or moves as it says, and the tab comes back after a cast bar move. |
-| I6 | Open the page's **Macros** tab and the game's macro window on the same character, with no login needed for the page. Open **Default Icons** in each icon picker. | Each macro shows the same picture in both, and icon numbers match in both pickers. |
+| I6 | Open the page's **Macros** tab and the game's macro window on the same character, with no login needed for the page. Open **Default Icons** in each icon picker. | Each macro shows the same picture in both, and icon numbers match in both pickers, the first one being 0. |
 | I7 | Put a folder named `TooltipIds` with its old `TooltipIds.lua` in `AddOns`, and Reload UI. | Chat says Cherry's Info is off because of that folder, and its row says so too. |
 
 ## 0.11.115 Lighter addons
@@ -939,7 +962,7 @@ The richer editor has a higher fixed cost: the fixture retained approximately 0.
 - Cherry's Grid (1.1.3): use direct spells and ordinary macros with an enemy, party member, no target and the clicked member already targeted. Verify restoration, keep-target behavior, error recovery and preservation of occupied focus slots. On a client without FocusUnit, a stable unit ID should restore; an unaddressable old enemy should cause the action to be skipped with the old target intact. Check the explicit message if restoration fails or the old unit disappears, and test joining/leaving a raid with different saved profiles.
 - zBag (5.07-ck13): open the bank at low/high FPS and confirm updates remain about five per second while items still refresh promptly. Sort repeatedly, including identical stacks, swaps and attribute sorting; the necessary post-swap lookup rebuilds remain.
 - pbInfo (0.60-ck4): move rapidly between NPCs, players, gathering nodes and empty space with sticky/modified tooltips on and off. Check quest lines, displayed health and NPC learned maxima remain correct on the next update.
-- TooltipIds (1.0b3-ck3): hover buffs and debuffs — no chat lines; turn the addon off in the kit, reload, and check tooltips no longer add ID lines.
+- TooltipIds (1.0b3-ck4): hover buffs and debuffs — no chat lines; turn the addon off in the kit, reload, and check tooltips no longer add ID lines.
 - ZShop (1.2.0-ck4): click Daily and verify no mark before its valid link arrives. Test missing/failing openers, bad links and a timeout; all remain unmarked. Browser mode marks after a successful native API handoff, native mode only after its linked window shows. Copy mode, Home and Depot must not mark Daily. Check `/zshop unmark` and the clock/reset behavior; this mark never confirms a reward collection.
 - GlobalBank (1.4.6): remove a character in the helper window and confirm it disappears in game after the next import. With the Chrome extension, let one confirmation fail and check the helper is not restarted repeatedly.
 

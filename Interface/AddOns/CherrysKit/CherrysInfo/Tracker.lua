@@ -539,5 +539,8 @@ function T.HeadEnter(frame)
     GameTooltip:AddLine("Drag to move. /cq lock stops that.", 0.9, 0.9, 0.9)
   end
   GameTooltip:AddLine("Right-click or o: options   -: fold all", 0.9, 0.9, 0.9)
+  if Q.DailyText() then
+    GameTooltip:AddLine("Daily: how many daily quests you can still do today", 0.9, 0.9, 0.9)
+  end
   GameTooltip:Show()
 end

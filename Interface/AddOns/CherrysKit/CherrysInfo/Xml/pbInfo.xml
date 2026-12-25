@@ -33,7 +33,6 @@ pbInfo - Xml/pbInfo.xml
 					pbInfo.Scripts.OnLoad();
 					pbInfo.BloodBars.Scripts.OnLoad();
 					pbInfo.ChatFrame.Scripts.OnLoad();
-					pbInfo.ChatLog.Scripts.OnLoad();
 					pbInfo.Tooltip.Scripts.OnLoad();
 					
 					if (AddonManager) then
@@ -61,8 +60,7 @@ pbInfo - Xml/pbInfo.xml
 						pbInfo.MobDB.Update("target");
 					elseif (event == "UPDATE_MOUSEOVER_UNIT") then
 						pbInfo.Tooltip.Scripts.OnUpdate();
-					<!-- elseif ((event == "CHAT_MSG_WHISPER" or event == "CHAT_MSG_WHISPER_INFORM") and pbInfoSettings["CHATLOG"]) then -->
-					elseif (event == "CHAT_MSG_WHISPER" and pbInfoSettings["CHATLOG"]) then
+					elseif ((event == "CHAT_MSG_WHISPER" or event == "CHAT_MSG_WHISPER_INFORM") and pbInfoSettings["CHATLOG"]) then
 						pbInfo.ChatLog.Scripts.OnEvent(this, event, arg1, arg2);
 					elseif (event == "STORE_OPEN") then
 						if (pbInfoSettings["AUTOREPAIRALL"]) then

@@ -44,11 +44,14 @@ class PbInfoFrameUpdateTests(unittest.TestCase):
           widget("pbInfoCastingBar_Display", false)
           DEFAULT_CHAT_FRAME = {AddMessage = function() end}
           SlashCmdList = {}
-          rebuilds = 0
+          function UnitExists() return true end
+          function UnitLevel() return 50 end
+          rebuilds, sticks, different = 0, 0, false
           pbInfo = {CastingBar = {}, Tooltip = {Scripts = {OnUpdate = function()
             rebuilds = rebuilds + 1
             if GameTooltipTextLeft1.text == "Mob" then GameTooltipTextLeft1.text = "Mob - Elite" end
-          end}}, Version = "test"}
+          end}, Stick = function() sticks = sticks + 1 end,
+          Changed = function() local was = different; different = false; return was end}, Version = "test"}
           pbInfoSettings = {ENABLE = true, CASTINGBARHIDEDEFAULT = true, CASTINGBARSHOWCASTTIME = true}
         ''')
         self.lua.execute((PBINFO / "pbInfoKit.lua").read_text(encoding="utf-8-sig"))
@@ -57,7 +60,7 @@ class PbInfoFrameUpdateTests(unittest.TestCase):
         self.lua.globals().handlerSource = scripts(xml_name, frame_name)[script]
         return self.lua.eval(f'assert(loadstring("local {args} = ...\\n" .. handlerSource))')
 
-    def test_tooltip_rebuilds_ten_times_a_second_and_at_once_for_a_new_tooltip(self):
+    def test_tooltip_rebuilds_for_a_new_tooltip_for_a_change_and_once_a_second(self):
         tick = self.handler("pbInfo.xml", "pbInfoTooltipTimer", "OnUpdate", "this, elapsedTime")
         self.lua.globals().tick = tick
         self.lua.execute('''
@@ -67,10 +70,12 @@ class PbInfoFrameUpdateTests(unittest.TestCase):
           GameTooltip.shown = true; GameTooltipTextLeft1.text = "Mob"
           frames(1)
           assert(rebuilds == 1, "a tooltip that opens is set up at once")
-          frames(5)
-          assert(rebuilds == 1, "pbInfo's own first line change must not cause another rebuild")
-          frames(2)
-          assert(rebuilds == 2, "live numbers refresh after 0.1 s, got " .. rebuilds)
+          frames(30)
+          assert(rebuilds == 1, "nothing changed, and pbInfo's own first line change is no reason for another rebuild")
+          assert(sticks >= 4, "its fixed position is kept all the time, got " .. sticks)
+          different = true
+          frames(7)
+          assert(rebuilds == 2, "other numbers show within 0.1 s, got " .. rebuilds)
           GameTooltipTextLeft1.text = "Item"
           frames(1)
           assert(rebuilds == 3, "a tooltip whose first line changed is set up at once")
@@ -78,7 +83,7 @@ class PbInfoFrameUpdateTests(unittest.TestCase):
           assert(rebuilds == 4, "a tooltip that opens again is set up at once")
           rebuilds = 0
           frames(625)
-          assert(rebuilds >= 80 and rebuilds <= 100, "10 seconds of frames gave " .. rebuilds .. " rebuilds")
+          assert(rebuilds >= 9 and rebuilds <= 10, "10 seconds without a change gave " .. rebuilds .. " rebuilds")
         ''')
 
     def test_tooltip_timer_without_the_kit_glue_still_works(self):
@@ -150,7 +155,7 @@ class PbInfoFrameUpdateTests(unittest.TestCase):
 
 
 class PlayerSearchTests(unittest.TestCase):
-    def test_hovering_an_unknown_player_searches_at_most_once_a_second(self):
+    def test_hovering_a_player_searches_once_a_minute_and_players_once_a_second(self):
         lua = LuaRuntime(unpack_returned_tuples=True)
         lua.execute('''
           now = 10
@@ -162,18 +167,23 @@ class PlayerSearchTests(unittest.TestCase):
             PlayerDB = {Players = {Realm = {}}}, RealmName = "Realm",
             Original = function(_, fn) return fn end, MarkOurs = function(fn) return fn end}
         ''')
-        lua.execute((PBINFO / "Includes/inc.Tooltip.lua").read_text(encoding="utf-8-sig"))
+        for name in ("inc.PlayerDB.lua", "inc.Tooltip.lua"):
+            lua.execute((PBINFO / "Includes" / name).read_text(encoding="utf-8-sig"))
         lua.execute('''
-          for i = 0, 11 do
-            now = 10 + i * 0.25
-            pbInfo.Tooltip.getPlayerInfo("Stranger", "Mage", 50, "", 0)
+          local function hover(name, seconds)
+            for i = 1, seconds * 10 do now = now + 0.1; pbInfo.Tooltip.getPlayerInfo(name, "Mage", 50, "", 0) end
           end
-          assert(searches == 3, "3 seconds of refreshes searched " .. searches .. " times")
-          pbInfo.PlayerDB.Players.Realm.Friend = {_time = now}
+          hover("Stranger", 30)
+          assert(searches == 1, "a player the search doesn't find was searched " .. searches .. " times")
+          hover("Stranger", 40)
+          assert(searches == 2, "and once more after a minute, not " .. searches)
           searches = 0
-          now = now + 5
-          assert(pbInfo.Tooltip.getPlayerInfo("Friend", "Mage", 50, "", 0)._time ~= nil)
-          assert(searches == 0, "a known player is not searched")
+          for i = 1, 50 do now = now + 0.1; pbInfo.Tooltip.getPlayerInfo("Player " .. i, "Mage", 50, "", 0) end
+          assert(searches == 5, "5 seconds over a crowd searched " .. searches .. " times")
+          pbInfo.PlayerDB.Get("Friend")._time = now
+          searches = 0
+          hover("Friend", 50)
+          assert(searches == 0, "a player found a moment ago is not searched")
         ''')
 
 

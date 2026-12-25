@@ -171,7 +171,7 @@
         },
         {
           "package": "CherrysInfo",
-          "for": "the macro window's Import button brings in macros from the page's library, and the page shows its extra macro icons"
+          "for": "the macro window's Import button brings in macros from the page's library, the page shows its extra macro icons, and its chat timestamps get the real time from the Chrome extension"
         }
       ],
       "kit_file": "GlobalBank/GlobalBankUI.lua",
@@ -376,7 +376,7 @@
         },
         {
           "package": "GlobalBank",
-          "for": "the macro window's Import button lists its macro library"
+          "for": "the macro window's Import button lists its macro library, and chat timestamps and the clock tooltip get the real time from its Chrome extension"
         }
       ]
     },

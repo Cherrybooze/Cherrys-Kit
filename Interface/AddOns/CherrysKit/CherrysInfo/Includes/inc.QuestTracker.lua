@@ -281,7 +281,7 @@ function pbInfo.QuestTracker.CheckDailyQuests(msg)
 end
 
 function pbInfo.QuestTracker.ShowOnWorldmap(npc)
-	if (not pbIsEmpty(npc["mapId"], true)) then
+	if (npc["mapId"] and npc["mapId"] ~= 0) then -- false: the game names no NPC for the quest
 		WorldMapFrame:Show();
 		WorldMap_SelectMapMenu_OnClick({arg1 = "SelectZone", value = npc["mapId"], })
 		local width, height = WorldMapViewFrame:GetSize();
@@ -354,8 +354,8 @@ function pbInfo.QuestTracker.GetCategoryName(questName)
 			if (item.type == 0) then
 				categoryname = GetQuestCatalogInfo(item.id);
 			else
-				local _, _, name = GetQuestInfo(item.id);
-				if (string.match(name, questName) ~= nil) then
+				local _, _, name = GetQuestInfo(item.id); -- with the kind of quest behind some: "Name (Kind)"
+				if (name and (name == questName or string.find(name, questName .. " (", 1, true) == 1)) then
 					return categoryname;
 				end;
 			end;
