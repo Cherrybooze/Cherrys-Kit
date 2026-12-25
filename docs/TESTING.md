@@ -21,9 +21,20 @@ Install the Full ZIP into the game's Interface/AddOns folder, merge CherrysKit, 
 | # | Do this | Expected |
 | --- | --- | --- |
 | RL1 | Make an aura with a **Custom Lua** check (`return true`), export it, delete it and import the code. | Chat says it came with Lua that stays off. The aura doesn't show, and its line in the list says its Lua is off. |
-| RL2 | Open that aura. | Its Lua is open in the field editor with **Allow its Lua** under it, and a red line under the preview explains it. After a click on the button the aura shows, and the line is gone. |
+| RL2 | Open that aura. | Its Lua is open in the field editor with **Allow its Lua** under it, and a red line at the bottom left of the window explains it. After a click on the button the aura shows, and the line is gone. |
 | RL3 | Import a code without Lua, for example an exported Present buff aura. | It works at once, with no extra line in chat. |
 | RL4 | Open an aura in the editor, change its description without saving, close the window, `/rwa unlock`, drag the aura, `/rwa lock`. Open it again and save. | The aura stays where you dragged it, and the new description is saved. |
+
+## Encrypted channels and the chat's font size (Cherry's Chat 0.11.6, not yet released)
+
+`tests/test_chat_sizes_and_crypt.py` runs these in the simulated client: sending to numbered channels with a language given, opening lines per channel, typed locks, text sizes per window (rows, wrapping, clicks, emoji pictures), an emoji at the start of a row, and saved sizes while the addon is off.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| CS1 | Join the same custom channel on two characters with Cherry's Chat (two clients, or a friend). On both, type the same key for that channel number in `/cchat`, then talk in it. | Both read normal text with a lock in front. A character without the key sees scrambled letters. |
+| CS2 | From a character without the key, type a lock emoji or `:lock:` and some text in that channel. | On the characters with the key it shows as `(lock)`, not as the lock picture. |
+| CS3 | `/cchat` > **Font size** + and - a few times, with "All windows" on and then off. | The text you read grows and shrinks with each click; lines wrap at the window's edge; emoji pictures keep the text's size; item links still answer where they are drawn. |
+| CS4 | Send a message that starts with an emoji in Party and one long enough to wrap, with an emoji at the start of its second row. | The pictures sit at the start of the text, not further right. |
 
 ## Show all client buffs and debuffs (Cherry's Info 1.0.4, not yet released)
 

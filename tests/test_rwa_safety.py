@@ -110,7 +110,7 @@ class SafetyTests(unittest.TestCase):
         ''')
         self.h.tick()
         editor = self.lua.globals().RWA.UnifiedEditor
-        self.assertIn("came with Lua, which is off", editor.validation.text)
+        self.assertIn("Its Lua came with a share code and is off", editor.validation.text)
         allow = next(w for w in self.lua.globals().fixtureWidgets.values()
                      if w.text == "Allow its Lua" and w.IsVisible(w))
         self.assertEqual(self.value("ran"), 0)
@@ -118,7 +118,7 @@ class SafetyTests(unittest.TestCase):
         self.ticks()
         self.assertGreater(self.value("ran"), 0)
         self.assertFalse(allow.IsVisible(allow) and allow.text == "Allow its Lua")
-        self.assertNotIn("came with Lua", editor.validation.text)
+        self.assertEqual(editor.validation.text, "")
         self.assertEqual(self.errors(), [])
 
     def test_custom_lua_cannot_reach_the_blocked_functions_another_way(self):

@@ -1866,7 +1866,7 @@ function Rules.CheckResult(data,check,result,snapshot)
   if check.sourceId and not snapshot[check.sourceId] then return nil end
   return match(check,snapshot,result)
 end
-Rules.HELD_TEXT="This aura came with Lua, which is off. Read it in the field editor, then press Allow its Lua if you trust the sender."
+Rules.HELD_TEXT="Its Lua came with a share code and is off. Read it, then press Allow its Lua if you trust the sender."
 function Rules.PreviewExplanation(data,result,snapshot,prepared,gates)
   if data.enabled==false then return "Disabled","Turn on this aura to display it." end
   if gates==false then return "Not loaded","The aura's Load restrictions do not match." end
