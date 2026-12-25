@@ -36,7 +36,19 @@ Built for players with many characters and bank alts. Each character saves a sma
 
 **Administrator task.** The task behind **Cascade game windows** starts Python without your user account's own Python settings and packages, so another program can't add its code there. Windows asks for permission once more, at the next cascade. The Addons page finds folders by the name they have on the disk only.
 
-These have tests for the page, the helper and a real Chrome; they still need a check on Windows.
+**The end of a session is saved.** Gold and mail of the last seconds are written when the game saves, also when the server ends the session (a kick, a lost connection), where nothing was written before. The bank is read at every logout and when you close its window: the game doesn't say when an item moves inside it, so a move could be missing. When another addon had added its own step to *Log out* after Global Bank, the two could call each other without end after a Reload UI, and the game hung at the logout. Each step runs once now, and Global Bank's is still there after a logout you called off.
+
+**Every character keeps its own.** Two characters with one name on two servers share a save file, and after switching from one to the other in the same game window the second one's snapshot replaced the first's. A character that had never opened a mailbox got the mailbox and the sent mail of the character before it. With Global Bank switched off in `/ck`, the last character's data went into the next one's file. Notes and removed entries of two characters with one name are kept apart, too.
+
+**Mail as it is.** The mailbox is read again when you leave it, so mail that you opened, returned or deleted is right, and taking many mails reads it once at the end instead of after each one. Rubies no longer count as gold. A mail that the game refuses at once (to yourself, or while the last one is on its way) isn't listed as sent any more, and the second try after a failed mail is listed with its gold, C.O.D. and items.
+
+**Lighter.** A snapshot takes about a sixth of the time it took, because an item that is still the same isn't read again. With the window closed it waits until a fight is over. Gold is written a few seconds later instead of at every kill, and tooltips are read a few at a time, without closing the game's own comparison tooltips. With 250 full characters the open window takes a fifth of the memory it took, and gives it back when you close it.
+
+**In the window.** Opening it draws the list once instead of three or four times. When the grid scrolls under the mouse, the tooltip changes with it. While you search, the window stays on the tab you chose and where you scrolled to when your bags change, and small letters find names that start with *Ä*, *Ö*, *Ü* or *É*. With more than 300 removed entries, the oldest go, not the first ones of the alphabet. `/gb probe` stopped with an error at its second line, and is complete again.
+
+**Tooltips on the page show a set's pieces.** The text of a set item ended before that list. It is complete once the character was logged in with this version.
+
+The page and the helper have tests, and ran in a real Chrome; they still need a check on Windows. What changed in game ran only in a simulated client so far; its checks are GB1 to GB12 in [TESTING.md](https://github.com/Cherrybooze/Cherrys-Kit/blob/main/docs/TESTING.md).
 
 ## Updated in 1.6.15
 
@@ -252,7 +264,7 @@ Characters the helper no longer exports disappear from the window right away ins
 - **Right-click a row**: Copy name, Add/Edit note, or Remove an entry you no longer need (it comes back if that character logs in again).
 - **Resizable window**: drag the bottom right corner. Every character shares the size; `/gb size reset` goes back to the default.
 - **Global Bank button** on the backpack, and just above zBag's one-bag window.
-- Snapshots are taken at login, after your bags or gold change, and when you open the bank; gold is saved the moment it changes.
+- Snapshots are taken at login and logout, a few seconds after your bags or gold change, and when you close the bank. During a fight they wait until it's over.
 - Handles hundreds of characters (lists scroll, data is kept compact).
 - **Never uses the shared SaveVariables.lua**, so it works when you keep that file read-only. Only each character's own save file is used.
 

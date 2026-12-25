@@ -85,6 +85,7 @@ Install the Full ZIP into the game's Interface/AddOns folder, merge CherrysKit, 
 | Z16 | Loot a few monsters with the bag open. | New items show within a moment, and the count of stacks follows. |
 | Z17 | Type `/zb`, `/zb` again, and `/zb help`. | The settings open and close, then chat lists the commands. |
 | Z18 | Drag the bag and the one bank by their edges, Reload UI. | Both are where you left them. |
+| Z19 | On a German, French or Spanish client, type a name that starts with an accented letter in small letters into the bag's search, then into the bank's (such as *öl*). | The item is found in both. |
 
 ## Saved settings, tick boxes and texts (AuctionHouse 6.2.7, Mail Mod ck19, zBag ck23, ZShop ck7, LogNextChar 1.4.2, Cherry's Info 1.0.5, not yet released)
 
@@ -112,6 +113,25 @@ Reload the extension first; the page's sidebar says Version 1.4.6. `tests/test_g
 | GP3 | Unlock **Gameforge accounts** and change a note. | The line under the list doesn't say that the helper's folder didn't take its copy. `Interface\GlobalBankHelper\GameforgeAccounts.json` has the new time. |
 | GP4 | On a Windows with the Finnish region, log out of a character and open **Characters**. | *Last saved* reads like 2026-12-25 16:40, with a colon. |
 | GP5 | Start two game windows and press **Cascade game windows**. | Windows asks for permission once, then the windows line up. The next cascade doesn't ask. |
+
+## Logout, bank, mail and the window in game (Global Bank 1.6.16, not yet released)
+
+`tests/test_globalbank_session.py` plays whole sessions against a stand-in for the game's characters, bags, bank, mailbox, save files and logout (`tests/gbank_client.py`), built after the client source. Keep the helper running, and look at the result from another character's `/gb` or on the Chrome page.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| GB1 | Open the bank, move an item to another place in it, close the window and log out right away. | The item shows in its new slot. |
+| GB2 | Loot something and log out within two seconds. | The loot and the gold are there. |
+| GB3 | Press **Log out**, then **Cancel**. Move an item to the bank, close the game with Alt + F4. | The item shows in the bank. |
+| GB4 | Loot something, wait five seconds, and cut the connection (unplug the cable or switch Wi-Fi off). | The loot and the gold are there. |
+| GB5 | Fight for a minute with loot in between, with the window closed. Do it once with `/gb` open. | Closed: `/gb`, opened after the fight, has everything. Open: it follows while you fight. |
+| GB6 | With two characters of one name on two servers: log in one, switch to the other in the same game window, log out. | Both are in the list, each with its own bags, gold and note. |
+| GB7 | Log in a character that has mail, then switch to one that never opened a mailbox, and log out. | On the page's **Mail**, the second has no mailbox and no sent mail. |
+| GB8 | Open a mailbox, delete one mail, return another, close it and log out. | **Mail** lists neither. |
+| GB9 | Send gold to a name that doesn't exist. Correct the name and send again. | **Mail** lists one sent mail, with that gold. |
+| GB10 | Open `/gb` on a full bank, hold the mouse over an item and turn the wheel. Then search for something, click the other tab, and move an item in your bags. | The tooltip changes with the item under the mouse. The window stays on the tab you clicked. |
+| GB11 | Put a few pieces of gear from the bank into your bags. Hover one at once, so that the comparison with what you wear shows, and keep the mouse there for ten seconds. | The comparison stays open. |
+| GB12 | Type `/gb probe`. | 14 lines, down to *saved in your character's save file*, and no error. |
 
 ## Whispers, clock, health numbers, tooltips and macro icons (Cherry's Info 1.0.5, not yet released)
 
@@ -281,6 +301,8 @@ The tests use throwaway game folders and local release folders; none of this has
 | UM40 | On a German client, open every page, the settings and `/umm help`. | Everything of the modern window, the settings and `/umm` is in German, and no button or line is cut off. On an English client all of it is English. |
 | UM41 | Open `/umm`, change a preset without saving, then press Escape; change it again and press Enter. Type `/umm gold 5 2 -`, `/umm gold 1.250.000`, `/umm inboxgold off`, `/umm askreturn off`, and each with `on`. Drag the window by its title bar. | Unsaved changes are named in yellow; Escape puts the old amount back, Enter saves. The commands say what is set now, and the open window follows. The window moves and has the mail window's look. |
 | UM42 | Update only Ultimate Mail Mod (its folder from the addon's own ZIP) in a kit whose hub is still 0.4.35. Restart the game. | The mail window and `/umm` open as they should: the addon needs no newer hub. |
+| UM43 | Move `CherrysKit\zBag` out of AddOns for a moment and restart the game. Open a mailbox. | The mail window opens, and `/umm` works. |
+| UM44 | On **Compose**, send 1 gold to a name that doesn't exist. Press the broom, write a mail to an alt with a text and no gold, and send it. | The first fails. The alt gets the second without any gold. |
 
 ## Busy save files and missed logouts (Global Bank 1.6.10, not yet released)
 

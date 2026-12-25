@@ -221,7 +221,7 @@ def main():
     lines.append('''		</Frames>
 		<Scripts>
 			<OnShow>GlobalBank.SafeShow();</OnShow>
-			<OnHide>GlobalBank.CloseMenu(); GlobalBank.NoteCancel(); GlobalBank.GripUp(); GlobalBank.HideTips();</OnHide>
+			<OnHide>GlobalBank.OnHide();</OnHide>
 			<OnMouseDown>this:StartMoving();</OnMouseDown>
 			<OnMouseUp>this:StopMovingOrSizing();</OnMouseUp>
 			<OnMouseWheel>GlobalBank.OnWheel("list", delta or arg1);</OnMouseWheel>

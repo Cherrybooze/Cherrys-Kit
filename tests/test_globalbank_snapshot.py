@@ -403,28 +403,32 @@ class GlobalBankSnapshotTests(unittest.TestCase):
           SendMail=function(to, subject, body) sent[#sent+1]=to end
           SetSendMailMoney=function() end
           SetSendMailCOD=function() end
+          CloseMail=function() MAILS={} end
         """)
         lua.execute(SOURCE.read_text(encoding='utf-8'))
         lua.execute("""
           os.time=function() return 1800000000 end
           UnitName=function() return 'Example' end
-          GlobalBank.started=true
+          GlobalBank.OnEvent('VARIABLES_LOADED')
           MAILS={{nil, 'Alt', 'Gold', false, 'copper', 5000, 1.5, 0, 0, true, false},
                  {nil, 'Shop', 'Gems', false, 'account', 30, 0.25, 0, 0, false, false},
                  {nil, 'Trader', 'Pay me', true, 'copper', 900, 2, 0, 1, false, true}}
           GetInboxNumItems=function() return #MAILS end
-          GetInboxHeaderInfo=function(i) return unpack(MAILS[i]) end
+          GetInboxHeaderInfo=function(i) if arrived then return unpack(MAILS[i]) end end
           GetSendMailMultiItemEnable=function() return false end
           GetSendMailItem=function() return 'Herb', 'icon', 3 end
+          clockNow=100
+          GetTime=function() return clockNow end
           GlobalBank.OnEvent('MAIL_SHOW')
+          GlobalBank.OnUpdate(3)
         """)
+        self.assertIsNone(lua.eval('GlobalBank.mailbox'), "the list is still on its way")
+        lua.execute("arrived=true; GlobalBank.OnEvent('MAIL_INBOX_UPDATE'); for _ = 1, 9 do GlobalBank.OnUpdate(1) end")
         self.assertEqual(lua.eval('GlobalBank_Mail'),
             'I~1800000000~3`N~Alt~Gold~5000~0~0~0~2160~`N~Shop~Gems~0~30~0~0~360~u`N~Trader~Pay me~0~0~900~1~2880~ur')
         # Money set just before SendMail goes with it, once the server says it went; the list is written once the
         # burst of mail is over (or the mailbox closes, or the game saves)
         lua.execute("""
-          clockNow=100
-          GetTime=function() return clockNow end
           SetSendMailMoney(250000, 0)
           SendMail('Bank~1', 'Some gold', '')
           GlobalBank.OnEvent('MAIL_SEND_SUCCESS')
@@ -433,7 +437,7 @@ class GlobalBankSnapshotTests(unittest.TestCase):
         self.assertFalse(lua.eval('GlobalBank_Mail').endswith('Herb x3~1~Herb**3*icon*0*0**'))
         lua.execute('GlobalBank.OnUpdate(6)')
         self.assertTrue(lua.eval('GlobalBank_Mail').endswith('`O~1800000000~Bank1~Some gold~250000~0~0~Herb x3~1~Herb*n:Herb*3*icon*0*0**'))
-        # A mail that failed isn't kept, and its money doesn't carry over to the next one, sent 10 s later: same send
+        # A mail that failed isn't kept. The game keeps its money for the next one, sent 10 s later: same send
         lua.execute("""
           SetSendMailMoney(7, 0)
           SendMail('Other', 'No', '')
@@ -442,28 +446,31 @@ class GlobalBankSnapshotTests(unittest.TestCase):
           clockNow=110
           SendMail('Other', 'Letter', '')
           GlobalBank.OnEvent('MAIL_SEND_SUCCESS')
-          GlobalBank.OnEvent('MAIL_CLOSED')
+          CloseMail()
         """)
-        self.assertTrue(lua.eval('GlobalBank_Mail').endswith('`O~1800000000~Other~Letter~0~0~0~~1~'))
-        self.assertEqual(lua.eval('#GlobalBank.mailSent'), 2)
-        # The mailbox closed: the next mail is a new send
-        lua.execute("SendMail('Other', 'Later', ''); GlobalBank.OnEvent('MAIL_SEND_SUCCESS'); GlobalBank.Flush()")
+        self.assertTrue(lua.eval('GlobalBank_Mail').endswith('`O~1800000000~Other~Letter~7~0~0~~1~'))
+        self.assertEqual(lua.eval('GlobalBank_Mail').count('`O~'), 2)
+        # At the next visit to the mailbox a new send starts
+        lua.execute("GlobalBank.OnEvent('MAIL_SHOW'); SendMail('Other', 'Later', ''); GlobalBank.OnEvent('MAIL_SEND_SUCCESS'); GlobalBank.Flush()")
         self.assertTrue(lua.eval('GlobalBank_Mail').endswith('`O~1800000000~Other~Later~0~0~0~~2~'))
         # Only the newest are kept, and they come back after a reload
         lua.execute("""
           for i = 1, 2405 do SendMail('Alt', 'n' .. i, ''); GlobalBank.OnEvent('MAIL_SEND_SUCCESS') end
           GlobalBank.SaveMail()
+          saved=GlobalBank_Mail
           GlobalBank.LoadMail()
+          GlobalBank.SaveMail()
         """)
-        self.assertEqual(lua.eval('#GlobalBank.mailSent'), 2400)
-        self.assertEqual(lua.eval('GlobalBank.mailSent[2400].subject'), 'n2405')
-        self.assertEqual(lua.eval('GlobalBank.mailSent[2400].send'), 2)
-        self.assertEqual(lua.eval('#GlobalBank.mailbox.list'), 3)
-        self.assertTrue(lua.eval('GlobalBank.mailbox.list[3].returned'))
-        self.assertEqual(lua.eval('GlobalBank.SerializeMail()'), lua.eval('GlobalBank_Mail'))
+        saved = lua.eval('saved')
+        self.assertEqual(lua.eval('GlobalBank_Mail'), saved)
+        self.assertEqual(saved.count('`O~'), 2400)
+        self.assertEqual(saved.split('`O~')[1], '1800000000~Alt~n6~0~0~0~~2~')
+        self.assertTrue(saved.endswith('`O~1800000000~Alt~n2405~0~0~0~~2~'))
+        self.assertTrue(saved.startswith('I~1800000000~3`N~Alt~Gold~'))
+        self.assertEqual((lua.eval('GlobalBank.mailbox.mails'), lua.eval('GlobalBank.mailbox.gold'), lua.eval('GlobalBank.mailNumber')), (3, 5000, 2))
         # Records from before send numbers still read and save as they were
-        lua.execute("GlobalBank_Mail='O~5~Alt~Old~1~0~0~Herb'; GlobalBank.LoadMail()")
-        self.assertEqual(lua.eval('GlobalBank.SerializeMail()'), 'O~5~Alt~Old~1~0~0~Herb')
+        lua.execute("GlobalBank_Mail='O~5~Alt~Old~1~0~0~Herb'; GlobalBank.LoadMail(); GlobalBank.SaveMail()")
+        self.assertEqual(lua.eval('GlobalBank_Mail'), 'O~5~Alt~Old~1~0~0~Herb')
 
     def test_sent_mail_keeps_its_items_stats_and_the_clock_time(self):
         lua = LuaRuntime(unpack_returned_tuples=True)
@@ -478,7 +485,7 @@ class GlobalBankSnapshotTests(unittest.TestCase):
           os=nil
           CherrysClock={UTC=function() return 1800000123.6 end}
           GetTime=function() return 5 end
-          GlobalBank.started=true
+          GlobalBank.OnEvent('VARIABLES_LOADED')
           NAMES={Sys511040_name='Genius I', Sys511904_name='Devour V', Sys520074_name='Quick II', Sys500102_name='Wisdom V'}
           TEXT=function(key) return NAMES[key] or key end
           LINKS={[12]='|Hitem:34182 3 74000a5f cfa0cc40 0 0 7ef8a 0 0 0 251c 967d|h|cffc805f8[Craft Crystal Staff]|r|h',
@@ -494,11 +501,11 @@ class GlobalBankSnapshotTests(unittest.TestCase):
           ClickSendMailItemButton(2); SLOTS[2]={'Mana Stone Tier 6', 'interface/icons/power stone', 2}
           SendMail('Alt', 'Gear', '')
           GlobalBank.OnEvent('MAIL_SEND_SUCCESS')
-          mail=GlobalBank.mailSent[1]
         """)
-        self.assertEqual(lua.eval('mail.time'), 1800000123)
-        self.assertEqual(lua.eval('mail.items'), 'Craft Crystal Staff, Mana Stone Tier 6 x2')
-        self.assertEqual(lua.eval('mail.details'),
+        mail = lua.eval('GlobalBank.mailNew[1]').split('~')
+        self.assertEqual(mail[1], '1800000123')
+        self.assertEqual(mail[7], 'Craft Crystal Staff, Mana Stone Tier 6 x2')
+        self.assertEqual(mail[9],
             'Craft Crystal Staff*213378*1*interface/icons/wp_staff*0*0*Genius I;Devour V*Quick II^Mana Stone Tier 6*202845*2*interface/icons/power stone*0*0*Wisdom V*')
         # The send slots are forgotten once the mail went
         self.assertIsNone(lua.eval('GlobalBank.mailAttached[1]'))
@@ -507,6 +514,7 @@ class GlobalBankSnapshotTests(unittest.TestCase):
         lua = LuaRuntime(unpack_returned_tuples=True)
         lua.execute(SOURCE.read_text(encoding='utf-8'))
         lua.execute("""
+          UnitName=function() return 'Example' end
           GlobalBank_Char='GB1~Example~Mage~10~0~0~0~0~x`S~Kerub'
           GlobalBank_Mail='I~5~0'
           server='Aynara'
@@ -525,7 +533,7 @@ class GlobalBankSnapshotTests(unittest.TestCase):
         """)
         self.assertEqual(lua.eval('GlobalBank_Mail'), 'I~5~0')
         self.assertEqual(lua.eval('GlobalBank_MailOthers.Aynara'), 'O~9~Alt~Hi~0~0~0~')
-        self.assertEqual(lua.eval('GlobalBank.mailbox.time'), 5)
+        self.assertEqual(lua.eval('GlobalBank.mailbox.text'), 'I~5~0')
 
     def test_known_mailbox_without_os_table_still_saves(self):
         # This client has no os table; reading the mailbox's date once stopped every snapshot.
