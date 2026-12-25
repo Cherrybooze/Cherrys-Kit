@@ -675,6 +675,7 @@ function Wn.Draw(i)
   if (Wn.shownSize[i] or Wn.FONT) ~= size then
     Wn.shownSize[i] = size
     for slot = 1, Wn.MAX_LINES do
+      try(line(i, slot), "SetText", "") -- the client draws a text the line already has in the old size
       try(line(i, slot), "SetFontSize", size)
     end
   end

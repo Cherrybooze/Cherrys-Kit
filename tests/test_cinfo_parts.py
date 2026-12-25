@@ -267,6 +267,26 @@ class TrackerTests(unittest.TestCase):
         game.run('runScript(CQ_Head, "OnEnter")')
         self.assertIn("Daily: how many daily quests you can still do today", game.tooltip)
 
+    def drawn(self, game, *labels):
+        return [game.eval(f"CQ_{label}.drawn") for label in labels]
+
+    def test_a_new_font_size_shows_at_once(self):
+        game = Game(setup=self.QUESTS)
+        game.seconds(1)
+        labels = ("HeadTitle", "Row1Title", "Row2Title", "Row1Text", "Row2Text")
+        self.assertEqual(self.drawn(game, *labels), [13, 13, 13, 11, 11])
+        options = game.g.CherrysQuests.Options
+        options.Click(game.option("quests", "Quest name size"), "plus")
+        options.Click(game.option("quests", "Objective size"), "minus")
+        self.assertEqual(self.drawn(game, *labels), [14, 14, 14, 10, 10])
+
+    def test_a_quest_taken_later_has_the_chosen_size_too(self):
+        game = Game(saved={"CherrysQuests_DB": {"settings": {"titleSize": 20, "textSize": 15}}}, setup=self.QUESTS + "; TRACKED = { 1 }")
+        game.seconds(1)
+        game.run("TRACKED = { 1, 2 }; SendEvent('RESET_QUESTTRACK')")
+        game.seconds(1)
+        self.assertEqual(self.drawn(game, "Row1Title", "Row2Title", "Row2Text"), [20, 20, 15])
+
     def test_the_older_tracker(self):
         game = Game(settings={"QUESTTRACKER": True}, saved={"CherrysQuests_DB": {"settings": {"shown": False}}}, setup=self.QUESTS)
         game.seconds(2)

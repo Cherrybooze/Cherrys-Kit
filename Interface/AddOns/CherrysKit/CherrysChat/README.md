@@ -25,7 +25,7 @@ Cherry's Chat draws the text of every chat window itself, on top of the game's o
 
 **Encrypted channels.** A message to a numbered channel with a key could go out as normal text, because Cherry's Chat read the language as the channel's number. It now uses the channel's own number for sending and reading, so a line is opened only with the key of the channel it came in on. While you have a key set, a lock that someone types in a normal message shows as `(lock)`, so only decrypted lines carry the lock.
 
-**Font size changes the chat you see.** Until now the setting only changed the game's own chat underneath. Rows, line breaks, emoji pictures and clicks follow the size of each window. A size you chose earlier shows after this update; `/cchat reset` goes back to 14.
+**Font size changes the chat you see.** Until now the setting only changed the game's own chat underneath. Rows, line breaks, emoji pictures and clicks follow the size of each window, and the lines that are already there change with it. A size you chose earlier shows after this update; `/cchat reset` goes back to 14.
 
 **Also fixed.** An emoji at the start of a row is drawn there, not about 87 units further right. With Cherry's Chat switched off in `/ck`, its saved window sizes are no longer put on the game's chat at the second and later loading screens. An emoji that arrives in two halves shows as its picture in every channel. All of this has simulated-client coverage and still needs an in-game check.
 

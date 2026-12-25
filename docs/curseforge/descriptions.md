@@ -417,7 +417,7 @@ zBag 5.07 by adisadicul, updated for Cherry's Kit.
 
 ## Recent changes
 
-- **5.07-ck23**: the *Always Sell* and *Never Sell* list is kept after every logout, each character has its own, and *Never Sell* always wins. Quick sell's *Don't sell if* options hold for every item and in every language, and bags that the window doesn't show are left alone. Alt + right click never deletes while its box is empty. Sorting full bags leaves no gap. Closed bags no longer look up cooldowns at every skill you use. `/zb` opens the settings. The Polish and Traditional Chinese texts load again.
+- **5.07-ck23**: the *Always Sell* and *Never Sell* list is kept after every logout, each character has its own, and *Never Sell* always wins. Quick sell's *Don't sell if* options hold for every item and in every language, and bags that the window doesn't show are left alone. Alt + right click never deletes while its box is empty. Sorting full bags leaves no gap. Closed bags no longer look up cooldowns at every skill you use. Slot numbers and stack counts take a new size at once. `/zb` opens the settings. The Polish and Traditional Chinese texts load again.
 - **5.07-ck22**: *Stats* labels also show on gear and on the bank's slots; a single stat's name has its own colour (changeable under **Stat colours...** in **/zb**) and its icon an outline in the tooltip line's colour; a stat that adds two tooltip lines counts as one.
 - **5.07-ck21**: a *Stats* tick beside the bag search writes a single-stat mana stone's stat on its icon (*str*, *stam*, *patt*), or *2x* to *6x* for stones with more stats. *Item shop next to bank (zBag)* in **/zb** puts the one bank's item shop bank in its own box on the right side of the bank, with the bank search under it; *Next to bag (zBag)* does the same for the equipment slots.
 - **5.07-ck20**: *Numbers on mouseover only* sits next to *Show bag slot numbers* in **/zb**, with a new *Slot number font size* setting (- and +) right under it.
@@ -1081,6 +1081,7 @@ A fork of XBar III, with bars and settings in the spirit of Titan Panel.
 
 ## Recent changes
 
+- **1.1.12**: the bottom bar keeps the whole interface lifted after loading screens. A press that slides off *Log out* or any display does nothing, menus stay put while you move a display, and auto-hide bars tuck away after the mouse brushed the edge. XP counts level-ups and not class swaps, each character has its own session figures, Mail starts with the unread mails from login, and Guild counts members instead of groups.
 - **1.1.9**: Location can show your coordinates. Tick **Show coordinates on the bar** in its right-click menu, or in `/cbar` with Location picked. They're read once a second while it's ticked, and redrawn only when you move.
 - **1.1.7**: the bottom bar no longer moves the game's backpack, which zBag keeps off screen.
 - **1.1.6**: Volume works in the game's real steps (0 to 100), so scrolling and clicking it change the volume as they should.
@@ -1105,7 +1106,7 @@ A fork of XBar III, with bars and settings in the spirit of Titan Panel.
 - `/cbar`: options window
 - `/cbar top`, `/cbar bottom`, `/cbar both`: which bars show
 - `/cbar unlock`, `/cbar lock`: drag displays on the bars, or stop
-- `/cbar reset`: every setting back to its default
+- `/cbar reset`: every setting back to its default; time played and kills stay
 - `/cbar perf`, `/cbar perf 120`, `/cbar perf stop`: record frame times, Lua memory and addons' per-frame cost for 60 seconds (or as long as you say), then print them to chat
 - `/cbar probe`: checks what this game client offers
 

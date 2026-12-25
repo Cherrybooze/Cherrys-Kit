@@ -136,6 +136,37 @@ Reload the extension first; the page's sidebar says Version 1.4.6. `tests/test_g
 | CI15 | Pick one of the extra fonts for the quest tracker and go through **Font outline**. | No outline, a thin one and a thick one, as the words say. |
 | CI16 | Open pbInfo's own window with **Everything else pbInfo can do**, empty a number box and save. Then press **! Reset pbInfo !**. | The old number is still there. After the reset everything is as after the first install, with timestamps off. |
 
+## Lift, menus, session figures and mail (Cherry's Bar 1.1.12, not yet released)
+
+`tests/test_cbar_bars.py`, `test_cbar_displays.py` and `test_cherrys_bar.py` run the whole addon against a stand-in for the game (`tests/cbar_client.py`), built after the client source: where each frame really stands, which one the mouse is on, what happens at login, after a loading screen and at Reload UI, level-ups, class swaps, and the game's messages about mail.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| BA1 | `/cbar both`, go through a loading screen (a teleporter will do), wait 10 seconds and type `/cbar probe`. | The action bars, the chat and other addons' frames stay above the bottom bar. The probe says `bottom parent`, and the interface height is less than the full height by the height of the bar. |
+| BA2 | With the bottom bar on, log out to the character screen and log in. Then Reload UI. | The same as BA1. Nothing jumps up or down a few seconds after the loading screen. |
+| BA3 | Tick **Move frames** for the top bar, untick it, tick it again and Reload UI. | The portrait, target, buffs and minimap go to the same place each time, and back to where they were. |
+| BA4 | Press the left button on *Log out* in the Menu display's list, slide off it and let go. Do the same on a display, the pin and the lock. | Nothing happens. |
+| BA5 | Right-click a display in the middle of the bottom bar and click **Move left** a few times. Then right-click the last display at the right end of a bar. | The menu stays under the mouse while the display moves. No menu reaches past the edge of the screen. |
+| BA6 | Tick **Auto-hide** for a bar and brush the edge of the screen with the mouse, without touching the bar. | The bar comes out and tucks away again after about a second. |
+| BA7 | Unlock the bars and click a bar's pin. | The bar stays while the mouse is on the pin, and tucks away about a second after the mouse left. |
+| BA8 | Look at XP's tooltip, then gain a level. Swap your classes and look again. | What you earned this session goes up by the experience you got, across the level-up. The swap adds nothing. |
+| BA9 | Log in with another character and look at the tooltips of Gold and XP. | Earned and spent start at 0. |
+| BA10 | Log in with a character that has unread mail. Reload UI, then open the mailbox. | Mail shows the number of unread mails, also after the reload, and 0 once the mailbox was open. |
+| BA11 | Have something sold in the auction house while you are online. | Mail goes up by one, and its tooltip lists the item under *Sold in the auction house*. |
+| BA12 | Turn groups on in the guild window and close one. | The Guild display counts members and not groups, with a **+** behind the number, and its tooltip says why. |
+| BA13 | `/cbar`: click - and + of **Text size**. | The text of every display changes with the click. |
+| BA14 | Pick Bags in `/cbar`, type something into its text box and tick **Icon** without pressing Enter. | What you typed is still there. |
+
+## New text sizes and fonts show at once (rom weakauras 0.9.35, Cherry's Chat 0.11.6, zBag 5.07-ck23, Cherry's Info 1.0.5, not yet released)
+
+The game draws a text in the font it had when the text was set. The simulated client does the same now, and `tests/test_rwa_region_styles.py`, `test_chat_sizes_and_crypt.py`, `test_zbag_settings.py` and `test_cinfo_parts.py` check what each text is drawn with. For the chat, see CS3.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| FS1 | In `/wa`, change the font and the text size of an aura whose text stays the same, such as a name, and save it. | The aura's text has the new font and size at once. |
+| FS2 | In `/zb`, untick **Numbers on mouseover only**, open the bag and click - and + of **Slot number font size**. Reload UI and open the bag again. | Every number changes with every click. After the reload the numbers have the chosen size from the start. |
+| FS3 | In `/cq`, change the quest tracker's **Font**, its size and **Font outline**. Then take a new quest. | All rows change with the click, and the new quest's row looks like the others. |
+
 ## Show all client buffs and debuffs (Cherry's Info 1.0.4, not yet released)
 
 `tests/test_cherrys_info_all_buffs.py` runs AllBuffs.lua, the options window and the XML pool with a simulated client whose effect list works like the client source (sprite/rolesprite.cpp): reading, rows, timers, one read per burst of events, no garbage while running, cancel, move and the counts of `/cinfo buffs`. The game's own buff frame names (PlayerBuffFrame, PlayerBuffButtonN, PlayerDebuffButtonN) are assumed from the kit's other code; `/cinfo buffs` reports what the client really has.

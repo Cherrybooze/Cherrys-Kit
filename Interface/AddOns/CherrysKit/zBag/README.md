@@ -32,7 +32,9 @@ zBag 5.07 by adisadicul, updated for Cherry's Kit.
 
 **Sorting leaves no gap.** In full bags, a sort could put two single pieces of the same item together on the way, which left an empty slot between the sorted items. Saving the sort options while a sort runs no longer starts a second one next to it, and the option lists show what you chose.
 
-**Lighter in combat and while looting.** Every skill you used made up to 540 item slots look up their cooldown, even with all bags closed, and every looted item drew the open bags once or twice. Now only open bags follow cooldowns, and changes that come together are drawn once.
+**Lighter in combat and while looting.** Every skill you used made up to 540 item slots look up their cooldown, even with all bags closed, and every looted item drew the open bags once or twice. Now only open bags follow cooldowns, and changes that come together are drawn once. The one bag's equipment slots no longer look at all your gear each time a buff comes or goes while the bag is closed.
+
+**Text sizes show at once.** Slot numbers follow a new font size with the click, and so do stack counts and the letters on the buttons when you resize the window. They used to be drawn one step behind, and after each login the slot numbers had the wrong size until something changed them.
 
 **`/zb` opens the settings**, as this page says; it did nothing before. All three settings windows show the version.
 

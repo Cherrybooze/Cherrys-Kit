@@ -768,13 +768,12 @@ function K.StatPrefix(owner, index, size, bagSlot, bankSlot)
     fs:SetSize(width - 10, height - 10)
   end
   size = K.FitLabelSize(text, size, width - 8, height - 8)
-  -- the client takes a font change only after the text changed; a thick black outline keeps the
-  -- label readable on any icon
-  fs:SetText("z")
-  fs:SetText(text)
+  -- the font first, as in K.Label; a thick black outline keeps the label readable on any icon
+  fs:SetText("")
   if not (fs.SetFont and pcall(fs.SetFont, fs, K.LABEL_FONT, size, "NORMAL", "THICK")) then
     fs:SetFontSize(size)
   end
+  fs:SetText(text)
   fs:Show()
 end
 
