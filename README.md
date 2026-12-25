@@ -32,6 +32,7 @@ Merged on `main` since 0.11.120; not in a published release yet.
 
 - **Priority override rows** (Cherry's KittyCombo 1.7.20): pick *override* in a kitty row's type menu, and its skill goes before every other row of the kitty, once a second or every N seconds of the new **Imaginary cooldown (s)** condition, without waiting for its icon. When the game didn't take it, it is sent again, up to 4 times within the second, while the rows below wait. *Skill in range* and *Skill is ready* start with the row's skill. On a normal row, Imaginary cooldown makes it fire at most once every N seconds, on the beat.
 - **Every buff and debuff on you** (Cherry's Info 1.0.4): tick **Show all client buffs and debuffs** on the Target & World tab of `/cinfo`. The game's buff icons stop at a fixed number though the game keeps every effect; this hides them and shows all of them, up to 96, with times, stacks, tooltips and right-click to cancel. `/cinfo buffs` compares the two counts.
+- **A deleted kitty no longer stops the others** (Cherry's KittyCombo 1.7.22): a row that runs a kitty you deleted or renamed is skipped, and chat names it. Seconds below 0 on a buff or debuff now mean "there, with that much or less left", as the condition's text says. *Skill is ready: no* no longer passes right after you start a cast without a cooldown, and minus on a kitty's last row leaves an empty row to go on with.
 
 ## What's new in 0.11.120
 

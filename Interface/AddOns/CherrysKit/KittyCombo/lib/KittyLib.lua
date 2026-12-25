@@ -790,11 +790,22 @@ end;
 string.trim = function(self, pattern)	-- pattern is the characters to strip, joined together.
 	return string.trimRight(string.trimLeft(self, pattern), pattern);
 end;
+-- Without characters of its own, trim strips spaces, tabs and the full-width space. That one is three bytes, so it
+-- is matched whole: as part of a set it would cut the first byte off most Japanese text.
+local function trimBlanks(text, blanks, wide)
+	local more = 1;
+	while(more > 0) do
+		text = string.gsub(text, blanks, "");
+		text, more = string.gsub(text, wide, "");
+	end
+	return text;
+end
 string.trimLeft = function(self, pattern)
 	assert(self, "Error: self is nil.");
 
+	local set;
 	if(pattern == nil) then
-		set = [[ 　	]];
+		return trimBlanks(self, "^[ \t]+", "^\227\128\128");
 	elseif(type(pattern) == "string") then
 		set = pattern;
 	elseif(type(pattern) == "table") then
@@ -804,13 +815,14 @@ string.trimLeft = function(self, pattern)
 		error("Error: This type is not supported. pattern:[" .. tostring(pattern) .. "](" .. type(pattern) .. ")");
 	end
 	-- Strip leading blanks
-	return string.gsub(self, "^[" .. set .. "]+", "");
+	return (string.gsub(self, "^[" .. set .. "]+", ""));
 end;
 string.trimRight = function(self, pattern)
 	assert(self, "Error: self is nil.");
 
+	local set;
 	if(pattern == nil) then
-		set = [[ 　	]];
+		return trimBlanks(self, "[ \t]+$", "\227\128\128$");
 	elseif(type(pattern) == "string") then
 		set = pattern;
 	elseif(type(pattern) == "table") then
@@ -820,7 +832,7 @@ string.trimRight = function(self, pattern)
 		error("Error: This type is not supported. pattern:[" .. tostring(pattern) .. "](" .. type(pattern) .. ")");
 	end
 	-- Strip trailing blanks
-	return string.gsub(self, "[" .. set .. "]+$", "");
+	return (string.gsub(self, "[" .. set .. "]+$", ""));
 end;
 
 --------------------------------------------------------------------------------

@@ -83,6 +83,10 @@ Kitty.CommandConfigFrame.open = function(allCommandList, index, callbackFunc)
 	if(Kitty.CommandConfigFrame.targetCommandListIndex > 0) then
 		-- DeepCopy
 		Kitty.CommandConfigFrame.targetCommandList = Kitty.ListManager(Kitty.copyTable(Kitty.CommandConfigFrame.allCommandList[Kitty.CommandConfigFrame.targetCommandListIndex]));
+		if(#Kitty.CommandConfigFrame.targetCommandList == 0) then
+			-- Saved without rows by an older version: an empty one brings the plus button back
+			table.insert(Kitty.CommandConfigFrame.targetCommandList, {["commandType"]="", ["commandName"]="", ["icon"]="", ["enable"]=true});
+		end
 	else
 		-- Make a command list name
 		commandListNameList = {};
@@ -239,6 +243,15 @@ Kitty.CommandConfigFrame.importCode = function()
 		message = message .. " " .. Kitty.L("ImportDropped", "<<1>> conditions were skipped because this version does not know them.", result);
 	end
 	Kitty.sendMessage(message);
+end;
+
+-- Minus on a row. The plus buttons are on the rows, so the last one leaves an empty row in its place.
+Kitty.CommandConfigFrame.removeRow = function(index)
+	local list = Kitty.CommandConfigFrame.targetCommandList;
+	list:remove(index);
+	if(#list == 0) then
+		table.insert(list, {["commandType"]="", ["commandName"]="", ["icon"]="", ["enable"]=true});
+	end
 end;
 
 Kitty.CommandConfigFrame.update = function(commandList)

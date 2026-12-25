@@ -1,6 +1,6 @@
 # Cherry's KittyCombo
 
-Version **1.7.20** · Kit release **0.11.121** · [All addons / hub](../README.md)
+Version **1.7.22** · Kit release **0.11.121** · [All addons / hub](../README.md)
 
 **One-key priority combos: press one key and the first ready skill whose conditions pass fires. Based on KittyCombo by Miranda.**
 
@@ -23,6 +23,18 @@ A "kitty" is a list of commands (skills, items, macros) in priority order. Each 
 > **Other addons:** AddonManager lists it when you have that addon.
 
 <!-- end of requirements -->
+
+## Updated in 1.7.22
+
+**Rows that stopped or misled a kitty.**
+
+- A row that runs a kitty you deleted or renamed is skipped, and chat names it, at most every 30 seconds. It used to end the whole press with an error, so the rows under it never fired.
+- Seconds below 0 in *When I have [buff]* and *When target has [effect]* work as the kitty's tooltip says: **-5** means the effect is there with 5 seconds or less left. Until now a number below 0 passed for as long as the effect was there at all. In the *don't have* conditions a number below 0 counts as 0.
+- *Skill is ready: no* no longer passes for about two seconds after you start casting a skill that has a cast time but no cooldown.
+
+**Editor and macros.** Minus on a kitty's last row, or on a row's last condition, leaves an empty row, so there is always a plus button to go on with. The kitty macro also works for kitty names that end in **]**. Settings saved by an older version get the defaults of settings added since, and a tick box no longer shows ticked for a setting that was never saved. Cutting the blanks around a macro line or name no longer damages Japanese letters. A Scout whose autoshot isn't on the action bar no longer loses the press on a client that can't put it there.
+
+**Left out:** the checks for the first author's own characters, which played a growl on hits over 1,000 damage and chose other ranged skills for a Rogue with one of those names.
 
 ## Updated in 1.7.20
 

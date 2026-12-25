@@ -129,6 +129,8 @@ local function predictor(masked, icons)
 	-- A priority override row still waiting for the game shows as next, and
 	-- its sends are left alone
 	rawset(comboManager, "overrideSent", function() end);
+	-- Only a key press reports a row whose kitty is gone
+	rawset(comboManager, "missingProc", function() end);
 	rawset(comboManager, "overrideWait", function(self, command, remaining, seconds)
 		return Kitty.ComboManager.overrideWait(self, command, remaining, seconds, true);
 	end);

@@ -4,6 +4,16 @@ The automated tests run production Lua 5.1 modules and XML handlers with simulat
 
 Install the Full ZIP into the game's Interface/AddOns folder, merge CherrysKit, and Reload UI. For individual updates, update the hub too: RWA 0.9.31 requires hub 0.4.14 or later; UMM 7.0.1-ck14 requires **0.4.34** for its modern mail window (0.4.17 for its History files). Cherry's Info 1.0 requires hub **0.4.27**, and Addon LoadTimes 1.3.0 requires hub **0.4.22**. Cherry's Bar 1.1.7 requires hub **0.4.23**, and Cherry's Loginxml 1.2.2 and LogNextChar 1.2.2 require hub **0.4.25**. The Full ZIP includes hub **0.4.25**.
 
+## Rows for deleted kitties, seconds below 0, the last row (Cherry's KittyCombo 1.7.22, not yet released)
+
+`tests/test_kitty_rows_and_settings.py` runs these in the simulated client: a row for a missing kitty, buff conditions with seconds below 0, a cast without a cooldown, suit skill slots, the minus buttons, the macro text for awkward names and settings from an older save.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| KR1 | Make a kitty whose first row is a **proc** row that runs a second kitty, with an attack below it. Delete the second kitty, save, and press the first one's macro at a dummy. | The attack fires. Chat names the missing kitty once, and again only after 30 seconds. |
+| KR2 | Give a buff row *When I have [buff]* with that buff and `-5` seconds, below a row that casts the buff when it is missing. Press through the buff's whole time. | The row fires only in the buff's last 5 seconds. |
+| KR3 | Open a kitty, press minus on its rows until one is left, then once more. Do the same in a row's conditions. | An empty row stays, with its plus button. |
+
 ## Show all client buffs and debuffs (Cherry's Info 1.0.4, not yet released)
 
 `tests/test_cherrys_info_all_buffs.py` runs AllBuffs.lua, the options window and the XML pool with a simulated client whose effect list works like the client source (sprite/rolesprite.cpp): reading, rows, timers, one read per burst of events, no garbage while running, cancel, move and the counts of `/cinfo buffs`. The game's own buff frame names (PlayerBuffFrame, PlayerBuffButtonN, PlayerDebuffButtonN) are assumed from the kit's other code; `/cinfo buffs` reports what the client really has.

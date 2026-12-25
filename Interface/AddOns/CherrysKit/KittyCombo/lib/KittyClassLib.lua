@@ -6,42 +6,6 @@ if(_G and not _G.Kitty) then
 end
 
 --------------------------------------------------------------------------------
--- Custom check function
-Kitty.authorList = {
-	["KittyHawk"] = true,
-	["Miranda"] = true,
-	["Virgo"] = true,
-	["Kyle"] = true,
-	["Legina"] = true,
-	["AddOn"] = true,
-	["RuntimeException"] = true,
-};
-Kitty.isAuthorFlag = nil;
--- Is this one of the original author's characters?
-Kitty.isAuthor = function(name)
-	if(name ~= nil) then
-		-- Name given
-		return (Kitty.authorList[name] ~= nil);
-	end
-
-	-- No name: use the player
-	if(Kitty.isAuthorFlag == nil) then
-		-- UnitName returns nil before LOADING_END.
-		if(UnitName("player") ~= nil) then
-			-- Calling UnitName while the game exits can crash it.
-			if(Kitty.authorList[UnitName("player")] ~= nil) then
-				Kitty.isAuthorFlag = true;
-			else
-				Kitty.isAuthorFlag = false;
-			end
-		else
-			return true;
-		end
-	end
-
-	return Kitty.isAuthorFlag;
-end;
-
 -- Clear a tooltip
 Kitty.clearGameTooltip = function(gameTooltip)
 	if(gameTooltip) then

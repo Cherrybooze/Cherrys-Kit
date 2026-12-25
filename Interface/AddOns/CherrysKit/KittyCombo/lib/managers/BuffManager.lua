@@ -329,25 +329,25 @@ Kitty.BuffManager.update = function(self, target)
 	end
 end;
 
+-- Is the time left what the condition asks for? 5 = more than 5 s left, -5 = 5 s or less left, as the condition's
+-- text says. An effect without a time (duration nil) never has "5 s or less left".
+local function timeLeftMatches(duration, threshold)
+	threshold = tonumber(threshold) or 0;
+	if(threshold < 0) then
+		return duration ~= nil and duration <= -threshold;
+	end
+	return duration == nil or duration > threshold;
+end
+
 -- Buff/debuff check (by name)
 Kitty.BuffManager.hasEffectByName = function(self, effectName, threshold)
 	local result = false;
 	local duration = 0.0;
 
 	local detail = self.effectNameTable[effectName];
-	if(detail ~= nil) then
-		if(detail.duration ~= nil) then
-			if(detail.duration > threshold) then
-				result = true;
-				duration = detail.duration;
-			else
-				result = false;
-			end
-		else
-			result = true;
-		end
-	else
-		result = false;
+	if(detail ~= nil and timeLeftMatches(detail.duration, threshold)) then
+		result = true;
+		duration = detail.duration or 0.0;
 	end
 
 	return result, duration;
@@ -358,19 +358,9 @@ Kitty.BuffManager.hasEffectById = function(self, id, threshold)
 	local duration = 0.0;
 
 	local detail = self.effectTable[tonumber(id)];
-	if(detail ~= nil) then
-		if(detail.duration ~= nil) then
-			if(detail.duration > threshold) then
-				result = true;
-				duration = detail.duration;
-			else
-				result = false;
-			end
-		else
-			result = true;
-		end
-	else
-		result = false;
+	if(detail ~= nil and timeLeftMatches(detail.duration, threshold)) then
+		result = true;
+		duration = detail.duration or 0.0;
 	end
 
 	return result, duration;
@@ -411,19 +401,9 @@ Kitty.BuffManager.hasEffect = function(self, effectName, threshold)
 	local duration = 0.0;
 	for id, limit in pairs(outData) do
 		local detail = self.effectTable[id];
-		if(detail ~= nil) then
-			if(detail.duration ~= nil) then
-				if(detail.duration > limit) then
-					result = result or true;
-					duration = detail.duration;
-				else
-					result = result or false;
-				end
-			else
-				result = result or true;
-			end
-		else
-			result = result or false;
+		if(detail ~= nil and timeLeftMatches(detail.duration, limit)) then
+			result = true;
+			duration = detail.duration or duration;
 		end
 	end
 
