@@ -1,6 +1,6 @@
 # rom weakauras
 
-Version **0.9.34** · Kit release **0.11.120** · [All addons / hub](../README.md)
+Version **0.9.35** · Kit release **0.11.121** · [All addons / hub](../README.md)
 
 **Track buffs, debuffs, health, resources, casts and cooldowns, and draw your own icons, bars, text and textures on screen. A Runes of Magic rewrite of WeakAuras.**
 
@@ -19,6 +19,20 @@ rom weakauras brings the idea of WoW's WeakAuras to Runes of Magic: build "auras
 > **Older copy:** this addon has no original to give way to, but if `Interface\AddOns\RomWeakAuras` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one. It's a rewrite of WeakAuras for World of Warcraft, so there's no original for this game.
 
 <!-- end of requirements -->
+
+## Updated in 0.9.35
+
+**Lua from a share code waits for you.** An imported aura that brings its own Lua (a custom check or a *Run Lua* action) arrives with that Lua switched off, and chat and the aura list say so. Open the aura, read the Lua in the field editor, and press **Allow its Lua** if you trust the sender. Until now it ran as soon as you imported the code, and it could get round the block on sending chat. Auras you already have, Lua you type yourself and the built-in KittyCombo mode aura work as before. Custom Lua also no longer reaches the blocked functions through `_G`, `getfenv`, `setfenv`, `loadstring`, `loadfile`, `dofile` or `RunScript`.
+
+**One broken aura no longer stops the others.** An aura that fails is hidden, chat names it once, and it is tried again after 10 seconds. Until now one damaged value, or custom Lua that returned a timer without an end time, stopped every aura until you deleted that one.
+
+**Also fixed**
+
+- An aura moved or scaled with `/rwa unlock` stays there when you later save a draft of it that was open in the editor.
+- The editor's preview works for auras from older versions with more than one show rule. Changing such a rule's display type changes the display it shows; it used to make one that never drew and whose share code couldn't be imported. Auras saved that way are repaired.
+- The four single bars (Mana, Rage, Focus, Energy) of older versions are replaced by the Upper and Lower bar when you update, as intended, if you left them as they were or only moved them.
+- The name filter of a *last cast* check works in the preview as you type it, not only after a save.
+- An aura without a colour of its own is no longer coloured again on every frame.
 
 ## Updated in 0.9.34
 
@@ -136,7 +150,7 @@ Existing definitions are converted to the action model at startup, with one loca
 - **Rules**: combine checks with All or Any and apply Show/Hide, sound, size, blink, colour, opacity or an icon overlay. Legacy remaining-time conditions retain their missing-or-time behaviour. **Load** only in or out of combat, or for one class.
 - **Sounds**: the 64 WeakAuras sounds, with an "All auras volume" setting that works even when your game sounds are turned down, and an Unmute button when interface sound is off.
 - **Editor and preview**: persistent silent placement, separate live explanations, labelled resource samples and lockable dragging.
-- **Export / Import**: short `RWA5!` codes (also imports `RWA1!` to `RWA4!`), an Export button on every row (copies to the clipboard), Export all. Importing never overwrites and never runs code by itself.
+- **Export / Import**: short `RWA5!` codes (also imports `RWA1!` to `RWA4!`), an Export button on every row (copies to the clipboard), Export all. Importing never overwrites, and an imported aura's own Lua stays off until you allow it in the editor.
 - **Ready-made examples**, including High durability repair, Player health with class icon, In combat timer, Class icon, **Hits per second**, **Threat meter** (top 5, in combat), **My cast** and **Target's cast** (cast bars with the spell's icon, name and time left, filling up as the cast runs), **Target's last cast** and **KittyCombo mode** (the mode Cherry's KittyCombo has on).
 - **Durability** checks the lowest current durability among equipped items that meet a configurable minimum maximum. The enabled High durability repair example warns below 101 for items with a maximum of at least 101 and shows the affected item.
 - **Gold and navy look** shared with Cherry's KittyCombo. Resize the window with the - and + buttons or by dragging its bottom right corner (60% to 160%). The aura list is searchable and scrolls.

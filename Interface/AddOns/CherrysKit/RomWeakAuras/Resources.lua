@@ -272,6 +272,11 @@ local function orderedInsert(definition,index)
 end
 local function migrateOne()
   local old=legacyDefaults()
+  -- InitDB fills saved auras with today's defaults before this runs: compare like with like
+  for _,definition in ipairs(old) do
+    RWA.ApplyAuraDefaults(definition)
+    if RWA_DB.auras[definition.id] then RWA.ApplyAuraDefaults(RWA_DB.auras[definition.id]) end
+  end
   local fresh=R.Defaults()
   local safe,stock=true,true
   for i=1,4 do

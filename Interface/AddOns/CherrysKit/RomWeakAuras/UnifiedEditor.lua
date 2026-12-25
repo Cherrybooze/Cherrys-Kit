@@ -1024,6 +1024,26 @@ local function finishPanel()
     end
   end
 end
+-- Lua from a share code runs only after this button.
+local function allowLua(d)
+  if not d.codeHeld then return end
+  panelButton(1,"Allow its Lua",function() RWA.AllowCode(F.id); changed() end,nil,
+    "This aura's Lua came with a share code. Once allowed it can do whatever your own macros and addons can, so read it and allow it only if you trust the sender.")
+end
+-- Open the first Lua line of an aura whose Lua is held back, so its text and the button are in view.
+function F.ShowHeldCode()
+  local d=data(); if not d or not d.codeHeld then return end
+  local function show(entry,field) F.selection=token(entry,field); F.sectionState.field=false; refresh() end
+  for _,r in ipairs(d.rules or {}) do
+    for _,c in ipairs(r.when and r.when.checks or {}) do
+      local source=Rules.FindSource(d,c.sourceId)
+      if source and source.type=="custom" then show({ruleId=r.id,checkId=c.id},"checkDetails"); return end
+    end
+    for _,a in ipairs(r.actions or {}) do
+      if a.type=="code" then show({ruleId=r.id,actionId=a.id},"actionDetails"); return end
+    end
+  end
+end
 local sourceLabel
 local function renderPanel()
   F.panelCallbacks,F.panelUsed,F.panelClears={}, {}, {}
@@ -1100,6 +1120,7 @@ local function renderPanel()
       end,nil,"Choose the resource identity. The provider finds its active primary or secondary slot; zero remains available.")
     elseif kind=="custom" then
       panelInput(1,"Lua",prefix.."code",source.code,function(v) source.code=v; RWA.Triggers.Reset(source) end)
+      allowLua(d)
     elseif kind=="kitty" then
       local hotbar=source.hotbarSlot~=nil or c.field=="hotbarSlot"
       panelButton(1,hotbar and "Binding: Hotbar" or "Binding: Named",function()
@@ -1408,6 +1429,7 @@ local function renderPanel()
   elseif a.type=="code" then
     text(F.fieldTitle,"Field editor - Run Lua")
     panelInput(1,"Lua",prefix.."code",a.code,function(v) a.code=v end)
+    allowLua(d)
   else
     text(F.fieldTitle,"Field editor - "..nameOf(actionKinds,a.type,"Action"))
     if a.type=="color" then panelButton(1,"Colour",function() panelMenu(1,colors,function(v) a.value=RWA.CopyTable(v) end) end,function() a.value=nil end)
@@ -1897,12 +1919,18 @@ end
 
 
 function F.SetOutputKind(d,r,a,v)
+          -- A converted rule can show another rule's display instead of its own: change that display.
+          if not a.output and a.targetId then
+            local owner,ownerRule=Rules.OutputOwner(d,a.targetId)
+            if owner then r,a=ownerRule,owner end
+          end
           local id=a.output and a.output.id
           local oldKind=a.output and a.output.regionType
           if oldKind==v then return end
           clearPending(key("action:"..a.id..":"))
           local oldSource=a.sourceId
           a.output={id=id,regionType=v}
+          Rules.EnsureOutputIds(d)
           RWA.MergeDefaults(a.output,RWA.REGION_DEFAULTS[v] or {})
           local source=Rules.FindSource(d,a.sourceId)
           if v=="kittytracker" and (not source or source.type~="kitty") then

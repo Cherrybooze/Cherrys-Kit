@@ -14,6 +14,17 @@ Install the Full ZIP into the game's Interface/AddOns folder, merge CherrysKit, 
 | KR2 | Give a buff row *When I have [buff]* with that buff and `-5` seconds, below a row that casts the buff when it is missing. Press through the buff's whole time. | The row fires only in the buff's last 5 seconds. |
 | KR3 | Open a kitty, press minus on its rows until one is left, then once more. Do the same in a row's conditions. | An empty row stays, with its plus button. |
 
+## Lua from share codes and broken auras (rom weakauras 0.9.35, not yet released)
+
+`tests/test_rwa_safety.py` runs these in the simulated client: imported Lua held back and allowed, the blocked functions by every known way round, an aura that fails while drawing, loading or converting, a move with `/rwa unlock` while a draft is open, older auras with two show rules, the old resource bars and the last cast filter.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| RL1 | Make an aura with a **Custom Lua** check (`return true`), export it, delete it and import the code. | Chat says it came with Lua that stays off. The aura doesn't show, and its line in the list says its Lua is off. |
+| RL2 | Open that aura. | Its Lua is open in the field editor with **Allow its Lua** under it, and a red line under the preview explains it. After a click on the button the aura shows, and the line is gone. |
+| RL3 | Import a code without Lua, for example an exported Present buff aura. | It works at once, with no extra line in chat. |
+| RL4 | Open an aura in the editor, change its description without saving, close the window, `/rwa unlock`, drag the aura, `/rwa lock`. Open it again and save. | The aura stays where you dragged it, and the new description is saved. |
+
 ## Show all client buffs and debuffs (Cherry's Info 1.0.4, not yet released)
 
 `tests/test_cherrys_info_all_buffs.py` runs AllBuffs.lua, the options window and the XML pool with a simulated client whose effect list works like the client source (sprite/rolesprite.cpp): reading, rows, timers, one read per burst of events, no garbage while running, cancel, move and the counts of `/cinfo buffs`. The game's own buff frame names (PlayerBuffFrame, PlayerBuffButtonN, PlayerDebuffButtonN) are assumed from the kit's other code; `/cinfo buffs` reports what the client really has.

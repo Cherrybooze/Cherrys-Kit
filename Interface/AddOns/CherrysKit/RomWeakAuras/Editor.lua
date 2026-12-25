@@ -39,6 +39,21 @@ function E.Revert(id)
   return E.Get(id)
 end
 
+-- The player read the Lua a share code brought along and lets it run.
+function RWA.AllowCode(id)
+  local saved,draft=RWA.GetAura(id),E.drafts[id]
+  if saved then saved.codeHeld=nil end
+  if draft then draft.codeHeld=nil end
+  RWA.LoadAura(id)
+end
+
+-- A saved aura was moved or scaled on screen (/rwa unlock). A draft left open keeps the rest of its changes
+-- and takes the new place, or saving it later would put the aura back.
+function E.Placed(data)
+  local draft=E.drafts[data.id]
+  if draft and draft~=data then draft.x,draft.y,draft.scale=data.x,data.y,data.scale end
+end
+
 function E.PrepareForEditing(id)
   local draft=E.Get(id)
   if draft and not E.reviewed[id] then
