@@ -125,6 +125,7 @@ function me.autoLogin()
       if not (IsCtrlKeyDown() and login.config.character_nologin_ctrl) then
         me._locks.loginChar = GetCharacterInfo(1);
         me._locks.loginTime = 0.5
+        SelectCharacter(1)
         return
       end
     end
