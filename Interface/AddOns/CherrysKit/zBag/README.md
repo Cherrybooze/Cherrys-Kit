@@ -36,11 +36,13 @@ zBag 5.07 by adisadicul, updated for Cherry's Kit.
 
 **Text sizes show at once.** Slot numbers follow a new font size with the click, and so do stack counts and the letters on the buttons when you resize the window. They used to be drawn one step behind, and after each login the slot numbers had the wrong size until something changed them.
 
+**The searches find *Ä*, *Ö*, *Ü* and *É*.** Typed in small letters, as in *öl*, a name that starts with one of these wasn't found, in the bags or in the bank.
+
 **`/zb` opens the settings**, as this page says; it did nothing before. All three settings windows show the version.
 
 **Polish, Russian and Traditional Chinese.** The Polish and Chinese texts didn't load at all because of misplaced quotation marks, and the Russian ones missed two stat lines of the game's tooltips. All eight languages load with all their texts.
 
-All of this ran only in a simulated client so far. The in-game checks are SD3 to SD5 and Z8 to Z18 in [TESTING.md](https://github.com/Cherrybooze/Cherrys-Kit/blob/main/docs/TESTING.md).
+All of this ran only in a simulated client so far. The in-game checks are SD3 to SD5 and Z8 to Z19 in [TESTING.md](https://github.com/Cherrybooze/Cherrys-Kit/blob/main/docs/TESTING.md).
 
 ## Updated in 5.07-ck22
 

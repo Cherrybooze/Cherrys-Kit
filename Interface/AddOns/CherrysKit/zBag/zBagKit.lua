@@ -351,8 +351,17 @@ function K.IsCherry()
   return K.onebag == false and K.IsOn() and zBag_VAR and zBag_VAR["bagmode"] == "cherry"
 end
 
+-- A text in small letters, for the searches: also the ones that German, French and Spanish have besides those of
+-- English, which are all that string.lower knows. A capital one is 195 and 128 to 158, the small one 32 further.
+function K.Lower(text)
+  text = string.gsub(text, "\195[\128-\158]", function(letter)
+    return "\195" .. string.char(string.byte(letter, 2) + 32)
+  end)
+  return string.lower(text)
+end
+
 local function matches(name, text)
-  return name and name ~= "" and string.find(string.lower(name), text, 1, true) ~= nil
+  return name and name ~= "" and string.find(K.Lower(name), text, 1, true) ~= nil
 end
 
 -- Bank slots whose item name (or a stat name, zBagKitStats.lua) contains the text; the one bank also has the item shop tab (201-300).
@@ -361,7 +370,7 @@ function K.FindBankItems(text, last)
   if type(text) ~= "string" then
     return list
   end
-  text = string.lower(text)
+  text = K.Lower(text)
   for i = 1, last do
     local _, name = GetBankItemInfo(i)
     if matches(name, text) or (name and name ~= "" and K.BankStatsMatch and K.BankStatsMatch(i, text)) then
