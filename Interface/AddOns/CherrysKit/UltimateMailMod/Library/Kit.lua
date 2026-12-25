@@ -10,6 +10,12 @@ local function default(name, text)
   end
 end
 
+-- string.format with the text of that name; for one of them, with the text named name.."1", which takes
+-- the same values ("%d mails" and "%d mail").
+function UMMCount(count, name, ...)
+  return string.format(count == 1 and getglobal(name.."1") or getglobal(name), ...);
+end
+
 default("UMM_ERROR_STILLSENDING", "Still sending the previous mail - please wait.");
 default("UMM_MSI_BOUNDSKIPPED", " (%d bound, not sent)");
 default("UMM_MSI_BUTTON_STOP", "Stop");
@@ -24,16 +30,16 @@ default("UMM_MSI_PAUSE", "Sent %d of %d - short pause so the server keeps up ...
 default("UMM_MSI_RETRY", "Mail %d of %d failed (%s) - trying again in %d s ...");
 default("UMM_MSI_DONE", "Mass send finished: %d of %d mails sent.");
 default("UMM_MSI_STOPPED", "Mass send stopped: %d of %d mails sent. The items not sent are still marked.");
-default("UMM_MSI_GAVEUP", "Mail for %s failed %d times (%s). Stopped so nothing gets stuck.");
+default("UMM_MSI_GAVEUP", "%s: this mail failed %d times (%s). Stopped so nothing gets stuck.");
 default("UMM_MSI_SKIPPED", "Skipped %s: it is no longer in that bag slot.");
 default("UMM_COMPOSER_USELAST", "Use last");
 default("UMM_COMPOSER_TIP_USELAST", "Fill To with the last successfully mailed recipient on this server. Shared by your characters there.");
-default("UMM_COMPOSER_TIP_GOLDPRESET", "Fill Send Gold with %s gold. Change both amounts in /umm. This button only fills the form.");
+default("UMM_COMPOSER_TIP_GOLDPRESET", "Fill Send Gold with %s gold. Change the amounts in /umm. This button only fills the form.");
 default("UMM_SETTINGS_MAILSHORTCUTS", "Mail shortcuts");
-default("UMM_SETTINGS_TIP_MAILSHORTCUTS", "Show Use last beside To and two gold preset buttons (beside the gold box in the modern window, below Send Gold in the classic one). On by default; settings are shared across characters, recipient history by the characters on each server.");
+default("UMM_SETTINGS_TIP_MAILSHORTCUTS", "Show Use last beside To and the gold presets: all ten in the modern window, the first two below Send Gold in the classic one. On by default; settings are shared across characters, recipient history by the characters on each server.");
 default("UMM_SETTINGS_GOLDPRESET", "Gold preset %d");
 default("UMM_SETTINGS_SAVEPRESETS", "Save presets");
-default("UMM_SETTINGS_PRESETHELP", "Shared across characters. Enter whole gold amounts, then Save presets.");
+default("UMM_SETTINGS_PRESETHELP", "Shared across your characters. The classic window shows the first two.");
 default("UMM_SETTINGS_PRESETERROR", "Enter whole gold amounts from 1 to 999,999,999.");
 default("UMM_SETTINGS_PRESETSAVED", "Gold presets saved.");
 default("UMM_MENU_HISTORY", "History");
@@ -54,7 +60,11 @@ default("UMM_UI_CLASSIC", "classic");
 default("UMM_SETTINGS_SCALE", "Mail window scale");
 default("UMM_SETTINGS_TIP_SCALE", "Size of the modern mail window. 1 is the default size; 0.7 to 1.5. The window changes at once. Also /umm scale <0.7 - 1.5>.");
 default("UMM_SETTINGS_AUTOLIST", "Open name list by itself");
-default("UMM_SETTINGS_TIP_AUTOLIST", "On (the default): the list of names opens when a To field of the modern mail window gets the cursor. Off: it opens only from the button beside To. Also /umm namelist on|off.");
+default("UMM_SETTINGS_TIP_AUTOLIST", "On (the default): the list of names opens when you click into a To field of the modern mail window or type in it. Off: it opens only from the button beside To. Also /umm namelist on|off.");
+default("UMM_SETTINGS_USEINBOX", "Use gold from the inbox");
+default("UMM_SETTINGS_TIP_USEINBOX", "On (the default): when this character does not carry enough gold, Send takes it out of the gold mails in the inbox, one mail at a time, and the list of steps says so before anything goes out. Off: only the gold on this character is sent. Also /umm inboxgold on|off.");
+default("UMM_SETTINGS_ASKRETURN", "Ask before returning mail");
+default("UMM_SETTINGS_TIP_ASKRETURN", "On (the default): both mail windows ask before they send mail back to its sender, because that can't be undone. Also /umm askreturn on|off.");
 
 -- ### Which mail window ###
 -- Both windows' frames exist (the game builds every XML frame while loading, before saved
@@ -87,10 +97,46 @@ function UMMApplyWindowScale()
   if (UMMModern and UMMModern.ready and UMMModern.ApplyScale) then UMMModern.ApplyScale(); end
 end
 
--- Does the name list open by itself when a To field of the modern window gets the cursor? On
--- unless switched off; off, it opens from the button beside To only.
+-- Settings that are on unless switched off.
+local function onUnlessOff(name)
+  return not (UMMSettings and UMMSettings:Get(name) == false);
+end
+
+-- Does the name list of the modern window open with a click into a To field or typing in it? Off, it
+-- opens from the button beside To only.
 function UMMAutoNameList()
-  return not (UMMSettings and UMMSettings:Get("AutoNameList") == false);
+  return onUnlessOff("AutoNameList");
+end
+
+-- May a Send of the modern window take gold out of the inbox's gold mails?
+function UMMUseInboxGold()
+  return onUnlessOff("UseInboxGold");
+end
+
+-- Do both windows ask before mail goes back to its sender? (idea by pheenix)
+function UMMAskReturn()
+  return onUnlessOff("ConfirmReturn");
+end
+
+default("UMM_RETURN_CONFIRM_ONE", "Return this mail to its sender?");
+default("UMM_RETURN_CONFIRM_MANY", "Return %d mails to their senders?");
+
+function UMMReturnQuestion(count)
+  return count == 1 and UMM_RETURN_CONFIRM_ONE or string.format(UMM_RETURN_CONFIRM_MANY, count);
+end
+
+-- The classic window's question. go() runs after Yes, or at once with the setting off; it has to look
+-- at the mails again, since the list can change while the question stands there.
+function UMMClassicReturn(count, go)
+  UMMReturnConfirm:Clear();
+  if (not UMMAskReturn()) then
+    go();
+    return;
+  end
+  UMMReturnConfirm:AddLine(UMMReturnQuestion(count));
+  UMMReturnConfirm:AddButton(UMM_COMPOSER_CONFIRM_YES, go);
+  UMMReturnConfirm:AddButton(UMM_COMPOSER_CONFIRM_NO);
+  UMMReturnConfirm:Pop();
 end
 
 -- Is either mail window open?
@@ -98,6 +144,35 @@ function UMMMailWindowShown()
   if (UMMFrame and UMMFrame:IsVisible()) then return true; end
   return (UMMModernFrame ~= nil and UMMModernFrame:IsVisible()) and true or false;
 end
+
+-- ### /umm (UltimateMailMod.lua) ###
+default("UMM_SLASH_OFF", "Ultimate Mail Mod is turned off in Cherry's Kit (/ck).");
+default("UMM_SLASH_HELP_WINDOW", "/umm : settings window   /umm help : this list");
+default("UMM_SLASH_HELP_FASTDELAY", "/umm fastdelay <seconds> : Send fast, wait between two mails (0.1 - 10)");
+default("UMM_SLASH_HELP_DELAY", "/umm delay <seconds> : Send safely, wait between two mails (0.2 - 10)");
+default("UMM_SLASH_HELP_BATCH", "/umm batch <mails> <seconds> : pause after that many mails (0 = never)");
+default("UMM_SLASH_HELP_RETRIES", "/umm retries <n> : tries again this often before stopping (0 - 10)");
+default("UMM_SLASH_HELP_STOP", "/umm stop : stop a mass send after the current mail");
+default("UMM_SLASH_HELP_TRACE", "/umm trace [on|off|clear|all] : the last mail events, for finding problems");
+default("UMM_SLASH_HELP_CHECK", "/umm x : check (probe) - mail slot, cursor and send state");
+default("UMM_SLASH_HELP_SLOTCHECK", "/umm slotcheck on|off : wait for the item to show in the send slot (default on)");
+default("UMM_SLASH_HELP_SHORTCUTS", "/umm shortcuts on|off : Use last and gold preset buttons (default on)");
+default("UMM_SLASH_HELP_GOLD", "/umm gold <amount1> <amount2> ... : set the shared gold presets, up to ten (- for no button)");
+default("UMM_SLASH_HELP_INBOXGOLD", "/umm inboxgold on|off : Send may take gold out of the inbox (default on)");
+default("UMM_SLASH_HELP_ASKRETURN", "/umm askreturn on|off : ask before mail goes back to its sender (default on)");
+default("UMM_SLASH_HELP_UI", "/umm ui modern|classic : which mail window a mailbox opens (default modern)");
+default("UMM_SLASH_HELP_SCALE", "/umm scale <0.7 - 1.5> : size of the modern mail window (default 1)");
+default("UMM_SLASH_HELP_NAMELIST", "/umm namelist on|off : the name list opens by itself in To fields (default on)");
+default("UMM_SLASH_PACING", "Send fast: %.1f s between mails. Send safely: %.1f s between mails, %.0f s pause every %d mails, %d retries");
+default("UMM_SLASH_NOTSENDING", "nothing is being sent");
+default("UMM_SLASH_ON", "on");
+default("UMM_SLASH_OFFWORD", "off");
+default("UMM_SLASH_NOW", "%s: %s (/umm %s on|off)");
+default("UMM_SLASH_GOLDNOW", "gold presets: %s");
+default("UMM_SLASH_SCALENOW", "mail window scale: %.2f (/umm scale 0.7 - 1.5)");
+default("UMM_SLASH_TRACEON", "trace: printing mail events live");
+default("UMM_SLASH_TRACEOFF", "trace: live printing off (still recorded)");
+default("UMM_SLASH_TRACECLEAR", "trace cleared");
 
 -- ### To fields ###
 -- Clicking into a To field that holds a name selects all of it, so typing replaces it; a second
@@ -108,11 +183,33 @@ function UMMSelectAllOnFocus(box)
   end
 end
 
+-- ### Why a mail or a gold take did not work ###
+default("UMM_REASON_STOPPED", "stopped");
+default("UMM_REASON_ATTACH", "the item could not be attached");
+default("UMM_REASON_TIMEOUT", "no answer from the game");
+default("UMM_REASON_SERVER", "refused by the server");
+default("UMM_REASON_MAILBOX", "the mailbox closed");
+default("UMM_REASON_GOLD", "not enough gold");
+default("UMM_REASON_MISSING", "that mail is gone");
+default("UMM_REASON_CAP", "gold limit");
+default("UMM_REASON_TAKE", "nothing arrived");
+
+local REASON_TEXT = { stopped = "UMM_REASON_STOPPED", attach = "UMM_REASON_ATTACH", timeout = "UMM_REASON_TIMEOUT",
+  server = "UMM_REASON_SERVER", ["mailbox closed"] = "UMM_REASON_MAILBOX", gold = "UMM_REASON_GOLD",
+  missing = "UMM_REASON_MISSING", cap = "UMM_REASON_CAP", take = "UMM_REASON_TAKE" };
+
+-- What the mail composer and the send queue give as a reason, in words.
+function UMMReasonText(reason)
+  local name = REASON_TEXT[reason];
+  return name and getglobal(name) or tostring(reason or "?");
+end
+
 -- ### Send pacing ###
 -- Defaults are deliberately gentle: the old 0.2 s spacing with no pauses is what ran into
 -- trouble around 60 mails. Change them with /umm delay, /umm batch and /umm retries.
 
 default("UMM_INBOX_SKIPPED_BAGFULL", "%d mails with items stay in the inbox: the bags have no room for them (the game gives neither their items nor their gold then).");
+default("UMM_INBOX_SKIPPED_BAGFULL1", "%d mail with items stays in the inbox: the bags have no room for it (the game gives neither its items nor its gold then).");
 
 -- Free bag slots the game counts when a mail is taken (GetBagCount: used, usable), nil if unknown.
 function UMMFreeBagSlots()

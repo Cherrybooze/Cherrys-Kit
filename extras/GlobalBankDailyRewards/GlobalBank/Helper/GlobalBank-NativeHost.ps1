@@ -44,7 +44,8 @@ function Read-NativeMessage {
         $offset += $read
     }
     $length = [BitConverter]::ToInt32($head, 0)
-    if ($length -lt 2 -or $length -gt 16384) { throw 'Invalid message length' }
+    # The largest is the encrypted accounts file (gf-save): the extension sends up to 16 MiB of text.
+    if ($length -lt 2 -or $length -gt 16842752) { throw 'Invalid message length' }
     return $utf8.GetString((Read-Bytes $length)) | ConvertFrom-Json
 }
 function Get-HelperDataDirectory {

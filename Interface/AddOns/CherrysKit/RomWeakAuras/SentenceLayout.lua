@@ -413,6 +413,7 @@ function S.Refresh(F,api)
   text(F.previewMode,({live="Live conditions",missing="Test: missing",long="Test: present",expiring="Test: expiring",secondary="Test: second",["resource-zero"]="Zero sample",["resource-partial"]="Partial sample",["resource-full"]="Full sample",["resource-unavailable"]="Unavailable",["resource-combat"]="Full / combat"})[F.scenario] or "Test")
   text(F.move,RWA.IsEditMode() and "Lock positions" or "Unlock positions")
   F.UpdateRevertLabel()
-  local err=api.pendingError() or F.notice; text(F.validation,err and "|cffff6060"..err.."|r" or "")
+  local draft=api.data()
+  local err=api.pendingError() or F.notice or draft and draft.codeHeld and RWA.Rules.HELD_TEXT; text(F.validation,err and "|cffff6060"..err.."|r" or "")
   text(F.status,RWA.Editor.cleanup[F.id] and "Unsaved draft - duplicate converted checks simplified" or (F.dirty[F.id] or RWA.Editor.new[F.id]) and "Unsaved draft" or "Changes stay in this draft.")
 end

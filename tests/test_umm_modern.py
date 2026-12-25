@@ -6,6 +6,7 @@ answers, bags, cursor, send slot, gold, and the frame clock.
 """
 import importlib.util
 from pathlib import Path
+import re
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -14,8 +15,8 @@ import test_umm_mail_shortcuts as support
 UMM = support.UMM
 ROOT = support.ROOT
 CAP = 999_999_999
-MODERN_FILES = ["Core.lua", "Plan.lua", "Queue.lua", "Picker.lua", "Inbox.lua", "Compose.lua", "Mass.lua",
-                "Activity.lua"]
+MODERN_FILES = ["Skin.lua", "Core.lua", "Plan.lua", "Queue.lua", "Picker.lua", "Review.lua", "Inbox.lua",
+                "Compose.lua", "Gold.lua", "Mass.lua", "Activity.lua"]
 
 GAME = r'''
 -- ### The game's side: clock, gold, bags, cursor, send slot, inbox and the server's answers ###
@@ -197,6 +198,7 @@ function W:SetTexture(path) self.texture = path end
 function W:SetFont(path, size) self.font, self.fontSize = path, size end
 function W:SetJustifyHType(how) self.justify = how end
 function W:SetVertexColor(r, g, b) self.color = { r, g, b } end
+function W:SetTextColor(r, g, b) self.textColor = { r, g, b } end
 local focused = nil
 function W:SetFocus()
   if focused == self then return end
@@ -332,7 +334,7 @@ function dofile(path)
   return realDofile(path)
 end
 
-local updaters = { "UMMModernLater", "UMMModernMover", "UMMModernMassHover" }
+local updaters = { "UMMModernLater", "UMMModernMover", "UMMModernMassHover", "UMMSettingsFrameLater", "UMMSettingsFrameMover" }
 function ummStep(dt)
   dt = dt or 0.05
   ummNow = ummNow + dt
@@ -376,6 +378,27 @@ function ummTexts(root)
   table.sort(out)
   return out
 end
+-- the lines of a list under a frame, from the top, each with its parts from left to right
+function ummLines(root)
+  local rows, order = {}, {}
+  for _, w in pairs(ummWidgets) do
+    if w.kind == "FontString" and w.parent == root and w.text ~= "" and w:IsVisible() then
+      local x, y = w:GetPos()
+      y = math.floor(y * 10 + 0.5)
+      if not rows[y] then rows[y] = {}; table.insert(order, y) end
+      table.insert(rows[y], { x = x, text = w.text })
+    end
+  end
+  table.sort(order)
+  local out = {}
+  for i, y in ipairs(order) do
+    table.sort(rows[y], function(a, b) return a.x < b.x end)
+    local parts = {}
+    for k, part in ipairs(rows[y]) do parts[k] = part.text end
+    out[i] = table.concat(parts, " | ")
+  end
+  return out
+end
 function ummWidgetCount() local n = 0; for _ in pairs(ummWidgets) do n = n + 1 end; return n end
 
 -- the rest of the UMM window that these tests do not build
@@ -395,10 +418,70 @@ for _, name in ipairs({ "HideTOC", "RefreshTOC", "ShowInboxStatus", "Lock", "UnL
 '''
 
 
+class FontWidths:
+    """How wide text is in a TrueType font, as the client reckons it: every letter measured once in a cell
+    64 px high, then scaled to the size asked for."""
+
+    def __init__(self, path):
+        data = path.read_bytes()
+        number = lambda at: int.from_bytes(data[at:at + 2], "big")
+        table = {data[at:at + 4].decode("latin-1"): int.from_bytes(data[at + 8:at + 12], "big")
+                 for at in range(12, 12 + 16 * number(4), 16)}
+        self.cell = number(table["OS/2"] + 74) + number(table["OS/2"] + 76)
+        self.advance = lambda glyph: number(table["hmtx"] + 4 * min(glyph, number(table["hhea"] + 34) - 1))
+        maps = [table["cmap"] + int.from_bytes(data[at + 4:at + 8], "big")
+                for at in range(table["cmap"] + 4, table["cmap"] + 4 + 8 * number(table["cmap"] + 2), 8)]
+        letters = next(at for at in maps if number(at) == 4)
+        ends, size = letters + 14, number(letters + 6)
+
+        def glyph(code):
+            for at in range(ends, ends + size, 2):
+                if code <= number(at):
+                    start, delta, offset = number(at + size + 2), number(at + 2 * size + 2), number(at + 3 * size + 2)
+                    if code < start:
+                        return 0
+                    if not offset:
+                        return (code + delta) % 65536
+                    return (number(at + 3 * size + 2 + offset + 2 * (code - start)) + delta) % 65536
+            return 0
+
+        self.glyph, self.widths = glyph, {}
+
+    def width(self, text, size):
+        total = 0
+        for letter in text or "":
+            if letter not in self.widths:
+                self.widths[letter] = round(self.advance(self.glyph(ord(letter))) * 64 / self.cell) / 64
+            total += self.widths[letter]
+        return total * size
+
+    def lines(self, text, size, room):
+        """How many lines the client's word wrap makes of text."""
+        count, used = 1, 0
+        for part in re.findall(r"\n| |[^ \n]+", text):
+            wide = self.width(part, size)
+            if part == "\n":
+                count, used = count + 1, 0
+            elif used + wide <= room + 0.1:
+                used += wide
+            elif part == " ":
+                used = room   # the space at the end of a line is not carried over
+            else:
+                count, used = count + 1 + int(wide / (room + 0.1)), wide % (room + 0.1)
+        return count
+
+
+FONT = FontWidths(UMM / "Fonts/FiraSans-Medium.ttf")
+
+
 class ModernWindowFixture:
+    PAGES = ["inbox", "compose", "gold", "mass", "activity"]
+    locale = None   # a file of Locales/ to start with, over the English
+
     def setUp(self):
         self.h = support.MailShortcutsTests()
         self.h.recipient_lists = True
+        self.h.locale = self.locale
         self.h.setUp()
         self.lua, self.g = self.h.lua, self.h.g
         self.lua.execute(GAME)
@@ -410,13 +493,18 @@ class ModernWindowFixture:
             '<Frame xmlns="http://www.runewaker.com/" name="UMMFrameTab3" parent="UMMFrameBody" '
             'inherits="UMMMassSendItemsTemplate" hidden="true"/>'), "UMMFrameBody")
         self.g.UMMPath = str(UMM) + "/"
+        # the order of the hub's CherrysKit.toc
+        self.h.load_xml("Menu/Settings.xml")
         self.h.load("Modern/Loader.lua")
         self.h.load_xml("Modern/Modern.xml")
-        # the window's frames follow the client's layout and mouse rules (tests/rom_layout.lua)
+        # both windows' frames follow the client's layout and mouse rules (tests/rom_layout.lua)
         self.lua.execute(Path(__file__).with_name("rom_layout.lua").read_text(encoding="utf-8"), name="rom_layout.lua")
-        self.lua.execute('RomLayout.Adopt("UMMModernFrame"); local create = CreateUIComponent; '
+        self.lua.execute('RomLayout.Adopt("UMMModernFrame"); RomLayout.Adopt("UMMSettingsFrame"); local create = CreateUIComponent; '
                          'function CreateUIComponent(kind, name, parent) '
                          'local w = create(kind, name, parent); RomLayout.Created(w); return w end')
+        # the label that measures texts takes the width of its text, as the client sizes it
+        self.g.ummTextWidth = FONT.width
+        self.lua.execute('UMMModernRuler.GetWidth = function(self) return ummTextWidth(self.text, self.fontSize or 12) end')
         self.g.UMMFrame.visible = False
         self.lua.execute('UMMConfig.Characters = { "Alt1", "Alt2", "Alt3" }; UMMMasterFrame_OnEvent("VARIABLES_LOADED")')
 
@@ -451,10 +539,45 @@ class ModernWindowFixture:
         box.SetText(box, text)
         self.step()
 
-    def page(self, number):
-        self.click(f"UMMModernTab{number}")
+    def right(self, name):
+        """A right click. The game has no OnClick for it: only the button going down and coming up."""
+        self.g.key = "RBUTTON"
+        for event in ("OnMouseDown", "OnMouseUp"):
+            self.event(name, event)
+        self.g.key = "LBUTTON"
+        self.step()
 
-    # ### reading the window ###
+    def click_box(self, name):
+        """A click into a text box: it gets the cursor, then its OnMouseDown runs."""
+        box = self.g[name]
+        box.SetFocus(box)
+        self.g.key = "LBUTTON"
+        self.event(name, "OnMouseDown")
+        self.step()
+
+    def page(self, name):
+        self.click(f"UMMModernTab{self.PAGES.index(name) + 1}")
+
+    def mark_an_item(self):
+        """Mass send with one item in the bags, marked by its name."""
+        self.lua.execute('ummItem(1, "Herb", 5); UMMMasterFrame_OnEvent("PLAYER_BAG_CHANGED")')
+        self.page("mass")
+        self.type("UMMModernMassSearch", "herb")
+        self.h.script("UMMModernMassSearch", "OnEnterPressed")
+        self.type("UMMModernMassSearch", "")
+
+    def settings(self):
+        """The settings window, opened."""
+        self.g.UMMSettingsFrame.Show(self.g.UMMSettingsFrame)
+        self.step()
+
+    def command(self, words):
+        """/umm words; returns what it says in chat, without colours and the addon's name in front."""
+        before = len(self.chat())
+        self.g.SlashCmdList["UMM"](None, words)
+        self.step()
+        plain = [re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", text) for text in self.chat()[before:]]
+        return [text.removeprefix("[UltimateMailMod] ") for text in plain]
 
     def shown(self, name):
         frame = self.g[name]
@@ -465,6 +588,27 @@ class ModernWindowFixture:
 
     def texts(self, root):
         return list(self.g.ummTexts(root).values())
+
+    def lines(self, root):
+        """The lines of a list as drawn, each with its parts from left to right: "1. | Gold | 500"."""
+        return list(self.g.ummLines(root).values())
+
+    def steps(self):
+        """What the panel beside Compose and Gold mail says Send does."""
+        return self.lines("UMMModernSideList")
+
+    def review_lines(self):
+        """The list over the window ("Check before sending")."""
+        return self.lines("UMMModernReviewList")
+
+    def ticked(self, name):
+        return self.g[name].umm.icon.texture.endswith("CheckboxOn.tga")
+
+    def enabled(self, name):
+        return bool(self.g[name].umm.enabled)
+
+    def setting(self, name):
+        return self.g.UMMConfig.Settings[name]
 
     def status(self):
         return self.g.UMMModern.status.text
@@ -494,7 +638,7 @@ class OpeningTests(ModernWindowFixture, unittest.TestCase):
         self.assertTrue(self.shown("UMMModernInbox"))
         self.assertFalse(self.shown("UMMFrame"))
         self.assertTrue(self.lua.eval("UMMMailView == UMMModern.View"))
-        self.assertEqual([Path(p).name for p in self.lua_list("ummDofiles")], MODERN_FILES)
+        self.assertEqual(self.files_read(), MODERN_FILES)
         self.assertEqual(self.load_errors(), [])
         self.assertEqual(self.g.UMMModern_Status(), "open")
         widgets = self.g.ummWidgetCount()
@@ -507,16 +651,17 @@ class OpeningTests(ModernWindowFixture, unittest.TestCase):
         self.assertEqual(self.g.ummWidgetCount(), widgets, "opening again makes nothing new")
         self.assertEqual(self.load_errors(), [])
 
-    def test_the_bag_grid_is_made_the_first_time_mass_send_opens(self):
+    def test_the_bag_grid_and_the_gold_lines_are_made_the_first_time_their_page_opens(self):
         self.open()
-        before = self.g.ummWidgetCount()
-        self.page(3)
-        made = self.g.ummWidgetCount() - before
-        self.assertEqual(made, 180 * 5 + 1 + 6,
-                         "5 textures and labels per bag slot, the selection box and a rounded panel per bag")
-        self.page(1)
-        self.page(3)
-        self.assertEqual(self.g.ummWidgetCount() - before, made)
+        for page, count, what in (
+                ("mass", 180 * 5 + 1 + 6, "5 textures and labels per bag slot, the selection box and a panel per bag"),
+                ("gold", 30 * 8 + 4, "a number, two boxes and a button per line, and the heads of both columns")):
+            before = self.g.ummWidgetCount()
+            self.page(page)
+            self.assertEqual(self.g.ummWidgetCount() - before, count, what)
+            self.page("inbox")
+            self.page(page)
+            self.assertEqual(self.g.ummWidgetCount() - before, count, "opening the page again makes nothing new")
 
     def test_classic_choice_opens_the_classic_window_without_reading_the_modern_lua(self):
         self.g.SlashCmdList["UMM"](None, "ui classic")
@@ -527,12 +672,39 @@ class OpeningTests(ModernWindowFixture, unittest.TestCase):
         self.assertEqual(self.lua_list("ummDofiles"), [])
         self.assertIsNone(self.g.UMMMailView)
 
-        # the settings window's check box switches back
-        self.g.UMMSettingsUI_Refresh()
-        self.assertTrue(self.g.UMMSettingsFrameCheck5.checked)
-        self.h.click("UMMSettingsFrameCheck5")
+        # the settings window's tick box switches back
+        self.settings()
+        self.assertTrue(self.ticked("UMMSettingsFrameCheck5"))
+        self.click("UMMSettingsFrameCheck5")
         self.assertEqual(self.g.UMMUIStyle(), "modern")
         self.assertIn("Mail window: modern. It shows the next time you open a mailbox.", self.chat()[-1])
+        self.assertEqual(self.files_read(), ["Skin.lua"], "all the settings window needs of the modern one")
+
+    def files_read(self):
+        return [Path(path).name for path in self.lua_list("ummDofiles")]
+
+    def test_the_settings_window_reads_only_the_look_and_the_mail_window_goes_on_from_there(self):
+        self.settings()
+        self.assertTrue(self.shown("UMMSettingsFrame"))
+        self.assertEqual(self.files_read(), ["Skin.lua"])
+        self.assertIsNone(self.g.UMMModern, "that is not the mail window yet")
+        self.assertEqual(self.g.UMMModern_Status(), "not loaded yet")
+        self.open()
+        self.assertTrue(self.shown("UMMModernFrame"))
+        self.assertEqual(self.files_read(), MODERN_FILES)
+        self.assertEqual(self.load_errors(), [])
+
+    def test_without_the_look_the_settings_window_says_so_and_the_classic_window_opens(self):
+        self.g.ummBreak = "Skin.lua"
+        said = self.command("")
+        self.assertFalse(self.shown("UMMSettingsFrame"))
+        self.assertIn("the settings window could not load (", said[-1])
+        self.assertIn("/umm help lists every setting as a command.", said[-1])
+        self.settings()   # the hub's button and the game's Esc list show the frame itself
+        self.assertFalse(self.shown("UMMSettingsFrame"))
+        self.open()
+        self.assertEqual(self.lua_list("ummShownPanels"), ["UMMFrame"])
+        self.assertIn("the modern mail window could not load (Skin.lua:", self.load_errors()[0])
 
     def test_a_window_that_fails_to_load_falls_back_to_classic_and_says_so_once(self):
         self.g.ummBreak = "Mass.lua"
@@ -550,33 +722,61 @@ class OpeningTests(ModernWindowFixture, unittest.TestCase):
         self.open()
         self.assertEqual(self.lua_list("ummShownPanels"), ["UMMFrame", "UMMFrame"])
         self.assertEqual(len(self.load_errors()), 1, "said once, not at every mailbox")
-        self.assertEqual(len(self.lua_list("ummDofiles")), MODERN_FILES.index("Mass.lua") + 1, "not read again")
+        self.assertEqual(self.files_read(), MODERN_FILES[:MODERN_FILES.index("Mass.lua") + 1], "not read again")
 
-    def test_reload_ui_builds_the_window_again_on_the_new_frames(self):
+        # the settings window still works, so the classic window can be kept from there
+        self.settings()
+        self.assertTrue(self.shown("UMMSettingsFrame"))
+        self.click("UMMSettingsFrameCheck5")
+        self.assertEqual(self.g.UMMUIStyle(), "classic")
+        self.assertEqual(len(self.load_errors()), 1)
+
+    def test_reload_ui_builds_both_windows_again_on_the_new_frames(self):
+        self.settings()
         self.open()
         self.close()
         # Reload UI runs every addon file again in the same Lua state, and the game makes new frames
+        self.h.load("Menu/Settings.lua")
+        self.h.load_xml("Menu/Settings.xml")
         self.h.load("Modern/Loader.lua")
         self.assertIsNone(self.g.UMMModern)
         self.assertIsNone(self.g.UMMQueue)
         self.h.load_xml("Modern/Modern.xml")
         self.assertIsNone(self.g.UMMModernInboxTake.umm)
+        self.assertFalse(self.shown("UMMSettingsFrame"))
         self.open()
         self.assertTrue(self.shown("UMMModernFrame"))
-        self.assertEqual(len(self.lua_list("ummDofiles")), 2 * len(MODERN_FILES))
+        self.settings()
+        self.assertTrue(self.shown("UMMSettingsFrame"))
+        self.assertIsNotNone(self.g.UMMSettingsFrameSavePresets.umm)
+        self.assertEqual(self.files_read(), 2 * MODERN_FILES)
         self.assertIsNotNone(self.g.UMMModernInboxTake.umm)
         self.assertEqual(self.load_errors(), [])
 
-    def test_a_name_clicked_in_chat_goes_to_compose_or_to_mass_send(self):
+    def test_a_name_clicked_in_chat_goes_to_the_page_that_is_open(self):
         self.open()
         self.assertTrue(self.g.UMMUseClickedName("Pal"))
         self.assertTrue(self.shown("UMMModernCompose"))
         self.assertEqual(self.g.UMMModernComposeTo.text, "Pal")
-        self.page(3)
+        self.page("mass")
         self.assertTrue(self.g.UMMUseClickedName("Buddy"))
         self.assertTrue(self.shown("UMMModernMass"))
         self.assertEqual(self.g.UMMModernMassTo.text, "Buddy")
         self.assertEqual(self.g.UMMModernComposeTo.text, "Pal")
+        # Gold mail: the first line without a name, or the line the cursor is in while it has none
+        self.page("gold")
+        self.assertTrue(self.g.UMMUseClickedName("Alt1"))
+        self.assertTrue(self.g.UMMUseClickedName("Alt2"))
+        box = self.g.UMMModernGoldLine5Amount
+        box.SetFocus(box)
+        self.assertTrue(self.g.UMMUseClickedName("Alt3"))
+        self.assertTrue(self.shown("UMMModernGoldMail"))
+        self.assertEqual([self.g[f"UMMModernGoldLine{i}To"].text for i in range(1, 7)], ["Alt1", "Alt2", "", "", "Alt3", ""])
+        # with every line taken nothing is written over
+        for i in range(1, 31):
+            self.g[f"UMMModernGoldLine{i}To"].text = f"Name{i}"
+        self.assertTrue(self.g.UMMUseClickedName("Late"))
+        self.assertNotIn("Late", [self.g[f"UMMModernGoldLine{i}To"].text for i in range(1, 31)])
 
 
 class InboxTests(ModernWindowFixture, unittest.TestCase):
@@ -675,12 +875,12 @@ class InboxTests(ModernWindowFixture, unittest.TestCase):
         self.assertEqual(self.lua_list("ummTakes"), [])
         self.assertEqual(self.status(), "Taking 5,000,000 gold would take this character past 999,999,999.")
 
-    def test_ticked_mails_go_back_and_empty_read_ones_go_away(self):
+    def test_ticked_mails_go_back_after_a_yes_and_empty_read_ones_go_away(self):
         self.lua.execute('ummMail("Old", 0, { subject = "Empty", read = true }); ummMail("New", 0, { subject = "Unread empty" })')
         self.open()
         self.assertEqual(self.label("UMMModernInboxDelete"), "Delete 2")
         self.assertEqual(self.label("UMMModernInboxReturn"), "Return 0")
-        self.assertFalse(self.g.UMMModernInboxReturn.umm.enabled)
+        self.assertFalse(self.enabled("UMMModernInboxReturn"))
         self.click("UMMModernInboxDelete")
         self.until("not UMMMailManager:IsAutomating()")
         self.assertEqual(self.lua_list("ummDeletes"), ["Hello", "Empty"])
@@ -690,9 +890,80 @@ class InboxTests(ModernWindowFixture, unittest.TestCase):
         self.assertEqual(self.label("UMMModernInboxSelect"), "Untick 1")
         self.assertEqual(self.label("UMMModernInboxReturn"), "Return 1")
         self.click("UMMModernInboxReturn")
+        self.assertEqual(self.asked(), ["Return this mail to its sender?", "Everything attached goes back to: Pal"])
+        self.step(2)
+        self.assertEqual(self.lua_list("ummReturns"), [], "nothing goes back before the yes")
+        self.click("UMMModernAskYes")
+        self.assertFalse(self.shown("UMMModernAsk"))
         self.until("not UMMMailManager:IsAutomating()")
         self.assertEqual(self.lua_list("ummReturns"), ["Stuff"])
         self.assertEqual(self.inbox(), ["Gold for you", "Unread empty"])
+
+    def asked(self):
+        """The question over the window: its two lines."""
+        self.assertTrue(self.shown("UMMModernAsk"))
+        return self.lines("UMMModernAsk")
+
+    def test_the_return_question_names_the_senders_and_anything_but_yes_keeps_the_mails(self):
+        self.lua.execute('for i = 1, 9 do ummMail("Sender"..i, i) end; ummMail("Pal", 5)')
+        self.open()
+        self.click("UMMModernInboxSelect")
+        self.assertEqual(self.label("UMMModernInboxReturn"), "Return 12")
+        for leave in (lambda: self.click("UMMModernAskNo"), lambda: self.page("compose"), self.close):
+            self.page("inbox")
+            self.click("UMMModernInboxReturn")
+            # each sender once, the first eight of them
+            self.assertEqual(self.asked(), ["Return 12 mails to their senders?", "Everything attached goes back to: "
+                                            "Alt1, Pal, Sender1, Sender2, Sender3, Sender4, Sender5, Sender6, ..."])
+            leave()
+            self.assertFalse(self.shown("UMMModernAsk"))
+        self.open()
+        self.assertFalse(self.shown("UMMModernAsk"))
+        self.step(2)
+        self.assertEqual(self.lua_list("ummReturns"), [])
+
+    def test_a_list_that_changed_while_the_question_stood_there_is_looked_at_again(self):
+        self.open()
+        self.click("UMMModernInboxSelect")
+        self.click("UMMModernInboxReturn")
+        self.assertEqual(self.asked()[0], "Return 2 mails to their senders?")
+        # Alt1's mail is gone, and one nobody ticked came in at its place
+        self.lua.execute('ummInbox[1] = { sender = "New", money = 77, subject = "Just in", days = 29.5 }; '
+                         'UMMMasterFrame_OnEvent("MAIL_INBOX_UPDATE")')
+        self.step()
+        self.click("UMMModernAskYes")
+        self.until("not UMMMailManager:IsAutomating()")
+        self.assertEqual(self.lua_list("ummReturns"), ["Stuff"])
+        self.assertEqual(self.inbox(), ["Just in", "Hello"])
+
+    def test_the_reader_asks_too_and_returns_only_the_mail_it_asked_about(self):
+        self.open()
+        self.click("UMMModernInboxRow2")
+        self.click("UMMModernReaderReturn")
+        self.assertEqual(self.asked(), ["Return this mail to its sender?", "Everything attached goes back to: Pal"])
+        # another mail stands in the reader by the time of the yes
+        self.lua.execute('ummInbox[2] = { sender = "New", money = 77, subject = "Just in", days = 29.5 }; '
+                         'UMMMasterFrame_OnEvent("MAIL_INBOX_UPDATE")')
+        self.step()
+        self.click("UMMModernAskYes")
+        self.assertEqual(self.lua_list("ummReturns"), [])
+        self.click("UMMModernInboxRow1")
+        self.click("UMMModernReaderReturn")
+        self.click("UMMModernAskYes")
+        self.assertEqual(self.lua_list("ummReturns"), ["Gold for you"])
+
+    def test_with_the_question_switched_off_mail_goes_back_at_once(self):
+        self.assertEqual(self.command("askreturn off"), ["Ask before returning mail: off (/umm askreturn on|off)"])
+        self.open()
+        self.click("UMMModernInboxRow1")
+        self.click("UMMModernReaderReturn")
+        self.assertFalse(self.shown("UMMModernAsk"))
+        self.assertEqual(self.lua_list("ummReturns"), ["Gold for you"])
+        self.click("UMMModernInboxSelect")
+        self.click("UMMModernInboxReturn")
+        self.assertFalse(self.shown("UMMModernAsk"))
+        self.until("not UMMMailManager:IsAutomating()")
+        self.assertEqual(self.lua_list("ummReturns"), ["Gold for you", "Stuff"])
 
     def test_take_all_leaves_cod_mails_and_gold_past_the_carry_limit(self):
         self.lua.execute('''
@@ -714,8 +985,8 @@ class InboxTests(ModernWindowFixture, unittest.TestCase):
         self.assertLessEqual(self.g.ummMaxMoney, CAP)
         self.assertEqual(self.inbox(), ["B", "C"], "the emptied mails were deleted")
         chat = " ".join(self.chat())
-        self.assertIn("1 gold mails stay in the inbox: taking them would take this character past 999,999,999 gold.", chat)
-        self.assertIn("1 C.O.D. mails stay in the inbox", chat)
+        self.assertIn("1 gold mail stays in the inbox: taking it would take this character past 999,999,999 gold.", chat)
+        self.assertIn("1 C.O.D. mail stays in the inbox", chat)
         self.assertEqual(self.status(), "Done.")
         self.assertFalse(self.shown("UMMModernStop"))
         self.assertEqual(self.label("UMMModernInboxTake"), "Take all 0")
@@ -758,7 +1029,7 @@ class FullBagTakeTests(ModernWindowFixture, unittest.TestCase):
         self.assertEqual(self.lua_list("ummTakes"), takes)
         self.assertEqual(self.g.ummMoney - self.money, 12000)
         self.assertEqual(self.inbox(), ["Item first"])
-        self.assertIn("1 mails with items stay in the inbox: the bags have no room for them",
+        self.assertIn("1 mail with items stays in the inbox: the bags have no room for it",
                       " ".join(self.chat()))
 
     def test_mails_with_items_are_left_when_the_bags_are_counted_full(self):
@@ -807,7 +1078,7 @@ class InboxReloadTests(ModernWindowFixture, unittest.TestCase):
         self.new_mail()
         self.assertEqual(self.status(), "New mail came in. Click Inbox to load it.")
         self.step(2.5)
-        self.page(1)
+        self.page("inbox")
         self.assertEqual(self.calls(), ["open", "close", "open"])
         self.assertEqual(self.status(), "Loading inbox - please wait ...")
         self.assertTrue(self.shown("UMMModernFrame"), "the window stays open while the list comes in again")
@@ -816,7 +1087,7 @@ class InboxReloadTests(ModernWindowFixture, unittest.TestCase):
         self.assertIn("Late one", self.texts("UMMModernInbox"))
         self.assertEqual(self.status(), "Ready.")
         # not twice in a row within two seconds
-        self.page(1)
+        self.page("inbox")
         self.assertEqual(self.calls(), ["open", "close", "open"])
 
     def test_at_a_mailbox_in_the_world_the_tab_says_how_to_see_new_mail(self):
@@ -826,8 +1097,8 @@ class InboxReloadTests(ModernWindowFixture, unittest.TestCase):
         walk = "New mail came while the mailbox was open. Close the mailbox and click it again to see it."
         self.assertEqual(self.status(), walk)
         self.step(2.5)
-        self.page(2)
-        self.page(1)
+        self.page("compose")
+        self.page("inbox")
         self.assertEqual(self.calls(), [], "CloseMail would end a mailbox in the world")
         self.assertEqual(self.status(), walk)
 
@@ -851,137 +1122,251 @@ class InboxReloadTests(ModernWindowFixture, unittest.TestCase):
         self.assertFalse(self.g.UMMInboxRemote())
         self.new_mail()
         self.step(2.5)
-        self.page(2)
-        self.page(1)
+        self.page("compose")
+        self.page("inbox")
         self.assertEqual(self.calls(), ["open"], "CloseMail would end a mailbox in the world")
 
 
 class SettingsWindowTests(ModernWindowFixture, unittest.TestCase):
+    TOOLS = ("Check", "Trace", "Defaults", "Reset")
+    QUESTION = ("ConfirmText", "ConfirmNo", "ConfirmYes")
+
     def setUp(self):
         super().setUp()
-        self.g.UMMSettingsFrame.Show(self.g.UMMSettingsFrame)
+        self.settings()
 
     def value(self, row):
         return self.g[f"UMMSettingsFrameRow{row}Value"].text
 
     def tip(self, name):
         self.g.GameTooltip.text = None
-        self.h.script(name, "OnEnter")
-        return self.g.GameTooltip.text, list(self.g.GameTooltip.lines.values()) if self.g.GameTooltip.lines else []
+        self.event(name, "OnEnter")
+        lines = self.g.GameTooltip.lines
+        return self.g.GameTooltip.text, list(lines.values()) if lines else []
+
+    def visible(self, names):
+        return [self.shown(f"UMMSettingsFrame{name}") for name in names]
+
+    def presets(self):
+        return [self.g[f"UMMSettingsFramePreset{i}"].text for i in range(1, 11)]
+
+    def note(self):
+        return self.g.UMMSettingsFramePresetStatus.text
 
     def test_sections_units_and_default_speeds(self):
-        heads = [self.g[f"UMMSettingsFrameHead{n}"].text for n in ("Speed", "Gold", "Window", "Options", "Tools")]
-        self.assertEqual(heads, ["Sending speed", "Gold presets", "Mail window", "Options", "Tools"])
+        heads = [self.g[f"UMMSettingsFrameHead{n}"].text for n in ("Speed", "Window", "Tools", "Gold", "Options")]
+        self.assertEqual(heads, ["Sending speed", "Mail window", "Tools", "Gold presets", "Options"])
+        self.assertEqual(self.g.UMMSettingsFrameName.text, "Ultimate Mail Mod  ·  Settings")
         self.assertEqual([self.value(i) for i in range(1, 7)], ["0.2 s", "0.6 s", "20 mails", "5 s", "3x", "1.00"])
-        for row in (1, 2, 3, 5):
-            self.h.script(f"UMMSettingsFrameRow{row}Plus")
-        self.h.script("UMMSettingsFrameRow6Plus")
+        for row in (1, 2, 3, 5, 6):
+            self.click(f"UMMSettingsFrameRow{row}Plus")
         for _ in range(5):
-            self.h.script("UMMSettingsFrameRow4Minus")
+            self.click("UMMSettingsFrameRow4Minus")
         self.assertEqual([self.value(i) for i in range(1, 7)], ["0.3 s", "0.7 s", "25 mails", "0 s", "4x", "1.05"])
-        self.h.script("UMMSettingsFrameSpeedDefaults")
+        self.click("UMMSettingsFrameSpeedDefaults")
         self.assertEqual([self.value(i) for i in range(1, 7)], ["0.2 s", "0.6 s", "20 mails", "5 s", "3x", "1.05"],
                          "Default speeds leaves the window scale alone")
         for _ in range(4):
-            self.h.script("UMMSettingsFrameRow3Minus")
+            self.click("UMMSettingsFrameRow3Minus")
         self.assertEqual(self.value(3), "never")
+        # a number stops at the ends of its range
+        for _ in range(20):
+            self.click("UMMSettingsFrameRow5Plus")
+        self.assertEqual(self.value(5), "10x")
 
     def test_every_row_box_and_button_has_a_tooltip(self):
-        names = [f"UMMSettingsFrameRow{i}" for i in range(1, 7)] + [f"UMMSettingsFrameCheck{i}" for i in range(1, 7)]
-        names += ["UMMSettingsFrame" + n for n in ("SpeedDefaults", "SavePresets", "Check", "Trace", "Defaults", "Reset")]
+        names = [f"Row{i}" for i in range(1, 7)] + [f"Check{i}" for i in range(1, 9)] + [f"Preset{i}" for i in range(1, 11)]
+        names += ["SpeedDefaults", "SavePresets", *self.TOOLS]
         for name in names:
-            title, lines = self.tip(name)
+            title, lines = self.tip(f"UMMSettingsFrame{name}")
             self.assertTrue(title and lines and len(lines[0]) > 20, name)
         title, lines = self.tip("UMMSettingsFrameRow2")
         self.assertEqual(title, "Send safely: wait between mails")
         self.assertEqual(lines[1], "Default: 0.6 s. Now: 0.6 s.")
-        # the - and + buttons show their row's tooltip
-        self.assertEqual(self.tip("UMMSettingsFrameRow2Plus")[0], "Send safely: wait between mails")
+        # the - and + buttons show their row's tooltip, with the number as it is now
+        self.click("UMMSettingsFrameRow2Plus")
+        title, lines = self.tip("UMMSettingsFrameRow2Plus")
+        self.assertEqual((title, lines[1]), ("Send safely: wait between mails", "Default: 0.6 s. Now: 0.7 s."))
+
+    # tick box: its text, ticked at first, the setting, and the command that changes it too
+    CHECKS = {
+        1: ("Wait for item in send slot", True, "UMMSettings:Get('NoSlotCheck') ~= true", "slotcheck {}"),
+        3: ("Mail events in chat", False, "UMMTrace.live == true", "trace {}"),
+        4: ("Mail shortcuts", True, "UMMSettings:ShortcutsEnabled()", "shortcuts {}"),
+        5: ("Classic mail window", False, "UMMUIStyle() == 'classic'", None),
+        6: ("Open name list by itself", True, "UMMAutoNameList()", "namelist {}"),
+        7: ("Use gold from the inbox", True, "UMMUseInboxGold()", "inboxgold {}"),
+        8: ("Ask before returning mail", True, "UMMAskReturn()", "askreturn {}"),
+    }
+
+    def test_every_tick_box_shows_its_setting_and_changes_it_like_its_command(self):
+        for i, (text, start, now, command) in self.CHECKS.items():
+            box = f"UMMSettingsFrameCheck{i}"
+            with self.subTest(text):
+                self.assertEqual(self.label(box), text)
+                self.assertEqual((self.ticked(box), self.lua.eval(now)), (start, start))
+                self.click(box)
+                self.assertEqual((self.ticked(box), self.lua.eval(now)), (not start, not start))
+                if command:
+                    self.command(command.format("on" if start else "off"))
+                else:
+                    self.command("ui modern")
+                self.assertEqual((self.ticked(box), self.lua.eval(now)), (start, start), "the open window follows the command")
+        # sound: on once the new-mail setting says so
+        self.assertEqual(self.label("UMMSettingsFrameCheck2"), "Sound on new mail")
+        was = self.setting("AudioWarning")
+        self.click("UMMSettingsFrameCheck2")
+        self.assertEqual((self.setting("AudioWarning"), self.ticked("UMMSettingsFrameCheck2")), (not was, not was))
+
+    def test_commands_and_other_clicks_show_at_once_and_leave_an_edited_preset_alone(self):
+        self.command("delay 1.5")
+        self.assertEqual(self.value(2), "1.5 s")
+        self.type("UMMSettingsFramePreset3", "77000000")
+        self.assertEqual(self.note(), "Not saved yet: press Enter or click Save presets.")
+        self.command("batch 10 9")
+        self.click("UMMSettingsFrameCheck4")
+        self.assertEqual((self.value(3), self.value(4), self.presets()[2]), ("10 mails", "9 s", "77,000,000"))
+        self.assertEqual(self.lua.eval("UMMSettings:GoldPreset(3)"), 10_000_000, "nothing is saved yet")
+        # closed without saving: what is saved stands there the next time
+        self.g.UMMSettingsFrame.Hide(self.g.UMMSettingsFrame)
+        self.settings()
+        self.assertEqual(self.presets()[2], "10,000,000")
+        self.assertIn("Shared across your characters.", self.note())
+
+    def test_ten_gold_presets_are_edited_with_commas_and_saved_together(self):
+        self.assertEqual(self.presets(), ["100,000", "1,000,000", "10,000,000", "50,000,000", "100,000,000", "200,000,000",
+                                          "250,000,000", "500,000,000", "750,000,000", "999,999,999"])
+        self.open()
+        self.page("compose")
+        first = "UMMSettingsFramePreset1"
+        self.click_box(first)
+        self.g[first].HighlightText(self.g[first], 7, 7)
+        self.g.ummTypeKeys(first, "000")
+        self.step()
+        self.assertEqual(self.presets()[0], "100,000,000")
+        self.type(first, "")
+        self.g.ummTypeKeys(first, "2500000")
+        self.step()
+        self.assertEqual(self.presets()[0], "2,500,000", "commas come while typing")
+        self.type("UMMSettingsFramePreset2", "")
+        self.assertEqual(self.g.UMMSettingsFramePreset2.ummHint.text, "no button")
+        self.assertEqual(self.label("UMMModernComposePreset1"), "+100,000", "the page changes with Save")
+        self.click("UMMSettingsFrameSavePresets")
+        self.assertEqual(self.note(), "Gold presets saved.")
+        self.assertEqual((self.setting("GoldPreset1"), self.setting("GoldPreset2"), self.setting("GoldPreset3")),
+                         (2_500_000, False, None), "only what differs from the defaults is saved")
+        self.assertEqual(self.label("UMMModernComposePreset1"), "+2,500,000")
+        self.assertEqual(self.label("UMMModernComposePreset2"), "+10,000,000", "an empty preset has no button")
+        self.assertFalse(self.shown("UMMModernComposePreset10"))
+
+        # 0 is no amount: nothing is saved, and the line says which one
+        self.type("UMMSettingsFramePreset4", "0")
+        self.type("UMMSettingsFramePreset5", "5")
+        self.h.script("UMMSettingsFramePreset5", "OnEnterPressed")
+        self.assertEqual(self.note(), "Gold preset 4: Enter whole gold amounts from 1 to 999,999,999.")
+        self.assertEqual(self.lua.eval("UMMSettings:GoldPreset(5)"), 100_000_000)
+        self.type("UMMSettingsFramePreset4", "4")
+        self.h.script("UMMSettingsFramePreset4", "OnEnterPressed")
+        self.assertEqual(self.note(), "Gold presets saved.")
+        self.assertIsNone(self.g.ummFocused(), "Enter saves and leaves the box")
+        self.assertEqual((self.lua.eval("UMMSettings:GoldPreset(4)"), self.lua.eval("UMMSettings:GoldPreset(5)")), (4, 5))
+
+        # Escape takes the typing back
+        self.type("UMMSettingsFramePreset6", "123")
+        self.h.script("UMMSettingsFramePreset6", "OnEscapePressed")
+        self.assertEqual(self.presets()[5], "200,000,000")
+        # Tab goes round the ten boxes
+        self.click_box("UMMSettingsFramePreset10")
+        self.h.script("UMMSettingsFramePreset10", "OnTabPressed")
+        self.assertEqual(self.g.ummFocused(), first)
+
+    def test_a_pasted_amount_gets_its_commas_and_stops_at_what_a_mail_holds(self):
+        name = "UMMSettingsFramePreset3"
+        self.click_box(name)
+        self.g.UMMModern_Skin().SelectAll(self.g[name])
+        self.g.ummPaste(name, "25000000")
+        self.step()
+        self.assertEqual(self.presets()[2], "25,000,000")
+        self.g.UMMModern_Skin().SelectAll(self.g[name])
+        self.g.ummPaste(name, "12345678901")
+        self.step()
+        self.assertEqual(self.presets()[2], "999,999,999")
+
+    def test_forgetting_the_own_characters_asks_first(self):
+        self.lua.execute('UMMConfig.Characters = { "SenderOne", "AltOne", "AltTwo" }')
+        characters = lambda: list(self.g.UMMConfig.Characters.values())
+        self.assertEqual((self.visible(self.TOOLS), self.visible(self.QUESTION)), ([True] * 4, [False] * 3))
+        reset = self.g.UMMSettingsFrameReset
+        place = tuple(reset.GetPos(reset)), tuple(reset.GetRealSize(reset))
+        self.click("UMMSettingsFrameReset")
+        self.assertEqual((self.visible(self.TOOLS), self.visible(self.QUESTION)), ([False] * 4, [True] * 3))
+        self.assertEqual(self.g.UMMSettingsFrameConfirmText.text, "Forget the list of your characters on this server?")
+        self.assertEqual((self.label("UMMSettingsFrameConfirmYes"), self.label("UMMSettingsFrameConfirmNo")), ("Yes", "No"))
+        # No takes the clicked button's place, so a double click cannot say yes
+        no = self.g.UMMSettingsFrameConfirmNo
+        self.assertEqual((tuple(no.GetPos(no)), tuple(no.GetRealSize(no))), place)
+        self.click("UMMSettingsFrameConfirmNo")
+        self.assertEqual((self.visible(self.TOOLS), self.visible(self.QUESTION)), ([True] * 4, [False] * 3))
+        self.assertEqual(characters(), ["SenderOne", "AltOne", "AltTwo"])
+        self.click("UMMSettingsFrameReset")
+        self.g.UMMSettingsFrame.Hide(self.g.UMMSettingsFrame)   # closing the window answers no
+        self.settings()
+        self.assertEqual((self.visible(self.TOOLS), self.visible(self.QUESTION)), ([True] * 4, [False] * 3))
+        self.assertEqual(characters(), ["SenderOne", "AltOne", "AltTwo"])
+        self.click("UMMSettingsFrameReset")
+        self.click("UMMSettingsFrameConfirmYes")
+        self.assertEqual(characters(), ["SenderOne"])
+        self.assertIn("List of own characters has been reset.", self.chat()[-1])
+        self.assertEqual(self.visible(self.TOOLS), [True] * 4)
+
+    def test_all_defaults_asks_first_and_puts_every_setting_of_the_window_back(self):
+        self.lua.execute('UMMConfig.RecentByServer = { Testserver = { "Pal", "Buddy" } }')
+        self.command("gold 1 2 -")
+        self.command("scale 1.3")
+        for row in range(1, 6):
+            self.click(f"UMMSettingsFrameRow{row}Plus")
+        if self.setting("AudioWarning") is not False:
+            self.click("UMMSettingsFrameCheck2")
+        for i in self.CHECKS:
+            self.click(f"UMMSettingsFrameCheck{i}")
+        self.click("UMMSettingsFrameDefaults")
+        self.assertEqual(self.g.UMMSettingsFrameConfirmText.text, "Put every setting in this window back to its default?")
+        defaults = self.g.UMMSettingsFrameDefaults
+        no = self.g.UMMSettingsFrameConfirmNo
+        self.assertEqual(tuple(no.GetPos(no)), tuple(defaults.GetPos(defaults)))
+        self.assertEqual(self.setting("GoldPreset1"), 1, "nothing before the yes")
+        self.click("UMMSettingsFrameConfirmYes")
+        self.assertEqual([self.value(i) for i in range(1, 7)], ["0.2 s", "0.6 s", "20 mails", "5 s", "3x", "1.00"])
+        self.assertEqual(self.presets()[:3], ["100,000", "1,000,000", "10,000,000"])
+        for i, (text, start, now, _) in self.CHECKS.items():
+            self.assertEqual((self.ticked(f"UMMSettingsFrameCheck{i}"), self.lua.eval(now)), (start, start), text)
+        self.assertTrue(self.setting("AudioWarning"))
+        self.assertTrue(self.ticked("UMMSettingsFrameCheck2"))
+        self.assertIn("every setting is back to its default", self.chat()[-1])
+        # names are no setting: they stay
+        self.assertEqual(list(self.lua.eval("UMMSettings:History()").values()), ["Pal", "Buddy"])
+
+    def test_umm_and_the_gear_open_and_close_it(self):
+        self.command("")
+        self.assertFalse(self.shown("UMMSettingsFrame"))
+        self.command("")
+        self.assertTrue(self.shown("UMMSettingsFrame"))
+        self.open()
+        self.click("UMMModernGear")
+        self.assertFalse(self.shown("UMMSettingsFrame"))
+        self.click("UMMModernGear")
+        self.assertTrue(self.shown("UMMSettingsFrame"))
+        self.click("UMMSettingsFrameClose")
+        self.assertFalse(self.shown("UMMSettingsFrame"))
 
 
 class ComposeTests(ModernWindowFixture, unittest.TestCase):
-    def review_lines(self):
-        return self.texts("UMMModernReviewList")
-
-    def test_seven_inbox_gold_caps_go_to_seven_characters_without_passing_the_limit(self):
-        self.lua.execute('ummSetMoney(50000000); for i = 1, 7 do ummMail("Bank", 999999999, { subject = "Cap "..i }) end')
-        self.open()
-        self.page(2)
-        gold = self.texts("UMMModernGold")
-        self.assertIn("50,000,000", gold)
-        self.assertIn("6,999,999,993 in 7 mails", gold)
-        self.assertIn("999,999,999 ×7", gold)
-
-        self.click("UMMModernGoldFill")
-        for i in range(1, 8):
-            self.assertEqual(self.g[f"UMMModernGoldRow{i}Amount"].text, "999,999,999")
-            self.type(f"UMMModernGoldRow{i}To", f"Alt{i}")
-        self.assertFalse(self.shown("UMMModernGoldRow8"))
-        self.assertEqual(self.label("UMMModernComposeSend"), "Send 8 mails")
-        compose = self.texts("UMMModernCompose")
-        self.assertIn("8 gold mails, 6,999,999,993 gold", compose)
-        self.assertIn("First takes the gold of 7 inbox mails, one at a time.", compose)
-        self.assertIn("Total 6,999,999,993 gold in 8 mails", compose)
-
-        self.click("UMMModernComposeSend")
-        self.assertTrue(self.shown("UMMModernReview"))
-        lines = self.review_lines()
-        self.assertIn("1.  50,000,000 gold to Alt7", lines)
-        self.assertIn("2.  Take 999,999,999 gold from Bank's mail", lines)
-        self.assertIn("3.  999,999,999 gold to Alt1", lines)
-        self.assertEqual(self.label("UMMModernReviewGo"), "Send 8 mails")
-        self.assertEqual(self.lua_list("ummSent"), [], "nothing goes before Send in the list")
-
-        self.click("UMMModernReviewGo")
-        self.assertFalse(self.shown("UMMModernReview"))
-        self.until("not UMMQueue:Busy()", 120)
-        self.assertEqual(self.delivered("recipient", "money"),
-                         [("Alt7", 50_000_000)] + [(f"Alt{i}", CAP) for i in range(1, 7)] + [("Alt7", 949_999_999)])
-        self.assertEqual(len(self.lua_list("ummTakes")), 7)
-        self.assertEqual(self.g.ummMoney, 50_000_000)
-        self.assertLessEqual(self.g.ummMaxMoney, CAP)
-        self.assertEqual(self.inbox(), [], "the emptied gold mails were deleted")
-        self.assertEqual(self.status(), "Done: 8 of 8 mails sent.")
-        self.assertFalse(self.shown("UMMModernGoldRow1"), "the rows went out, so they are gone")
-
-        self.page(4)
-        self.assertIn("This session: 8 sent  ·  6,999,999,993 gold sent  ·  7 gold mails taken",
-                      self.texts("UMMModernActivity"))
-
-    def test_gold_rows_group_digits_and_say_which_row_is_short(self):
-        self.g.ummSetMoney(1_000_000)
-        self.open()
-        self.page(2)
-        self.click("UMMModernGoldAdd")
-        self.assertEqual(self.g.ummFocused(), "UMMModernGoldRow1To")
-        self.type("UMMModernGoldRow1To", "Alt1")
-        self.type("UMMModernGoldRow1Amount", "2500000")
-        self.step()
-        self.assertEqual(self.g.UMMModernGoldRow1Amount.text, "2,500,000")
-        compose = self.texts("UMMModernCompose")
-        self.assertIn("Row 1 is 1,500,000 short", compose)
-        self.assertIn("Not enough gold: 1,500,000 short, counting this character and the inbox.", compose)
-        self.assertFalse(self.g.UMMModernComposeSend.umm.enabled)
-
-        self.type("UMMModernGoldRow1Amount", "400000")
-        self.step()
-        self.assertEqual(self.g.UMMModernGoldRow1Amount.text, "400,000")
-        self.assertTrue(self.g.UMMModernComposeSend.umm.enabled)
-        self.click("UMMModernComposeSend")
-        self.assertTrue(self.shown("UMMModernReview"), "gold always shows the list first")
-        self.click("UMMModernReviewGo")
-        self.until("not UMMQueue:Busy()")
-        self.assertEqual(self.delivered("recipient", "subject", "money"), [("Alt1", "Money: 400,000", 400_000)])
-
-    def ticked(self, name):
-        return self.g[name].umm.icon.texture.endswith("CheckboxOn.tga")
-
     def test_gold_typed_beside_cod_goes_to_the_to_name(self):
         """In game, gold typed in the box beside C.O.D. was taken as a C.O.D. price and ticked C.O.D.
         by itself, so "Done: 1 of 1 mails sent" went without the gold. That box is the gold for To."""
         self.g.ummSetMoney(600_000_000)
         self.open()
-        self.page(2)
+        self.page("compose")
         self.g.ummTypeKeys("UMMModernComposeTo", "Alt1")
         self.h.script("UMMModernComposeTo", "OnEnterPressed")
         self.step()
@@ -993,12 +1378,15 @@ class ComposeTests(ModernWindowFixture, unittest.TestCase):
         self.assertFalse(self.ticked("UMMModernComposeCOD"), "typing gold never ticks C.O.D.")
         self.assertEqual(self.g.UMMModernComposeSubject.text, "Money: 500,000,000")
         self.assertIn("1 mail to Alt1 (500,000,000 gold)", self.texts("UMMModernCompose"))
-        self.assertIn("no gold mails", self.texts("UMMModernGold"), "the right side is for extra gold mails only")
+        side = self.texts("UMMModernSide")
+        self.assertIn("600,000,000", side)
+        self.assertIn("no gold mails", side)
+        self.assertEqual(self.steps(), ["1. | Gold | 500,000,000"])
         self.assertEqual(self.label("UMMModernComposeSend"), "Send")
 
         self.click("UMMModernComposeSend")
         self.assertTrue(self.shown("UMMModernReview"), "gold always shows the list first")
-        self.assertEqual(self.review_lines(), ["1.  500,000,000 gold to Alt1"])
+        self.assertEqual(self.review_lines(), ["1. | Gold to Alt1 | 500,000,000"])
         self.click("UMMModernReviewGo")
         self.until("not UMMQueue:Busy()")
         self.assertEqual(self.delivered("recipient", "subject", "money", "cod"),
@@ -1007,33 +1395,103 @@ class ComposeTests(ModernWindowFixture, unittest.TestCase):
         self.assertEqual(money.text, "", "sent: the gold box empties")
         self.assertEqual(self.g.ummMoney, 100_000_000)
 
-    def test_gold_in_the_box_rides_with_the_text_and_extra_rows_add_their_own_mails(self):
+    def test_gold_in_the_box_rides_with_the_text(self):
         self.g.ummSetMoney(10_000_000)
         self.open()
-        self.page(2)
+        self.page("compose")
         self.type("UMMModernComposeTo", "Alt1")
         self.type("UMMModernComposeSubject", "Rent")
         self.type("UMMModernComposeBody", "For the house")
         self.type("UMMModernComposeMoney", "2000000")
-        self.click("UMMModernGoldAdd")
-        self.type("UMMModernGoldRow1To", "Alt2")
-        self.type("UMMModernGoldRow1Amount", "300000")
         self.step()
-        compose = self.texts("UMMModernCompose")
-        self.assertIn("1 mail to Alt1 (2,000,000 gold)  +  1 gold mail, 300,000 gold", compose)
-        self.assertIn("Total 300,000 gold in 1 mail", compose, "the panel counts its own rows")
+        self.assertIn("1 mail to Alt1 (2,000,000 gold)", self.texts("UMMModernCompose"))
+        self.assertEqual(self.steps(), ["1. | Gold + the text | 2,000,000"])
         self.click("UMMModernComposeSend")
-        self.assertEqual(self.review_lines(), ["1.  2,000,000 gold to Alt1  + the text", "2.  300,000 gold to Alt2"])
+        self.assertEqual(self.review_lines(), ["1. | Gold to Alt1 + the text | 2,000,000"])
         self.click("UMMModernReviewGo")
         self.until("not UMMQueue:Busy()")
-        # the text and its subject go with the gold for To; an extra gold mail is named by its gold
         self.assertEqual(self.delivered("recipient", "subject", "body", "money"),
-                         [("Alt1", "Rent", "For the house", 2_000_000), ("Alt2", "Money: 300,000", "", 300_000)])
+                         [("Alt1", "Rent", "For the house", 2_000_000)])
+
+    def test_more_gold_than_one_mail_holds_goes_out_in_several_from_the_inbox_too(self):
+        self.lua.execute('ummSetMoney(400000000); for i = 1, 3 do ummMail("Bank", 999999999, { subject = "Cap "..i }) end')
+        self.open()
+        self.page("compose")
+        self.type("UMMModernComposeTo", "Alt1")
+        self.type("UMMModernComposeMoney", "2500000000")
+        self.step()
+        self.assertEqual(self.g.UMMModernComposeMoney.text, "2,500,000,000")
+        compose = self.texts("UMMModernCompose")
+        self.assertIn("4 mails to Alt1 (2,500,000,000 gold)", compose)
+        self.assertIn("Takes the gold out of 3 inbox mails, one at a time.", compose)
+        self.assertEqual(self.steps(), [
+            "1. | Gold | 400,000,000", "2. | Take from Bank's mail | +999,999,999", "3. | Gold | 999,999,999",
+            "4. | Take from Bank's mail | +999,999,999", "5. | Gold | 999,999,999",
+            "6. | Take from Bank's mail | +999,999,999", "7. | Gold | 100,000,002"])
+        self.assertEqual(self.label("UMMModernComposeSend"), "Send 4 mails")
+        self.click("UMMModernComposeSend")
+        self.assertIn("Mails: 4. Times gold is taken from the inbox: 3. All in this order; "
+                      "Stop (bottom right) ends after the mail on its way.", self.texts("UMMModernReview"))
+        self.click("UMMModernReviewGo")
+        self.until("not UMMQueue:Busy()")
+        self.assertEqual(self.delivered("recipient", "money"),
+                         [("Alt1", 400_000_000), ("Alt1", CAP), ("Alt1", CAP), ("Alt1", 100_000_002)])
+        self.assertEqual(sum(money for (money,) in self.delivered("money")), 2_500_000_000)
+        self.assertLessEqual(self.g.ummMaxMoney, CAP)
+        self.assertEqual(self.g.UMMModernComposeMoney.text, "")
+
+    def test_gold_left_after_a_stop_and_gold_typed_meanwhile(self):
+        def send(typed=None):
+            """A gold cap in two mails (the 400 on hand block the inbox's one), stopped after the first."""
+            self.lua.execute('ummDelivered = {}; ummInbox = {}; ummSetMoney(400); ummMail("Bank", 999999999, { subject = "Cap" })')
+            self.open()
+            self.page("compose")
+            self.type("UMMModernComposeTo", "Alt1")
+            self.type("UMMModernComposeMoney", str(CAP))
+            self.step()
+            self.click("UMMModernComposeSend")
+            self.assertEqual(self.review_lines()[0], "1. | Gold to Alt1 | 400")
+            self.click("UMMModernReviewGo")
+            if typed:
+                self.type("UMMModernComposeMoney", typed)
+            self.until("#ummDelivered == 1")
+            self.click("UMMModernStop")
+            self.until("not UMMQueue:Busy()")
+            self.step(1)
+            self.assertEqual(self.delivered("money"), [(400,)])
+            left = self.g.UMMModernComposeMoney.text
+            self.close()
+            return left
+        self.assertEqual(send(), "999,999,599")
+        self.assertEqual(send("5000"), "5,000", "typed while it ran: not touched")
+
+    def test_the_tick_on_the_right_keeps_the_inbox_gold_out_of_it(self):
+        self.lua.execute('ummSetMoney(1000); ummMail("Bank", 5000, { subject = "Savings" })')
+        self.open()
+        self.page("compose")
+        self.assertTrue(self.ticked("UMMModernSideInbox"))
+        self.assertIn("5,000 in 1 mail", self.texts("UMMModernSide"))
+        self.type("UMMModernComposeTo", "Alt1")
+        self.type("UMMModernComposeMoney", "4000")
+        self.step()
+        self.assertIn("Takes the gold out of 1 inbox mail.", self.texts("UMMModernCompose"))
+        self.assertTrue(self.enabled("UMMModernComposeSend"))
+        self.click("UMMModernSideInbox")
+        self.step()
+        self.assertFalse(self.ticked("UMMModernSideInbox"))
+        self.assertIs(self.setting("UseInboxGold"), False)
+        compose = self.texts("UMMModernCompose")
+        self.assertIn("Not enough gold on this character: 3,000 short.", compose)
+        self.assertIn("The tick on the right lets Send use the inbox's gold too.", compose)
+        self.assertFalse(self.enabled("UMMModernComposeSend"))
+        self.command("inboxgold on")   # the settings window's tick box and this one are one setting
+        self.assertTrue(self.ticked("UMMModernSideInbox"))
+        self.assertTrue(self.enabled("UMMModernComposeSend"))
 
     def test_cod_starts_off_never_ticks_itself_and_switching_empties_the_box(self):
         self.lua.execute('ummItem(1, "Herb", 5)')
         self.open()
-        self.page(2)
+        self.page("compose")
         money = self.g.UMMModernComposeMoney
         self.assertFalse(self.ticked("UMMModernComposeCOD"))
         self.assertEqual(money.ummHint.text, "gold to send")
@@ -1044,11 +1502,16 @@ class ComposeTests(ModernWindowFixture, unittest.TestCase):
         self.click("UMMModernComposeCOD")
         self.assertTrue(self.ticked("UMMModernComposeCOD"))
         self.assertEqual(money.text, "", "the gold to send is not a price: switching empties the box")
-        self.assertEqual(money.ummHint.text, "C.O.D. price, each item mail")
+        self.assertEqual(money.ummHint.text, "price per item")
         self.assertEqual(self.g.ummFocused(), "UMMModernComposeMoney")
+        self.assertIn("Enter the C.O.D. price.", self.texts("UMMModernCompose"))
         self.type("UMMModernComposeMoney", "2500")
         self.step()
         self.assertIn("C.O.D. 2,500 on each item mail.", self.texts("UMMModernCompose"))
+        self.assertEqual(self.steps(), ["1. | Herb (5) | C.O.D. 2,500"])
+        self.type("UMMModernComposeMoney", "12345678901")   # no mail asks for more than this
+        self.step()
+        self.assertEqual(money.text, "999,999,999")
         self.click("UMMModernComposeCOD")
         self.assertFalse(self.ticked("UMMModernComposeCOD"))
         self.assertEqual(money.text, "")
@@ -1061,50 +1524,108 @@ class ComposeTests(ModernWindowFixture, unittest.TestCase):
         self.type("UMMModernComposeMoney", "2500")
         self.step()
         self.click("UMMModernComposeSend")
-        if self.shown("UMMModernReview"):
-            self.click("UMMModernReviewGo")
+        self.assertFalse(self.shown("UMMModernReview"), "one item mail goes at once")
         self.until("not UMMQueue:Busy()")
         self.assertEqual(self.delivered("recipient", "item", "money", "cod"), [("Alt1", "Herb", 0, 2500)])
+        self.assertFalse(self.ticked("UMMModernComposeCOD"), "sent: C.O.D. is off again")
 
-        # closing the mailbox turns it off again
+        # closing the mailbox turns it off too
         self.click("UMMModernComposeCOD")
         self.assertTrue(self.ticked("UMMModernComposeCOD"))
+        self.assertIn("C.O.D. needs an item.", self.texts("UMMModernCompose"))
         self.close()
         self.open()
-        self.page(2)
+        self.page("compose")
         self.assertFalse(self.ticked("UMMModernComposeCOD"))
         self.assertEqual(money.ummHint.text, "gold to send")
 
-    def test_the_gold_presets_fill_the_gold_box_and_follow_the_shortcuts_setting(self):
+    def presets_shown(self):
+        return [self.label(f"UMMModernComposePreset{i}") for i in range(1, 11) if self.shown(f"UMMModernComposePreset{i}")]
+
+    def sum_line(self):
+        return [text for text in self.texts("UMMModernCompose") if text.startswith("Added up")]
+
+    def test_presets_add_to_the_gold_box_and_a_right_click_takes_them_off(self):
         self.open()
-        self.page(2)
+        self.page("compose")
         money = self.g.UMMModernComposeMoney
-        self.assertEqual(self.label("UMMModernComposePreset1"), "100,000")
-        self.assertEqual(self.label("UMMModernComposePreset2"), "1,000,000")
-        self.click("UMMModernComposeCOD")
+        self.assertEqual(self.presets_shown(), ["+100,000", "+1,000,000", "+10,000,000", "+50,000,000", "+100,000,000",
+                                                "+200,000,000", "+250,000,000", "+500,000,000", "+750,000,000", "+999,999,999"])
         self.click("UMMModernComposePreset2")
-        self.assertFalse(self.ticked("UMMModernComposeCOD"), "a preset is gold to send: C.O.D. goes off")
-        self.assertEqual(money.text, "1,000,000")
+        self.assertEqual((money.text, self.sum_line()), ("1,000,000", []))
         self.assertEqual(self.g.UMMModernComposeSubject.text, "Money: 1,000,000")
-        self.lua.execute('SlashCmdList.UMM(nil, "gold 250000 2000000")')
-        self.assertEqual(self.label("UMMModernComposePreset1"), "250,000", "a changed preset shows at once")
+        self.click("UMMModernComposePreset2")
+        self.click("UMMModernComposePreset3")
         self.click("UMMModernComposePreset1")
-        self.assertEqual(money.text, "250,000")
-        self.lua.execute('SlashCmdList.UMM(nil, "shortcuts off")')
-        for name in ("UMMModernComposePreset1", "UMMModernComposePreset2", "UMMModernComposeLast"):
+        self.assertEqual((money.text, self.sum_line()), ("12,100,000", ["Added up: 10,000,000 + 2 × 1,000,000 + 100,000"]))
+        self.right("UMMModernComposePreset2")
+        self.assertEqual((money.text, self.sum_line()), ("11,100,000", ["Added up: 10,000,000 + 1,000,000 + 100,000"]))
+        self.right("UMMModernComposePreset4")
+        self.assertEqual(money.text, "11,100,000")
+        self.assertEqual(self.status(), "The box holds less than 50,000,000.")
+        # an amount typed by hand counts too, and a preset goes on top of it
+        self.type("UMMModernComposeMoney", "2500")
+        self.assertEqual(self.sum_line(), [])
+        self.click("UMMModernComposePreset1")
+        self.assertEqual((money.text, self.sum_line()), ("102,500", ["Added up: 100,000 + 2,500"]))
+        self.right("UMMModernComposePreset1")
+        self.assertEqual((money.text, self.sum_line()), ("2,500", []))
+        self.click("UMMModernComposeClear")
+        self.assertEqual((money.text, money.ummHint.text), ("", "gold to send"))
+        # one box: at most 99,999,999,999
+        self.type("UMMModernComposeMoney", "99999999999")
+        self.click("UMMModernComposePreset1")
+        self.assertEqual(money.text, "99,999,999,999")
+        self.assertEqual(self.status(), "99,999,999,999 is the most the box takes.")
+        tip = self.g.UMMModernComposePreset1.ummTip
+        self.assertEqual(list(tip(self.g.UMMModernComposePreset1).values()),
+                         ["Click: adds 100,000 to the gold box. Right click: takes it off again."])
+
+    def test_with_cod_ticked_the_presets_make_the_price(self):
+        self.open()
+        self.page("compose")
+        self.click("UMMModernComposeCOD")
+        self.click("UMMModernComposePreset1")
+        self.click("UMMModernComposePreset1")
+        self.assertTrue(self.ticked("UMMModernComposeCOD"))
+        self.assertEqual(self.g.UMMModernComposeMoney.text, "200,000")
+        self.click("UMMModernComposePreset10")
+        self.assertEqual(self.g.UMMModernComposeMoney.text, "200,000", "a price is at most 999,999,999")
+        self.assertEqual(self.status(), "999,999,999 is the most the box takes.")
+        self.assertEqual(list(self.g.UMMModernComposePreset1.ummTip(self.g.UMMModernComposePreset1).values()),
+                         ["Click: adds 100,000 to the C.O.D. price. Right click: takes it off again."])
+
+    def test_the_preset_buttons_follow_the_settings(self):
+        self.open()
+        self.page("compose")
+        self.command("gold 250000 - 2000000")
+        self.assertEqual(self.presets_shown()[:3], ["+250,000", "+2,000,000", "+50,000,000"], "changed ones show at once, an empty one goes")
+        self.assertEqual(len(self.presets_shown()), 9)
+        self.click("UMMModernComposePreset2")
+        self.assertEqual(self.g.UMMModernComposeMoney.text, "2,000,000", "each button adds what it shows")
+        body = lambda: self.g.UMMModernComposeBody.height
+        full = body()
+        self.command("gold 1 2 3 - - - - - - -")
+        self.assertEqual(self.presets_shown(), ["+1", "+2", "+3"])
+        self.assertEqual(body(), full + 24, "one row less: the text gets its room")
+        self.command("shortcuts off")
+        for name in [f"UMMModernComposePreset{i}" for i in range(1, 11)] + ["UMMModernComposeLast", "UMMModernComposePresets"]:
             self.assertFalse(self.shown(name), f"{name} follows Mail shortcuts")
-        self.page(3)
+        self.assertEqual(body(), full + 48)
+        self.page("mass")
         self.assertFalse(self.shown("UMMModernMassLast"))
-        self.lua.execute('SlashCmdList.UMM(nil, "shortcuts on")')
+        self.command("shortcuts on")
         self.assertTrue(self.shown("UMMModernMassLast"))
-        self.page(2)
-        self.assertTrue(self.shown("UMMModernComposePreset1"))
+        self.page("compose")
+        self.assertEqual(self.presets_shown(), ["+1", "+2", "+3"])
+        self.click("UMMModernComposePresets")
+        self.assertTrue(self.shown("UMMSettingsFrame"), "the gear beside them opens their amounts")
 
     def test_items_and_long_text_go_as_numbered_mails_to_one_name(self):
         self.lua.execute('ummItem(1, "Herb", 5); ummItem(2, "Ore", 1)')
         text = " ".join(f"line{i:04d}" for i in range(500))
         self.open()
-        self.page(2)
+        self.page("compose")
         self.g.ummCursor = 1001
         self.click("UMMModernComposeAdd")
         self.assertIsNone(self.g.ummCursor, "the item goes back into its bag slot")
@@ -1123,9 +1644,8 @@ class ComposeTests(ModernWindowFixture, unittest.TestCase):
         self.assertIn("your character", compose)
 
         self.click("UMMModernComposeSend")
-        lines = self.review_lines()
-        self.assertEqual(lines, ["1.  Herb (5) to Alt1  + text 1/3", "2.  Ore to Alt1  + text 2/3",
-                                 "3.  Text part 3/3 to Alt1"])
+        self.assertEqual(self.review_lines(), ["1. | Herb (5) to Alt1 + text 1/3", "2. | Ore to Alt1 + text 2/3",
+                                               "3. | Text 3/3 to Alt1"])
         self.click("UMMModernReviewGo")
         self.until("not UMMQueue:Busy()")
         sent = self.delivered("recipient", "subject", "item")
@@ -1141,7 +1661,7 @@ class ComposeTests(ModernWindowFixture, unittest.TestCase):
     def test_a_click_that_drops_an_item_adds_it_once_and_a_plain_click_takes_it_out(self):
         self.lua.execute('ummItem(1, "Herb", 5); ummItem(2, "Ore", 1)')
         self.open()
-        self.page(2)
+        self.page("compose")
 
         def press(name):
             self.g.key = "LBUTTON"
@@ -1167,7 +1687,7 @@ class ComposeTests(ModernWindowFixture, unittest.TestCase):
         # the transmutor keeps its items in body slots 51-60, outside the 180 bag slots
         self.lua.execute('ummItem(1, "Herb", 5); ummBoxItem(53, "Mana Stone", 1)')
         self.open()
-        self.page(2)
+        self.page("compose")
         self.type("UMMModernComposeTo", "Alt1")
         self.g.ummCursor = 53
         self.click("UMMModernComposeAdd")
@@ -1183,7 +1703,7 @@ class ComposeTests(ModernWindowFixture, unittest.TestCase):
     def test_a_transmutor_item_taken_back_to_the_bag_is_sent_from_its_bag_slot(self):
         self.lua.execute('ummBoxItem(51, "Mana Stone", 1)')
         self.open()
-        self.page(2)
+        self.page("compose")
         self.type("UMMModernComposeTo", "Alt1")
         self.g.ummCursor = 51
         self.click("UMMModernComposeAdd")
@@ -1199,7 +1719,7 @@ class ComposeTests(ModernWindowFixture, unittest.TestCase):
     def test_a_planned_transmutor_item_moved_to_the_bag_before_its_turn_still_goes(self):
         self.lua.execute('ummItem(1, "Herb", 5); ummBoxItem(52, "Mana Stone", 1)')
         self.open()
-        self.page(2)
+        self.page("compose")
         self.type("UMMModernComposeTo", "Alt1")
         for slot in (1001, 52):
             self.g.ummCursor = slot
@@ -1214,7 +1734,7 @@ class ComposeTests(ModernWindowFixture, unittest.TestCase):
     def test_the_subject_takes_the_first_item_or_gold_until_one_is_typed(self):
         self.lua.execute('ummItem(1, "Herb", 5); ummItem(2, "Ore", 1); ummSetMoney(1000000)')
         self.open()
-        self.page(2)
+        self.page("compose")
         subject = self.g.UMMModernComposeSubject
         self.type("UMMModernComposeTo", "Alt1")
         self.h.script("UMMModernComposeTo", "OnEnterPressed")
@@ -1258,7 +1778,7 @@ class ComposeTests(ModernWindowFixture, unittest.TestCase):
     def test_a_filled_in_subject_leaves_each_item_its_own_name_and_numbers_text_only_mails(self):
         self.lua.execute('ummItem(1, "Herb", 5); ummItem(2, "Ore", 1)')
         self.open()
-        self.page(2)
+        self.page("compose")
         self.type("UMMModernComposeTo", "Alt1")
         for slot in (1001, 1002):
             self.g.ummCursor = slot
@@ -1268,8 +1788,8 @@ class ComposeTests(ModernWindowFixture, unittest.TestCase):
         self.type("UMMModernComposeBody", " ".join(f"line{i:04d}" for i in range(500)))
         self.step()
         self.click("UMMModernComposeSend")
-        self.assertEqual(self.review_lines(), ["1.  Herb (5) to Alt1  + text 1/3", "2.  Ore to Alt1  + text 2/3",
-                                               "3.  Text part 3/3 to Alt1"])
+        self.assertEqual(self.review_lines(), ["1. | Herb (5) to Alt1 + text 1/3", "2. | Ore to Alt1 + text 2/3",
+                                               "3. | Text 3/3 to Alt1"])
         self.click("UMMModernReviewGo")
         self.until("not UMMQueue:Busy()")
         self.assertEqual(self.delivered("subject", "item"),
@@ -1279,7 +1799,7 @@ class ComposeTests(ModernWindowFixture, unittest.TestCase):
         self.lua.execute('ummItem(1, "Bound Ring", 1); ummItem(2, "Herb", 5); '
                          'UMMMailComposer.ItemIsBound = function(_, index) return index == 1001 end')
         self.open()
-        self.page(2)
+        self.page("compose")
         self.g.ummCursor = 1001
         self.click("UMMModernComposeAdd")
         self.assertEqual(self.status(), "Bound Ring is bound and can't be mailed.")
@@ -1298,62 +1818,104 @@ class ComposeTests(ModernWindowFixture, unittest.TestCase):
         self.click("UMMModernComposeAdd")
         self.assertEqual(self.status(), "Done: 3 of 3 mails sent.")
 
+    def test_the_name_list_opens_with_a_click_or_typing_and_closes_with_a_click_elsewhere(self):
+        self.open()
+        self.page("compose")
+        self.assertEqual(self.g.ummFocused(), "UMMModernComposeTo", "an empty To gets the cursor")
+        self.assertFalse(self.shown("UMMModernPicker"), "but the list waits: it would cover the page")
+        self.click_box("UMMModernComposeTo")
+        self.assertTrue(self.shown("UMMModernPicker"))
+        self.click_box("UMMModernComposeSubject")
+        self.assertFalse(self.shown("UMMModernPicker"))
+        self.click_box("UMMModernComposeTo")
+        self.assertTrue(self.shown("UMMModernPicker"))
+        # a click on the page or the window around it, on a button, on another tab
+        for name in ("UMMModernFrame", "UMMModernComposeCOD", "UMMModernSideList", "UMMModernTitle"):
+            self.click_box("UMMModernComposeTo")
+            self.assertTrue(self.shown("UMMModernPicker"), name)
+            self.g.key = "LBUTTON"
+            self.event(name, "OnMouseDown")
+            self.assertFalse(self.shown("UMMModernPicker"), name)
+        # clicks in the list itself, on its box and on its button do not count as elsewhere
+        self.click_box("UMMModernComposeTo")
+        for name in ("UMMModernPicker", "UMMModernPickerChip2", "UMMModernPickerRow1", "UMMModernComposeTo", "UMMModernComposePick"):
+            self.event(name, "OnMouseDown")
+            self.assertTrue(self.shown("UMMModernPicker"), name)
+        self.click("UMMModernPickerChip3")
+        self.assertTrue(self.shown("UMMModernPicker"))
+        self.assertEqual([self.g[f"UMMModernPickerRow{i}"].ummName.text for i in (1, 2, 3)], ["Alt1", "Alt2", "Alt3"])
+        self.click("UMMModernPickerChip1")
+        self.h.script("UMMModernComposeTo", "OnEscapePressed")
+        self.assertFalse(self.shown("UMMModernPicker"))
+        # typing opens it again, and a click into the game world closes it
+        self.g.UMMModernComposeTo.SetFocus(self.g.UMMModernComposeTo)
+        self.g.ummTypeKeys("UMMModernComposeTo", "al")
+        self.assertTrue(self.shown("UMMModernPicker"))
+        self.assertEqual(self.g.UMMModernPickerRow1.ummName.text, "Alt1")
+        self.g.cursorX, self.g.cursorY = 5, 5
+        self.g.UMMModernComposeTo.ClearFocus(self.g.UMMModernComposeTo)
+        self.step()
+        self.assertFalse(self.shown("UMMModernPicker"))
+
     def test_the_name_list_can_wait_for_its_button(self):
-        self.g.UMMSettingsFrame.Show(self.g.UMMSettingsFrame)
-        self.assertTrue(self.g.UMMSettingsFrameCheck6.checked)
-        self.assertEqual(self.g.UMMSettingsFrameCheck6Name.text, "Open name list by itself")
-        self.h.click("UMMSettingsFrameCheck6")
+        self.settings()
+        self.assertTrue(self.ticked("UMMSettingsFrameCheck6"))
+        self.click("UMMSettingsFrameCheck6")
         self.assertFalse(self.g.UMMAutoNameList())
         self.open()
-        self.page(2)
-        self.assertEqual(self.g.ummFocused(), "UMMModernComposeTo")
+        self.page("compose")
+        self.click_box("UMMModernComposeTo")
         self.assertFalse(self.shown("UMMModernPicker"))
-        self.type("UMMModernComposeTo", "Pa")
+        self.g.ummTypeKeys("UMMModernComposeTo", "Pa")
         self.assertFalse(self.shown("UMMModernPicker"))
         self.click("UMMModernComposePick")
         self.assertTrue(self.shown("UMMModernPicker"))
         self.click("UMMModernComposePick")
         self.assertFalse(self.shown("UMMModernPicker"))
-        self.page(3)
-        self.g.UMMModernMassTo.SetFocus(self.g.UMMModernMassTo)
-        self.step()
-        self.assertFalse(self.shown("UMMModernPicker"))
-        self.close()
-
-        self.lua.execute('SlashCmdList.UMM(nil, "namelist on")')
+        for page, name in (("mass", "UMMModernMassTo"), ("gold", "UMMModernGoldLine4To")):
+            self.page(page)
+            self.click_box(name)
+            self.assertFalse(self.shown("UMMModernPicker"), name)
+        self.command("namelist on")
         self.assertTrue(self.g.UMMAutoNameList())
-        self.assertTrue(self.g.UMMSettingsFrameCheck6.checked)
-        self.open()
-        self.page(2)
-        self.g.UMMModernComposeBody.SetFocus(self.g.UMMModernComposeBody)
-        self.g.UMMModernComposeTo.SetFocus(self.g.UMMModernComposeTo)
-        self.step()
-        self.assertTrue(self.shown("UMMModernPicker"))
-        self.lua.execute('SlashCmdList.UMM(nil, "namelist off")')
-        self.assertFalse(self.g.UMMSettingsFrameCheck6.checked)
+        self.assertTrue(self.ticked("UMMSettingsFrameCheck6"))
+        for page, name in (("mass", "UMMModernMassTo"), ("gold", "UMMModernGoldLine4To"), ("compose", "UMMModernComposeTo")):
+            self.page(page)
+            self.click_box(name)
+            self.assertTrue(self.shown("UMMModernPicker"), name)
 
     def test_one_plain_mail_goes_without_the_list(self):
         self.open()
-        self.page(2)
-        self.assertEqual(self.g.ummFocused(), "UMMModernComposeTo", "an empty To gets the cursor")
-        self.assertTrue(self.shown("UMMModernPicker"))
-        self.type("UMMModernComposeTo", "Pa")
+        self.page("compose")
+        self.g.ummTypeKeys("UMMModernComposeTo", "Pa")
         self.assertEqual(self.g.UMMModernPickerRow1.ummName.text, "Pal")
         self.h.script("UMMModernComposeTo", "OnEnterPressed")
         self.step()
         self.assertEqual(self.g.UMMModernComposeTo.text, "Pal")
+        self.assertFalse(self.shown("UMMModernPicker"))
         self.assertEqual(self.g.ummFocused(), "UMMModernComposeMoney", "a name chosen: the gold comes next")
         self.type("UMMModernComposeSubject", "Hi")
         self.type("UMMModernComposeBody", "See you tonight")
         self.assertEqual(self.label("UMMModernComposeSend"), "Send")
+        self.assertEqual(self.steps(), ['1. | "Hi"'])
         self.click("UMMModernComposeSend")
         self.assertFalse(self.shown("UMMModernReview"))
         self.until("not UMMQueue:Busy()")
         self.assertEqual(self.delivered("recipient", "subject", "body"), [("Pal", "Hi", "See you tonight")])
 
+    def test_enter_takes_the_name_typed_in_full_before_a_longer_one(self):
+        self.lua.execute('ummFriends = { { "Pal", true }, { "Palermo", true } }; UMMConfig.RecentByServer = { Testserver = { "Palermo" } }')
+        self.open()
+        self.page("compose")
+        self.g.ummTypeKeys("UMMModernComposeTo", "pal")
+        self.assertEqual(self.g.UMMModernPickerRow1.ummName.text, "Palermo", "mailed last: on top")
+        self.h.script("UMMModernComposeTo", "OnEnterPressed")
+        self.step()
+        self.assertEqual(self.g.UMMModernComposeTo.text, "Pal")
+
     def test_sending_to_this_character_is_stopped_before_it_starts(self):
         self.open()
-        self.page(2)
+        self.page("compose")
         self.type("UMMModernComposeTo", "SenderOne")
         self.type("UMMModernComposeSubject", "Me")
         self.assertIn("that is you", self.texts("UMMModernCompose"))
@@ -1363,7 +1925,7 @@ class ComposeTests(ModernWindowFixture, unittest.TestCase):
     def test_closing_the_mailbox_mid_run_gives_the_item_back_and_keeps_what_was_not_sent(self):
         self.lua.execute('ummItem(1, "Herb", 5); ummItem(2, "Ore", 1); ummItem(3, "Gem", 1)')
         self.open()
-        self.page(2)
+        self.page("compose")
         self.type("UMMModernComposeTo", "Alt1")
         for slot in (1001, 1002, 1003):
             self.g.ummCursor = slot
@@ -1379,20 +1941,259 @@ class ComposeTests(ModernWindowFixture, unittest.TestCase):
         self.step(1)
         self.assertEqual(len(self.lua_list("ummDelivered")), 1)
         self.open()
-        self.page(2)
+        self.page("compose")
         self.assertTrue(self.shown("UMMModernComposeSlot2"))
         self.assertFalse(self.shown("UMMModernComposeSlot3"))
         self.assertEqual(self.g.UMMModernComposeTo.text, "Alt1")
 
+
+
+class GoldMailTests(ModernWindowFixture, unittest.TestCase):
+    """The Gold mail page: a line per mail, each with a name and an amount."""
+
+    def fill(self, *lines):
+        for i, (name, amount) in enumerate(lines, 1):
+            if name:
+                self.type(f"UMMModernGoldLine{i}To", name)
+            if amount:
+                self.type(f"UMMModernGoldLine{i}Amount", str(amount))
+        self.step()
+
+    def filled(self):
+        """The lines with something in them."""
+        lines = [(self.g[f"UMMModernGoldLine{i}To"].text, self.g[f"UMMModernGoldLine{i}Amount"].text) for i in range(1, 31)]
+        return [line for line in lines if line != ("", "")]
+
+    def open_page(self):
+        self.open()
+        self.page("gold")
+
+    def page_texts(self):
+        return self.texts("UMMModernGoldMail")
+
+    def test_seven_inbox_gold_caps_go_to_seven_characters_without_passing_the_limit(self):
+        self.lua.execute('ummSetMoney(50000000); for i = 1, 7 do ummMail("Bank", 999999999, { subject = "Cap "..i }) end')
+        self.open_page()
+        side = self.texts("UMMModernSide")
+        self.assertIn("50,000,000", side)
+        self.assertIn("6,999,999,993 in 7 mails", side)
+        self.assertIn("999,999,999 ×7", side)
+
+        self.click("UMMModernGoldFill")
+        self.assertEqual(self.filled(), [("", "999,999,999")] * 7)
+        self.assertIn("Line 1 has gold but no name.", self.page_texts())
+        self.assertFalse(self.enabled("UMMModernGoldSend"))
+        for i in range(1, 8):
+            self.type(f"UMMModernGoldLine{i}To", f"Alt{i}")
+        self.assertEqual(self.label("UMMModernGoldSend"), "Send 8 mails")
+        self.assertIn("8 gold mails, 6,999,999,993 gold", self.page_texts())
+        self.assertEqual(self.steps()[:4], ["1. | Alt7 | 50,000,000", "2. | Take from Bank's mail | +999,999,999",
+                                            "3. | Alt1 | 999,999,999", "4. | Take from Bank's mail | +999,999,999"])
+
+        self.click("UMMModernGoldSend")
+        self.assertTrue(self.shown("UMMModernReview"))
+        self.assertEqual(self.review_lines()[:3], ["1. | Gold to Alt7 | 50,000,000", "2. | Take from Bank's mail | +999,999,999",
+                                                   "3. | Gold to Alt1 | 999,999,999"])
+        self.assertEqual(len(self.review_lines()), 14, "14 of the 15 steps; the mouse wheel shows the rest")
+        self.lua.execute("UMMModernReviewList.ummWheel(nil, -1)")
+        self.assertEqual(self.review_lines()[-1], "15. | Gold to Alt7 | 949,999,999")
+        self.assertEqual(self.label("UMMModernReviewGo"), "Send 8 mails")
+        self.assertEqual(self.lua_list("ummSent"), [], "nothing goes before Send in the list")
+
+        self.click("UMMModernReviewGo")
+        self.assertFalse(self.shown("UMMModernReview"))
+        self.until("not UMMQueue:Busy()", 120)
+        self.assertEqual(self.delivered("recipient", "money"),
+                         [("Alt7", 50_000_000)] + [(f"Alt{i}", CAP) for i in range(1, 7)] + [("Alt7", 949_999_999)])
+        self.assertEqual(len(self.lua_list("ummTakes")), 7)
+        self.assertEqual(self.g.ummMoney, 50_000_000)
+        self.assertLessEqual(self.g.ummMaxMoney, CAP)
+        self.assertEqual(self.inbox(), [], "the emptied gold mails were deleted")
+        self.assertEqual(self.status(), "Done: 8 of 8 mails sent.")
+        self.assertEqual(self.filled(), [(f"Alt{i}", "") for i in range(1, 8)], "the gold is out, the names stay for the next time")
+
+        self.page("activity")
+        self.assertIn("This session: 8 sent  ·  6,999,999,993 gold sent  ·  gold taken from 7 mails",
+                      self.texts("UMMModernActivity"))
+
+    def test_the_lines_group_digits_and_the_one_that_is_short_turns_red(self):
+        self.g.ummSetMoney(1_000_000)
+        self.open_page()
+        self.assertIn("Enter a name and an amount, one line per gold mail.", self.page_texts())
+        self.assertIn("Every gold mail shows up here, in the order it goes out, with the gold taken from the inbox "
+                      "where this character's does not reach.", self.texts("UMMModernSide"))
+        self.fill(("Alt1", 400000), ("Alt2", 2500000))
+        self.assertEqual(self.filled(), [("Alt1", "400,000"), ("Alt2", "2,500,000")])
+        self.assertIn("Not enough gold: 1,900,000 short, even with the inbox.", self.page_texts())
+        self.assertFalse(self.enabled("UMMModernGoldSend"))
+        color = self.lua.eval("""function(line)
+          for _, w in pairs(ummWidgets) do
+            if w.kind == "FontString" and w.parent == "UMMModernGoldMail" and w.text == tostring(line) then return w.color[1] end
+          end
+        end""")
+        self.assertEqual((color(1), color(2)), (self.g.UMMModern.C.dim[1], self.g.UMMModern.C.bad[1]))
+
+        self.type("UMMModernGoldLine2Amount", "600000")
+        self.step()
+        self.assertEqual(color(2), self.g.UMMModern.C.dim[1])
+        self.assertIn("2 gold mails, 1,000,000 gold", self.page_texts())
+        self.click("UMMModernGoldSend")
+        self.assertTrue(self.shown("UMMModernReview"), "gold always shows the list first")
+        self.click("UMMModernReviewGo")
+        self.until("not UMMQueue:Busy()")
+        self.assertEqual(self.delivered("recipient", "subject", "money"),
+                         [("Alt1", "Money: 400,000", 400_000), ("Alt2", "Money: 600,000", 600_000)])
+        self.type("UMMModernGoldLine1Amount", "12345678901")   # one line is one mail
+        self.step()
+        self.assertEqual(self.filled()[0], ("Alt1", "999,999,999"))
+
+    def test_the_same_amount_for_every_name(self):
+        self.g.ummSetMoney(10_000_000)
+        self.open_page()
+        self.click("UMMModernGoldAssign")
+        self.assertEqual(self.status(), "Enter the amount for all first.")
+        self.assertEqual(self.g.ummFocused(), "UMMModernGoldAll")
+        self.g.ummTypeKeys("UMMModernGoldAll", "250000")
+        self.step()
+        self.click("UMMModernGoldAssign")
+        self.assertEqual(self.status(), "Enter at least one name first.")
+        self.assertEqual(self.filled(), [])
+        self.fill(("Alt1", None), ("", None), ("Alt3", 7))
+        self.click_box("UMMModernGoldAll")
+        self.h.script("UMMModernGoldAll", "OnEnterPressed")   # Enter in the amount does it too
+        self.step()
+        self.assertEqual(self.filled(), [("Alt1", "250,000"), ("Alt3", "250,000")])
+        self.type("UMMModernGoldLine3Amount", "100")
+        self.click("UMMModernGoldSend")
+        self.click("UMMModernReviewGo")
+        self.until("not UMMQueue:Busy()")
+        self.assertEqual(self.delivered("recipient", "money"), [("Alt1", 250_000), ("Alt3", 100)])
+
+    def test_names_without_gold_are_left_out_and_gold_without_a_name_stops_it(self):
+        self.g.ummSetMoney(1_000_000)
+        self.open_page()
+        self.fill(("Alt1", None), ("Alt2", 500), ("Alt3", None))
+        texts = self.page_texts()
+        self.assertIn("1 gold mail, 500 gold", texts)
+        self.assertIn("2 names without gold are left out.", texts)
+        self.assertEqual(self.label("UMMModernGoldSend"), "Send")
+        self.type("UMMModernGoldLine9Amount", "700")
+        self.step()
+        self.assertIn("Line 9 has gold but no name.", self.page_texts())
+        self.assertFalse(self.enabled("UMMModernGoldSend"))
+        self.assertEqual(self.steps(), ["1. | Alt2 | 500"], "what is clear already is listed")
+        self.type("UMMModernGoldLine9To", "SenderOne")
+        self.step()
+        self.assertIn("You can't send mail to yourself (SenderOne).", self.page_texts())
+
+    def test_clear_takes_the_amounts_first_and_each_line_has_its_own_button(self):
+        self.open_page()
+        self.assertFalse(self.shown("UMMModernGoldLine1Clear"), "nothing to clear in an empty line")
+        self.fill(("Alt1", 5), ("Alt2", 6), ("", 7))
+        self.assertEqual([self.shown(f"UMMModernGoldLine{i}Clear") for i in (1, 2, 3, 4)], [True, True, True, False])
+        self.click("UMMModernGoldLine2Clear")
+        self.assertEqual(self.filled(), [("Alt1", "5"), ("", "7")])
+        self.assertFalse(self.shown("UMMModernGoldLine2Clear"))
+        self.click("UMMModernGoldClear")
+        self.assertEqual(self.filled(), [("Alt1", "")])
+        self.click("UMMModernGoldClear")
+        self.assertEqual(self.filled(), [])
+
+    def test_tab_enter_and_a_chosen_name_go_on_to_the_next_box(self):
+        self.open_page()
+        self.click_box("UMMModernGoldLine1To")
+        self.g.ummTypeKeys("UMMModernGoldLine1To", "Alt1")
+        self.h.script("UMMModernGoldLine1To", "OnEnterPressed")
+        self.step()
+        self.assertEqual(self.g.ummFocused(), "UMMModernGoldLine1Amount")
+        self.h.script("UMMModernGoldLine1Amount", "OnEnterPressed")
+        self.assertEqual(self.g.ummFocused(), "UMMModernGoldLine2To")
+        self.h.script("UMMModernGoldLine2To", "OnTabPressed")
+        self.assertEqual(self.g.ummFocused(), "UMMModernGoldLine2Amount")
+        self.h.script("UMMModernGoldLine2Amount", "OnTabPressed")
+        self.assertEqual(self.g.ummFocused(), "UMMModernGoldLine3To")
+        self.click_box("UMMModernGoldLine3To")
+        self.click("UMMModernPickerRow2")
+        self.assertEqual(self.g.UMMModernGoldLine3To.text, "Alt2")
+        self.assertEqual(self.g.ummFocused(), "UMMModernGoldLine3Amount")
+        last = self.g.UMMModernGoldLine30Amount
+        last.SetFocus(last)
+        self.h.script("UMMModernGoldLine30Amount", "OnEnterPressed")
+        self.assertIsNone(self.g.ummFocused())
+
+    def test_passing_on_the_inbox_gold_takes_the_biggest_mails_first_and_30_at_most(self):
+        self.lua.execute('ummSetMoney(0); for i = 1, 32 do ummMail("Bank", i * 1000, { subject = "Part "..i }) end; '
+                         'ummMail("Pal", 5000, { cod = 5000 })')
+        self.command("inboxgold off")
+        self.open_page()
+        self.type("UMMModernGoldLine1To", "Alt1")
+        self.click("UMMModernGoldFill")
+        self.assertEqual(self.status(), "2 more gold mails in the inbox: 30 lines at most, send again for the rest.")
+        filled = self.filled()
+        self.assertEqual((filled[0], filled[1], filled[29]), (("Alt1", "32,000"), ("", "31,000"), ("", "3,000")))
+        self.assertTrue(self.g.UMMUseInboxGold(), "passing that gold on needs it")
+        self.close()
+        self.lua.execute("ummInbox = {}")
+        self.open_page()
+        self.assertFalse(self.enabled("UMMModernGoldFill"), "nothing in the inbox to pass on")
+
+    def test_stop_leaves_what_did_not_go_out_in_its_line(self):
+        self.g.ummSetMoney(10_000)
+        self.open_page()
+        self.fill(("Alt1", 1000), ("Alt2", 2000), ("Alt3", 3000))
+        self.click("UMMModernGoldSend")
+        self.click("UMMModernReviewGo")
+        for name in ("UMMModernGoldSend", "UMMModernGoldClear", "UMMModernGoldAssign", "UMMModernGoldLine2Clear"):
+            self.assertFalse(self.enabled(name), name)
+        self.until("#ummDelivered == 1")
+        self.click("UMMModernStop")
+        self.until("not UMMQueue:Busy()")
+        self.step(1)
+        sent = len(self.lua_list("ummDelivered"))
+        self.assertLess(sent, 3)
+        self.assertEqual(self.filled(), [(f"Alt{i}", "" if i <= sent else f"{i},000") for i in (1, 2, 3)])
+        self.assertTrue(self.enabled("UMMModernGoldSend"))
+        self.click("UMMModernGoldSend")
+        self.click("UMMModernReviewGo")
+        self.until("not UMMQueue:Busy()")
+        self.assertEqual(self.delivered("recipient", "money"), [("Alt1", 1000), ("Alt2", 2000), ("Alt3", 3000)])
+
+    def test_an_amount_typed_while_mails_go_out_is_for_the_next_time(self):
+        self.g.ummSetMoney(10_000)
+        self.open_page()
+        self.fill(("Alt1", 1000), ("Alt2", 2000), ("Alt3", 3000))
+        self.click("UMMModernGoldSend")
+        self.click("UMMModernReviewGo")
+        self.type("UMMModernGoldLine2Amount", "2500")   # its mail is still to go, with 2,000
+        self.until("#ummDelivered == 1")
+        self.type("UMMModernGoldLine1Amount", "700")    # its mail is gone
+        self.until("not UMMQueue:Busy()")
+        self.step(1)
+        self.assertEqual(self.delivered("recipient", "money"), [("Alt1", 1000), ("Alt2", 2000), ("Alt3", 3000)])
+        self.assertEqual(self.filled(), [("Alt1", "700"), ("Alt2", "2,500"), ("Alt3", "")])
+        self.assertIn("2 gold mails, 3,200 gold", self.page_texts())
+
+    def test_a_line_sent_in_two_mails_keeps_what_the_first_one_left(self):
+        # 400 on hand blocks the inbox's biggest mail, so it goes ahead to the line that needs more
+        self.lua.execute('ummSetMoney(400); ummMail("Bank", 999999999, { subject = "Cap" })')
+        self.open_page()
+        self.fill(("Alt1", CAP))
+        self.assertEqual(self.steps(), ["1. | Alt1 | 400", "2. | Take from Bank's mail | +999,999,999", "3. | Alt1 | 999,999,599"])
+        self.click("UMMModernGoldSend")
+        self.click("UMMModernReviewGo")
+        self.until("#ummDelivered == 1")
+        self.step()
+        self.assertEqual(self.filled(), [("Alt1", "999,999,599")])
+        self.until("not UMMQueue:Busy()")
+        self.assertEqual(self.filled(), [("Alt1", "")])
+
     def test_takes_wait_for_gold_the_game_reports_late(self):
         # the gold of a sent mail leaves this character a second after the server said "sent"
         self.lua.execute('ummMoneyLag = 1.0; ummSetMoney(50000000); for i = 1, 3 do ummMail("Bank", 999999999, { subject = "Cap "..i }) end')
-        self.open()
-        self.page(2)
+        self.open_page()
         self.click("UMMModernGoldFill")
-        for i in range(1, 4):
-            self.type(f"UMMModernGoldRow{i}To", f"Alt{i}")
-        self.click("UMMModernComposeSend")
+        self.fill(("Alt1", None), ("Alt2", None), ("Alt3", None))
+        self.click("UMMModernGoldSend")
         self.click("UMMModernReviewGo")
         self.until("not UMMQueue:Busy()", 120)
         self.step(2)
@@ -1403,17 +2204,10 @@ class ComposeTests(ModernWindowFixture, unittest.TestCase):
     def test_a_take_counts_from_gold_that_left_while_it_was_on_its_way(self):
         # the gold of the mail before the take leaves after the take started, before its gold came
         self.lua.execute('ummMoneyLag = 0.8; ummTakeLag = 0.5; ummSetMoney(100000000); ummMail("Bank", 500000000, { subject = "Big" })')
-        self.open()
-        self.page(2)
-        self.click("UMMModernGoldAdd")
-        self.type("UMMModernGoldRow1To", "Alt1")
-        self.type("UMMModernGoldRow1Amount", "100000000")
-        self.click("UMMModernGoldAdd")
-        self.type("UMMModernGoldRow2To", "Alt2")
-        self.type("UMMModernGoldRow2Amount", "500000000")
-        self.step()
-        self.click("UMMModernComposeSend")
-        self.assertIn("2.  Take 500,000,000 gold from Bank's mail", self.review_lines())
+        self.open_page()
+        self.fill(("Alt1", 100000000), ("Alt2", 500000000))
+        self.click("UMMModernGoldSend")
+        self.assertIn("2. | Take from Bank's mail | +500,000,000", self.review_lines())
         self.click("UMMModernReviewGo")
         self.until("not UMMQueue:Busy()", 60)
         self.assertEqual(self.status(), "Done: 2 of 2 mails sent.")
@@ -1428,7 +2222,7 @@ class MassSendTests(ModernWindowFixture, unittest.TestCase):
           ummItem(7, "Herb", 2); ummItem(8, "Ring", 1)
         ''')
         self.open()
-        self.page(3)
+        self.page("mass")
         self.grid = self.g.UMMModernMassGrid
 
     def point(self, slot, dx=14, dy=14):
@@ -1462,8 +2256,10 @@ class MassSendTests(ModernWindowFixture, unittest.TestCase):
         self.assertEqual(self.g.UMMModernMassMarkedRow1.ummName.text, "Herb")
         self.assertEqual(self.g.UMMModernMassMarkedRow1.ummCount.text, "×3  10")
         self.assertIn("4 marked: enter a name in To.", self.texts("UMMModernMass"))
+        self.assertFalse(self.enabled("UMMModernMassSend"))
         self.type("UMMModernMassTo", "Alt1")
         self.assertIn("4 marked: 4 mails to Alt1", self.texts("UMMModernMass"))
+        self.assertIn("your character", self.texts("UMMModernMass"))
         # Send safely and Send fast are both up, whatever the number of mails
         self.assertEqual(self.label("UMMModernMassSend"), "Send safely 4")
         self.assertTrue(self.shown("UMMModernMassFast"))
@@ -1478,14 +2274,33 @@ class MassSendTests(ModernWindowFixture, unittest.TestCase):
         self.assertEqual(self.status(), "Done: 4 of 4 mails sent.")
         self.assertIn("Nothing marked. Click items, drag a box, or click a category under the bags.", self.texts("UMMModernMass"))
 
-    def test_a_box_marks_what_it_covers_and_a_click_on_marked_unmarks(self):
-        self.press(1, dx=4, dy=4, to=(8, 4, 4))
-        self.assertEqual(self.marked(), {1, 2, 7, 8})
+    def test_a_box_marks_what_it_covers_and_leaves_the_rest(self):
+        self.press(4)
+        self.press(1, dx=-1, dy=-1, to=(8, 4, 4))   # from the gap beside slot 1
+        self.assertEqual(self.marked(), {1, 2, 4, 7, 8}, "slot 4 is outside: it stays marked")
         self.assertFalse(self.g.UMMModern.Dragging())
         self.press(2)
-        self.assertEqual(self.marked(), {1, 7, 8})
-        self.click("UMMModernMassMarkedRow1")   # the Herb group: unmarks every Herb
-        self.assertEqual(self.marked(), {8})
+        self.assertEqual(self.marked(), {1, 4, 7, 8})
+        # a box started on a marked item unmarks what it covers, marked or not
+        self.press(1, dx=4, dy=4, to=(2, 4, 4))
+        self.assertEqual(self.marked(), {4, 7, 8})
+        self.click("UMMModernMassMarkedRow2")   # the Herb group under Marked: unmarks every Herb
+        self.assertEqual(self.marked(), {4, 8})
+
+    def test_a_box_that_shrinks_again_or_is_cut_off_leaves_no_marks_behind(self):
+        self.press(3)
+        self.g.key = "LBUTTON"
+        self.g.cursorX, self.g.cursorY = self.point(1, -1, -1)
+        self.event("UMMModernMassGrid", "OnMouseDown")
+        for slot, marked in ((8, {1, 2, 3, 7, 8}), (2, {1, 2, 3}), (1, {1, 3})):
+            self.g.cursorX, self.g.cursorY = self.point(slot, 4, 4)
+            self.step()
+            self.assertEqual(self.marked(), marked)
+        self.close()   # the mailbox closes with the button still down
+        self.assertFalse(self.g.UMMModern.Dragging())
+        self.open()
+        self.page("mass")
+        self.assertEqual(self.marked(), {3})
 
     def test_a_category_marks_its_items_and_search_with_enter_marks_by_name(self):
         self.lua.execute('ummCategories.Type5 = { [ummBagSlots[4].link] = true }')
@@ -1569,46 +2384,187 @@ class MassSendTests(ModernWindowFixture, unittest.TestCase):
         self.assertTrue(self.box(1).umm.enabled)
         self.assertTrue(self.box(36).umm.enabled)
 
-
-    def test_cod_is_off_until_ticked_and_its_price_box_shows_only_then(self):
-        def ticked():
-            return self.g.UMMModernMassCOD.umm.icon.texture.endswith("CheckboxOn.tga")
-
-        price = "UMMModernMassCODAmount"
-        self.assertFalse(ticked())
-        self.assertFalse(self.shown(price))
+    def test_cod_asks_a_price_for_each_kind_of_marked_item(self):
+        prices, grid = "UMMModernMassPrices", "UMMModernMassGrid"
+        mass = lambda: self.texts("UMMModernMass")
+        self.assertFalse(self.ticked("UMMModernMassCOD"))
+        self.assertFalse(self.shown("UMMModernMassView"))
+        self.click("UMMModernMassCOD")
+        self.assertTrue(self.shown(grid), "nothing marked: the bags stay, to mark something")
+        self.click("UMMModernMassCOD")
+        self.press(1, ctrl=True)   # Herb 5, 3 and 2: three mails with different things in them
         self.press(3)
         self.type("UMMModernMassTo", "Alt1")
         self.click("UMMModernMassCOD")
-        self.assertTrue(ticked())
-        self.assertTrue(self.shown(price))
-        self.assertEqual(self.g.ummFocused(), price)
-        self.assertFalse(self.g.UMMModernMassSend.umm.enabled, "no price yet")
-        self.type(price, "5000")
-        self.step()
-        self.assertEqual(self.g[price].text, "5,000")
-        self.assertTrue(self.g.UMMModernMassSend.umm.enabled)
-        self.click("UMMModernMassCOD")
-        self.assertFalse(ticked())
-        self.assertFalse(self.shown(price))
-        self.assertEqual(self.g[price].text, "", "unticked: the price goes")
-        self.assertTrue(self.g.UMMModernMassSend.umm.enabled)
+        self.assertEqual((self.shown(prices), self.shown(grid), self.shown("UMMModernMassCat1")), (True, False, False))
+        self.assertEqual(self.label("UMMModernMassView"), "Bags")
+        rows = lambda: [(self.g[f"UMMModernMassPriceRow{i}"].ummItem.Name, self.g[f"UMMModernMassPrice{i}"].text)
+                        for i in range(1, 15) if self.shown(f"UMMModernMassPriceRow{i}")]
+        self.assertEqual(rows(), [("Herb", "")] * 3 + [("Ore", "")])
+        self.assertIn("Herb (5)", mass())
+        self.assertEqual(self.g.UMMModernMassPrice1.ummHint.text, "no C.O.D.")
+        self.assertIn("4 marked: 4 mails to Alt1\nC.O.D. is ticked: enter at least one price.", mass())
+        self.assertFalse(self.enabled("UMMModernMassSend"))
 
-        self.click("UMMModernMassCOD")
-        self.type(price, "5000")
+        self.type("UMMModernMassPrice1", "5000")   # Herb (2): by name
+        self.step()
+        self.assertEqual(self.g.UMMModernMassPrice1.text, "5,000")
+        self.assertIn("4 marked: 4 mails to Alt1\nC.O.D. on 1 of them, 5,000 gold in all.", mass())
+        self.assertTrue(self.enabled("UMMModernMassSend"))
+        self.type("UMMModernMassPrice4", "700")
+        self.step()
+
+        # back to the bags to mark one more: the prices stay
+        self.click("UMMModernMassView")
+        self.assertEqual((self.shown(prices), self.shown(grid), self.shown("UMMModernMassCat1")), (False, True, True))
+        self.assertEqual(self.label("UMMModernMassView"), "Prices")
+        self.press(4)
+        self.click("UMMModernMassView")
+        self.assertEqual(rows(), [("Gem", ""), ("Herb", "5,000"), ("Herb", ""), ("Herb", ""), ("Ore", "700")])
+
+        # what has no price is asked about: it would go out for nothing
         self.click("UMMModernMassSend")
+        self.assertEqual(self.lines("UMMModernAsk"), ["Without a price: 3", "These go out without C.O.D., so the receiver gets them "
+                                                      "for nothing: Gem, Herb (3), Herb (5)"])
+        self.assertEqual(self.label("UMMModernAskYes"), "Send anyway")
+        self.click("UMMModernAskNo")
+        self.assertEqual(self.lua_list("ummSent"), [])
+        self.click("UMMModernMassSend")
+        self.click("UMMModernAskYes")
         self.until("not UMMQueue:Busy()")
-        self.assertEqual(self.delivered("item", "cod"), [("Ore", 5000)])
+        self.assertEqual(sorted(self.delivered("subject", "cod")),
+                         [("Gem", 0), ("Herb (2)", 5000), ("Herb (3)", 0), ("Herb (5)", 0), ("Ore", 700)])
+        self.step(0.5)
+        self.assertEqual((self.shown(prices), self.shown(grid)), (False, True), "all gone: the bags again")
+        self.assertTrue(self.ticked("UMMModernMassCOD"))
+
         self.close()
         self.open()
-        self.page(3)
-        self.assertFalse(ticked(), "closing the mailbox turns C.O.D. off")
-        self.assertFalse(self.shown(price))
+        self.page("mass")
+        self.assertFalse(self.ticked("UMMModernMassCOD"), "closing the mailbox turns C.O.D. off")
+        self.assertFalse(self.shown("UMMModernMassView"))
+
+    def test_a_stack_that_changed_in_the_bags_is_asked_about_before_it_goes_out_for_nothing(self):
+        asked = lambda: self.lines("UMMModernAsk")
+        text = "These go out without C.O.D., so the receiver gets them for nothing: "
+        for slot in (3, 7, 8):
+            self.press(slot)
+        self.type("UMMModernMassTo", "Alt1")
+        self.click("UMMModernMassCOD")
+        for i, price in enumerate((5000, 700, 80), 1):   # Herb (2), Ore, Ring
+            self.type(f"UMMModernMassPrice{i}", str(price))
+        self.step()
+        # all have their price when a stack grows, and Send is clicked before the page drew it
+        self.lua.execute('ummItem(7, "Herb", 4)')
+        self.click("UMMModernMassSend")
+        self.assertEqual(asked(), ["Without a price: 1", text + "Herb (4)"])
+        # while the question is open another one changes: asked again, with both
+        self.lua.execute('ummItem(3, "Ore", 9); UMMMasterFrame_OnEvent("PLAYER_BAG_CHANGED")')
+        self.step(0.5)
+        self.click("UMMModernAskYes")
+        self.assertTrue(self.shown("UMMModernAsk"))
+        self.assertEqual(asked(), ["Without a price: 2", text + "Herb (4), Ore (9)"])
+        self.assertEqual(self.lua_list("ummSent"), [])
+        self.click("UMMModernAskNo")
+        self.type("UMMModernMassPrice1", "9000")   # the grown stack's own price
+        self.step()
+        self.click("UMMModernMassSend")
+        self.assertEqual(asked(), ["Without a price: 1", text + "Ore (9)"])
+        self.click("UMMModernAskYes")
+        self.assertFalse(self.shown("UMMModernAsk"), "all of it was in the question")
+        self.until("not UMMQueue:Busy()")
+        self.assertEqual(self.delivered("subject", "cod"), [("Ore (9)", 0), ("Herb (4)", 9000), ("Ring", 80)])
+
+    def test_what_changed_in_the_bags_since_the_page_was_drawn_can_leave_nothing_to_send(self):
+        self.press(3)
+        self.type("UMMModernMassTo", "Alt1")
+        self.click("UMMModernMassCOD")
+        self.type("UMMModernMassPrice1", "700")
+        self.step()
+        self.lua.execute('ummItem(3, "Ore", 2)')
+        self.click("UMMModernMassSend")
+        self.assertEqual(self.status(), "C.O.D. is ticked: enter at least one price.")
+        self.click("UMMModernMassCOD")
+        self.lua.execute("ummBagSlots[3] = nil")
+        self.click("UMMModernMassSend")
+        self.assertEqual(self.status(), "Nothing marked. Click items, drag a box, or click a category under the bags.")
+        self.step(1)
+        self.assertEqual(self.lua_list("ummSent"), [])
+
+    def test_one_price_for_all_and_its_way_off_again(self):
+        self.press(1, ctrl=True)
+        self.press(3)
+        self.type("UMMModernMassTo", "Alt1")
+        self.click("UMMModernMassCOD")
+        self.click_box("UMMModernMassPriceAll")
+        self.g.ummTypeKeys("UMMModernMassPriceAll", "1500")
+        self.h.script("UMMModernMassPriceAll", "OnEnterPressed")
+        self.step()
+        self.assertEqual([self.g[f"UMMModernMassPrice{i}"].text for i in range(1, 5)], ["1,500"] * 4)
+        self.assertIn("4 marked: 4 mails to Alt1\nC.O.D. on 4 of them, 6,000 gold in all.", self.texts("UMMModernMass"))
+        self.type("UMMModernMassPriceAll", "")
+        self.click("UMMModernMassPriceAssign")
+        self.assertEqual([self.g[f"UMMModernMassPrice{i}"].text for i in range(1, 5)], [""] * 4)
+        self.type("UMMModernMassPriceAll", "20")
+        self.click("UMMModernMassPriceAssign")
+        self.click("UMMModernMassFast")
+        self.assertFalse(self.shown("UMMModernAsk"), "every item has its price")
+        self.until("not UMMQueue:Busy()")
+        self.assertEqual(self.delivered("item", "cod"), [("Herb", 20), ("Herb", 20), ("Ore", 20), ("Herb", 20)])
+
+    def test_unticked_prices_do_not_go_out_and_a_new_mailbox_forgets_them(self):
+        self.press(3)
+        self.type("UMMModernMassTo", "Alt1")
+        self.click("UMMModernMassCOD")
+        self.type("UMMModernMassPrice1", "900")
+        self.step()
+        self.click("UMMModernMassCOD")
+        self.assertTrue(self.shown("UMMModernMassGrid"))
+        self.click("UMMModernMassCOD")
+        self.assertEqual(self.g.UMMModernMassPrice1.text, "900", "ticked again: still there")
+        self.click("UMMModernMassCOD")
+        self.click("UMMModernMassSend")
+        self.until("not UMMQueue:Busy()")
+        self.assertEqual(self.delivered("item", "cod"), [("Ore", 0)])
+        self.lua.execute('ummItem(3, "Ore", 1)')
+        self.close()
+        self.open()
+        self.page("mass")
+        self.press(3)
+        self.click("UMMModernMassCOD")
+        self.assertEqual(self.g.UMMModernMassPrice1.text, "")
+
+    def test_a_long_price_list_scrolls_and_keeps_every_price_with_its_item(self):
+        self.lua.execute('for i = 1, 20 do ummItem(30 + i, string.format("Thing %02d", i), 1) end; '
+                         'UMMMasterFrame_OnEvent("PLAYER_BAG_CHANGED")')
+        self.step(0.3)
+        self.type("UMMModernMassSearch", "thing")
+        self.h.script("UMMModernMassSearch", "OnEnterPressed")
+        self.step()
+        self.click("UMMModernMassCOD")
+        names = lambda: [self.g[f"UMMModernMassPriceRow{i}"].ummItem.Name for i in (1, 14)]
+        self.assertEqual(names(), ["Thing 01", "Thing 14"])
+        self.click_box("UMMModernMassPrice14")
+        self.g.ummTypeKeys("UMMModernMassPrice14", "14")
+        self.step()
+        self.h.script("UMMModernMassPrice14", "OnTabPressed")   # past the last line shown: the list moves up by one
+        self.step()
+        self.assertEqual(names(), ["Thing 02", "Thing 15"])
+        self.assertEqual(self.g.ummFocused(), "UMMModernMassPrice14")
+        self.assertEqual((self.g.UMMModernMassPrice13.text, self.g.UMMModernMassPrice14.text), ("14", ""))
+        self.g.ummTypeKeys("UMMModernMassPrice14", "15")
+        self.step()
+        self.lua.execute("UMMModernMassPrices.ummWheel(nil, -1)")
+        self.step()
+        self.assertEqual(names(), ["Thing 04", "Thing 17"])
+        self.assertIsNone(self.g.ummFocused(), "typing does not go on in another item's line")
+        self.assertEqual((self.g.UMMModernMassPrice11.text, self.g.UMMModernMassPrice12.text), ("14", "15"))
+        self.assertEqual(self.g.UMMModernMassPrice14.text, "")
 
     def test_forty_or_more_offers_safe_and_fast(self):
         self.lua.execute('for slot = 10, 54 do ummItem(slot, "Arrow", 99) end; UMMMasterFrame_OnEvent("PLAYER_BAG_CHANGED")')
         self.step(0.3)
-        self.assertEqual(self.g.UMMModernMassGrid and self.g.UMMBagManager.ItemList[54].Name, "Arrow")
+        self.assertEqual(self.g.UMMBagManager.ItemList[54].Name, "Arrow")
         self.press(10, ctrl=True)
         self.type("UMMModernMassTo", "Alt2")
         self.assertEqual(self.label("UMMModernMassSend"), "Send safely 45")
@@ -1627,7 +2583,7 @@ class MassCategoryIconTests(ModernWindowFixture, unittest.TestCase):
             return ""
           end''')
         self.open()
-        self.click("UMMModernTab3")
+        self.page("mass")
         icon = lambda i: self.g[f"UMMModernMassCat{i}"].umm.icon.texture
         self.assertEqual(icon(1), "interface/icons/rune_power_01")
         self.assertEqual(icon(3), "Interface/icons/fusion_stone001")     # GetObjImage failed
@@ -1642,7 +2598,7 @@ class CtrlBackspaceTests(ModernWindowFixture, unittest.TestCase):
     def setUp(self):
         super().setUp()
         self.open()
-        self.page(2)
+        self.page("compose")
 
     def back(self, name):
         self.g.ummCtrlBack(name)
@@ -1709,18 +2665,19 @@ class CtrlBackspaceTests(ModernWindowFixture, unittest.TestCase):
         self.focus(name)                               # selected on the way in
         self.assertEqual(self.caret(name), (9, 0))
         self.assertEqual(self.back(name), "")
-        # an extra gold row and Mass send's C.O.D. price work the same way
-        self.click("UMMModernGoldAdd")
-        row = "UMMModernGoldRow1Amount"
-        self.focus(row)
-        self.g.ummTypeKeys(row, "75000")
+        # a line of Gold mail and a C.O.D. price of Mass send work the same way
+        self.page("gold")
+        line = "UMMModernGoldLine1Amount"
+        self.focus(line)
+        self.g.ummTypeKeys(line, "75000")
         self.step()
-        self.assertEqual(self.back(row), "75")
-        self.page(3)
+        self.assertEqual(self.back(line), "75")
+        self.mark_an_item()
         self.click("UMMModernMassCOD")
-        self.g.ummTypeKeys("UMMModernMassCODAmount", "1500")
+        self.focus("UMMModernMassPrice1")
+        self.g.ummTypeKeys("UMMModernMassPrice1", "1500")
         self.step()
-        self.assertEqual(self.back("UMMModernMassCODAmount"), "1")
+        self.assertEqual(self.back("UMMModernMassPrice1"), "1")
 
     def test_a_name_goes_whole_wherever_the_caret_is(self):
         name = "UMMModernComposeTo"
@@ -1732,10 +2689,11 @@ class CtrlBackspaceTests(ModernWindowFixture, unittest.TestCase):
         self.assertEqual(self.back(name), "")
         self.assertEqual(box.ummHint.text, "Name")
         self.assertTrue(self.shown("UMMModernPicker"), "the list shows every name again")
-        self.click("UMMModernGoldAdd")
-        self.g.ummTypeKeys("UMMModernGoldRow1To", "Alt2")
-        self.assertEqual(self.back("UMMModernGoldRow1To"), "")
-        self.page(3)
+        self.page("gold")
+        self.focus("UMMModernGoldLine1To")
+        self.g.ummTypeKeys("UMMModernGoldLine1To", "Alt2")
+        self.assertEqual(self.back("UMMModernGoldLine1To"), "")
+        self.page("mass")
         self.focus("UMMModernMassTo")
         self.g.ummTypeKeys("UMMModernMassTo", "Pal")
         self.assertEqual(self.back("UMMModernMassTo"), "")
@@ -1808,7 +2766,7 @@ class CopyPasteTests(ModernWindowFixture, unittest.TestCase):
     def setUp(self):
         super().setUp()
         self.open()
-        self.page(2)
+        self.page("compose")
 
     def focus(self, name):
         box = self.g[name]
@@ -1840,11 +2798,7 @@ class CopyPasteTests(ModernWindowFixture, unittest.TestCase):
         self.assertEqual(self.g.UMMModernComposeMoney.ummHint.text, "")
         self.focus("UMMModernComposeSubject")
         self.assertEqual(self.paste("UMMModernComposeMoney", "1,000,001"), "1,000,001", "the amount was selected on the way in: replaced")
-        self.click("UMMModernGoldAdd")
-        self.assertEqual(self.paste("UMMModernGoldRow1To", "Alt2"), "Alt2")
-        self.assertEqual(self.paste("UMMModernGoldRow1Amount", "75000"), "75,000")
-        compose = self.texts("UMMModernCompose")
-        self.assertIn("1 mail to Alt1 (1,000,001 gold)  +  1 gold mail, 75,000 gold", compose)
+        self.assertIn("1 mail to Alt1 (1,000,001 gold)", self.texts("UMMModernCompose"))
 
     def test_text_pasted_from_windows_loses_its_carriage_returns_on_the_way_out(self):
         body = "UMMModernComposeBody"
@@ -1857,13 +2811,20 @@ class CopyPasteTests(ModernWindowFixture, unittest.TestCase):
         self.until("not UMMQueue:Busy()")
         self.assertEqual(self.delivered("recipient", "subject", "body"), [("Alt1", "Note", "first\nsecond\nthird")])
 
-    def test_every_mass_send_box_takes_a_paste(self):
-        self.page(3)
+    def test_every_box_of_gold_mail_and_mass_send_takes_a_paste(self):
+        self.g.ummSetMoney(10_000_000)
+        self.page("gold")
+        self.assertEqual(self.paste("UMMModernGoldAll", "1250000"), "1,250,000")
+        self.assertEqual(self.paste("UMMModernGoldLine1To", "Alt2"), "Alt2")
+        self.assertEqual(self.paste("UMMModernGoldLine1Amount", "75000"), "75,000")
+        self.assertIn("1 gold mail, 75,000 gold", self.texts("UMMModernGoldMail"))
+        self.mark_an_item()
         self.assertEqual(self.paste("UMMModernMassTo", "Alt3"), "Alt3")
         self.assertEqual(self.paste("UMMModernMassSearch", "potion"), "potion")
         self.assertEqual(self.g.UMMModernMassSearch.ummHint.text, "")
         self.click("UMMModernMassCOD")
-        self.assertEqual(self.paste("UMMModernMassCODAmount", "2500"), "2,500")
+        self.assertEqual(self.paste("UMMModernMassPrice1", "2500"), "2,500")
+        self.assertEqual(self.paste("UMMModernMassPriceAll", "900"), "900")
 
     def test_a_paste_goes_in_at_the_caret_and_over_a_selection(self):
         name = "UMMModernComposeSubject"
@@ -1907,14 +2868,13 @@ class CopyPasteTests(ModernWindowFixture, unittest.TestCase):
         self.focus("UMMModernComposeSubject")
         self.focus(to)
         self.assertEqual(self.selection(to), (0, 4), "typing replaces the name, Ctrl+C takes it")
-        self.assertTrue(self.shown("UMMModernPicker"), "the name list still opens")
         self.g.ummTypeKeys(to, "Alt2")
         self.assertEqual(self.g[to].text, "Alt2")
-        self.click("UMMModernGoldAdd")
-        row = "UMMModernGoldRow1To"
-        self.focus(row)
-        self.assertEqual(self.selection(row), (0, 0), "an empty box has nothing to select")
-        self.page(3)
+        self.page("gold")
+        line = "UMMModernGoldLine1To"
+        self.focus(line)
+        self.assertEqual(self.selection(line), (0, 0), "an empty box has nothing to select")
+        self.page("mass")
         mass = "UMMModernMassTo"
         self.paste(mass, "Alt3")
         self.focus("UMMModernMassSearch")
@@ -1947,20 +2907,19 @@ class LayoutTests(ModernWindowFixture, unittest.TestCase):
     frame is lifted above its siblings: after one click a tab the size of the screen took every click,
     and the edit boxes' borders showed as bars across the bottom of the screen.
     """
-    PAGES = ["inbox", "compose", "mass", "activity"]
 
-    def frames(self):
-        return self.lua.eval('''(function()
+    def frames(self, start):
+        return self.lua.eval('''function(start)
           local out = {}
           for name, w in pairs(ummWidgets) do
-            if w.rl and w.kind ~= "Texture" and w.kind ~= "FontString" and string.find(name, "^UMMModern") then
+            if w.rl and w.kind ~= "Texture" and w.kind ~= "FontString" and string.find(name, "^"..start) then
               out[name] = w
             end
           end
-          return out end)()''')
+          return out end''')(start)
 
-    def window_rect(self):
-        f = self.g.UMMModernFrame
+    def window_rect(self, name="UMMModernFrame"):
+        f = self.g[name]
         x, y = f.GetPos(f)
         w, h = f.GetRealSize(f)
         return x, y, x + w, y + h
@@ -1991,15 +2950,17 @@ class LayoutTests(ModernWindowFixture, unittest.TestCase):
         self.g.RomLayout.Up(x + dx, y + dy)
         self.step()
 
-    def assert_sizes_hold(self):
+    def assert_sizes_hold(self, window="UMMModernFrame"):
         """Every frame is the size Lua last gave it, and nothing visible reaches past the window."""
-        left, top, right, bottom = self.window_rect()
-        for name, w in self.frames().items():
+        left, top, right, bottom = self.window_rect(window)
+        for name, w in self.frames(window.removesuffix("Frame")).items():
+            if name == "UMMModernMeasure":   # the ruler for texts: 1 x 1, beside the window
+                continue
             if w.rl.luaW is not None:
                 self.assertEqual((w.width, w.height), (w.rl.luaW, w.rl.luaH), f"{name} lost its size")
             else:
                 self.assertLessEqual(w.width * w.height, 1, f"{name} took a size nobody gave it")
-            if w.IsVisible(w) and name != "UMMModernFrame":
+            if w.IsVisible(w) and name != window:
                 x, y = w.GetPos(w)
                 rw, rh = w.GetRealSize(w)
                 self.assertTrue(left <= x + 1e-6 and y + 1e-6 >= top and x + rw <= right + 1e-6 and y + rh <= bottom + 1e-6,
@@ -2018,31 +2979,32 @@ class LayoutTests(ModernWindowFixture, unittest.TestCase):
 
     def test_tabs_take_every_click_whatever_was_clicked_before(self):
         self.open()
-        for order in ([2, 3, 4, 1], [1, 4, 2, 3, 1]):
+        for order in ([2, 3, 4, 5, 1], [1, 5, 2, 4, 3, 1]):
             for i in order:
                 self.assertEqual(self.click_on(f"UMMModernTab{i}"), f"UMMModernTab{i}")
                 self.assertEqual(self.g.UMMModern.page, self.PAGES[i - 1])
         # the title bar's drag area lies under the tabs; a click on it must not lift it over them
         self.drag_title(0, 0)
         self.drag_title(30, 10)
-        for i in (3, 1, 2):
+        for i in (4, 1, 3, 2):
             self.assertEqual(self.click_on(f"UMMModernTab{i}"), f"UMMModernTab{i}")
             self.assertEqual(self.g.UMMModern.page, self.PAGES[i - 1])
         # clicks inside a page lift that page's frames, never above the tabs
-        self.assertEqual(self.click_on("UMMModernComposeTo"), "UMMModernComposeTo")
-        self.assertEqual(self.click_on("UMMModernGoldAdd"), "UMMModernGoldAdd")
-        self.assertEqual(self.click_on("UMMModernTab1"), "UMMModernTab1")
-        self.assertEqual(self.click_on("UMMModernInboxFilter2"), "UMMModernInboxFilter2")
-        self.assertEqual(self.click_on("UMMModernInboxSearch"), "UMMModernInboxSearch")
-        self.assertEqual(self.click_on("UMMModernTab4"), "UMMModernTab4")
+        for name in ("UMMModernComposeTo", "UMMModernSideInbox", "UMMModernTab3", "UMMModernGoldLine1Amount",
+                     "UMMModernGoldFill", "UMMModernTab1", "UMMModernInboxFilter2", "UMMModernInboxSearch", "UMMModernTab5"):
+            if name == "UMMModernGoldFill":
+                self.lua.execute("UMMModern.Enable(UMMModernGoldFill, true)")
+            self.assertEqual(self.click_on(name), name)
         self.assertEqual(self.g.UMMModern.page, "activity")
         self.assertEqual(self.click_on("UMMModernGear"), "UMMModernGear")
+        self.assertTrue(self.shown("UMMSettingsFrame"))
+        self.g.UMMSettingsFrame.Hide(self.g.UMMSettingsFrame)
         self.assertEqual(self.click_on("UMMModernClose"), "UMMModernClose")
         self.assertFalse(self.shown("UMMModernFrame"))
 
     def test_nothing_outside_the_window_takes_the_mouse(self):
         self.open()
-        for i in (2, 3, 4, 1):
+        for i in (2, 3, 4, 5, 1):
             self.click_on(f"UMMModernTab{i}")
         self.drag_title(-50, 20)
         self.g.RomLayout.Relayout()
@@ -2054,44 +3016,74 @@ class LayoutTests(ModernWindowFixture, unittest.TestCase):
             hit = self.g.RomLayout.FrameAt(x, y)
             self.assertTrue(hit is None or hit.name == "UIParent", f"{hit and hit.name} takes the mouse at {(x, y)}")
 
+    def overlaps(self, window):
+        """Pairs of visible frames of the window that both take the mouse where they lie over each other
+        on the same strata and level."""
+        return list(self.lua.eval('''function(window)
+          local out = {}
+          local function rect(w)
+            local x, y = w:GetPos(); local rw, rh = w:GetRealSize()
+            return x + 1e-6, y + 1e-6, x + rw - 1e-6, y + rh - 1e-6
+          end
+          local function walk(f)
+            local live = {}
+            for _, c in ipairs(f.rl.children) do
+              if c.visible then
+                if c.mouse and c.width * c.height > 1 then table.insert(live, c) end
+                walk(c)
+              end
+            end
+            for i = 1, #live do
+              for j = i + 1, #live do
+                local a, b = live[i], live[j]
+                if a.rl.strata == b.rl.strata and a.rl.level == b.rl.level then
+                  local ax, ay, ar, ab = rect(a)
+                  local bx, by, br, bb = rect(b)
+                  if ax < br and bx < ar and ay < bb and by < ab then
+                    table.insert(out, a.name .. " / " .. b.name)
+                  end
+                end
+              end
+            end
+          end
+          walk(_G[window])
+          return out end''')(window).values())
+
     def test_no_two_frames_that_take_the_mouse_overlap_on_any_page(self):
         """The client lifts a clicked frame over its siblings of the same strata and level, so two
         overlapping ones would swap places after a click. Only the title bar's drag area lies under
         other frames, at a lower frame level."""
+        self.lua.execute('for i = 1, 20 do ummMail("Bank", i) end; ummSetMoney(5000)')
         self.open()
         for page in self.PAGES:
-            self.g.UMMModern.ShowPage(page)
-            self.step()
-            overlaps = self.lua.eval('''(function()
-              local out = {}
-              local function rect(w)
-                local x, y = w:GetPos(); local rw, rh = w:GetRealSize()
-                return x + 1e-6, y + 1e-6, x + rw - 1e-6, y + rh - 1e-6
-              end
-              local function walk(f)
-                local live = {}
-                for _, c in ipairs(f.rl.children) do
-                  if c.visible then
-                    if c.mouse and c.width * c.height > 1 then table.insert(live, c) end
-                    walk(c)
-                  end
-                end
-                for i = 1, #live do
-                  for j = i + 1, #live do
-                    local a, b = live[i], live[j]
-                    if a.rl.strata == b.rl.strata and a.rl.level == b.rl.level then
-                      local ax, ay, ar, ab = rect(a)
-                      local bx, by, br, bb = rect(b)
-                      if ax < br and bx < ar and ay < bb and by < ab then
-                        table.insert(out, a.name .. " / " .. b.name)
-                      end
-                    end
-                  end
-                end
-              end
-              walk(UMMModernFrame)
-              return out end)()''')
-            self.assertEqual(list(overlaps.values()), [], page)
+            self.page(page)
+            self.assertEqual(self.overlaps("UMMModernFrame"), [], page)
+        # C.O.D. prices in place of the bags
+        self.mark_an_item()
+        self.click("UMMModernMassCOD")
+        self.assertTrue(self.shown("UMMModernMassPrices"))
+        self.assertEqual(self.overlaps("UMMModernFrame"), [], "prices")
+        self.assert_sizes_hold()
+        # the ten presets, ten items, the buttons of every gold line
+        self.lua.execute('for i = 1, 10 do ummItem(20 + i, "Ore "..i, 1) end; UMMMasterFrame_OnEvent("PLAYER_BAG_CHANGED")')
+        self.page("compose")
+        for i in range(1, 11):
+            self.g.ummCursor = 1020 + i
+            self.click("UMMModernComposeAdd")
+        self.assertTrue(self.shown("UMMModernComposeSlot10"))
+        self.assertEqual(self.overlaps("UMMModernFrame"), [], "ten items")
+        self.page("gold")
+        for i in range(1, 31):
+            self.g[f"UMMModernGoldLine{i}To"].SetText(self.g[f"UMMModernGoldLine{i}To"], "Somebody")
+        self.step()
+        self.assertTrue(self.shown("UMMModernGoldLine30Clear"))
+        self.assertEqual(self.overlaps("UMMModernFrame"), [], "gold lines")
+        self.assert_sizes_hold()
+        # the settings window, with and without its question
+        self.settings()
+        self.assertEqual(self.overlaps("UMMSettingsFrame"), [], "settings")
+        self.click("UMMSettingsFrameDefaults")
+        self.assertEqual(self.overlaps("UMMSettingsFrame"), [], "settings, asking")
 
     def scale_command(self, value):
         self.lua.execute(f'SlashCmdList.UMM(nil, "scale {value}")')
@@ -2157,7 +3149,7 @@ class LayoutTests(ModernWindowFixture, unittest.TestCase):
                 self.open()
                 self.assertAlmostEqual(self.scale(), 1.2 * float(setting))
                 self.assert_sizes_hold()
-                for i in (2, 3, 4, 1):
+                for i in (2, 3, 4, 5, 1):
                     self.assertEqual(self.click_on(f"UMMModernTab{i}"), f"UMMModernTab{i}")
                     self.assert_sizes_hold()
                 self.drag_title(-40, 25)
@@ -2170,19 +3162,28 @@ class LayoutTests(ModernWindowFixture, unittest.TestCase):
                 self.close()
 
     def test_the_title_bar_starts_with_the_inbox_tab_and_the_gold_follows_the_tabs(self):
+        self.g.ummSetMoney(CAP)
         self.open()
-        left, top, _, _ = self.window_rect()
+        left, top, right, _ = self.window_rect()
         s = self.scale()
 
         def x_in_window(widget):
             x, _ = widget.GetPos(widget)
             return round((x - left) / s, 6)
 
-        self.assertEqual([x_in_window(self.g[f"UMMModernTab{i}"]) for i in range(1, 5)], [8, 126, 244, 362])
+        tabs = [self.g[f"UMMModernTab{i}"] for i in range(1, 6)]
+        self.assertEqual(x_in_window(tabs[0]), 8)
+        for tab, following in zip(tabs, tabs[1:]):
+            self.assertEqual(x_in_window(following) - (x_in_window(tab) + tab.width), 4, "side by side, 4 apart")
+            self.assertGreaterEqual(tab.width, 84)
         self.assertTrue(self.label("UMMModernTab1").startswith("Inbox"))
+        self.assertEqual([self.label(f"UMMModernTab{i}") for i in range(2, 6)], ["Compose", "Gold mail", "Mass send", "Activity"])
         self.assertNotIn("Mail", self.texts("UMMModernFrame"), "no window title")
-        last = self.g.UMMModernTab4
-        self.assertGreater(x_in_window(self.g.UMMModern.gold), x_in_window(last) + last.width)
+        gold = self.g.UMMModern.gold
+        self.assertEqual(gold.text, "999,999,999")
+        self.assertGreater(x_in_window(gold), x_in_window(tabs[-1]) + tabs[-1].width)
+        self.assertLessEqual(x_in_window(gold) + gold.width, x_in_window(self.g.UMMModernGear))
+        self.assertGreaterEqual(gold.width, self.g.UMMModern.TextWidth("999,999,999", 13), "all of it fits")
         self.assertEqual(self.click_on("UMMModernTab1"), "UMMModernTab1")
 
     def box(self, name):
@@ -2222,44 +3223,64 @@ class LayoutTests(ModernWindowFixture, unittest.TestCase):
                          ("UMMModernInboxDelete", "UMMModernInboxReturn"))
         self.assertEqual(self.inbox(), ["Mail 1"], "nothing went")
 
-    def test_the_open_name_list_leaves_the_items_gold_box_and_presets_free(self):
+    def list_rect(self):
+        picker = self.g.UMMModernPicker
+        x, y = picker.GetPos(picker)
+        w, h = picker.GetRealSize(picker)
+        return x, y, x + w, y + h
+
+    def test_the_open_name_list_leaves_send_free_and_a_click_past_it_closes_it(self):
         self.lua.execute('ummItem(1, "Herb", 5)')
         self.open()
-        self.page(2)
+        self.page("compose")
+        self.assertEqual(self.click_on("UMMModernComposeTo"), "UMMModernComposeTo")
         self.assertTrue(self.shown("UMMModernPicker"))
-        picker = self.g.UMMModernPicker
-        px, py = picker.GetPos(picker)
-        pw, ph = picker.GetRealSize(picker)
-        free = ["UMMModernComposeAdd", "UMMModernComposeCOD", "UMMModernComposeMoney", "UMMModernComposePreset1",
-                "UMMModernComposePreset2", "UMMModernComposeSend"]
-        for name in free:
-            w = self.g[name]
-            _, y = w.GetPos(w)
-            self.assertGreaterEqual(y, py + ph, f"{name} is under the name list")
-        money, cod = self.box("UMMModernComposeMoney"), self.box("UMMModernComposeCOD")
-        presets = [self.box(f"UMMModernComposePreset{i}") for i in (1, 2)]
-        self.assertEqual({money[1], presets[0][1], presets[1][1]}, {money[1]}, "the presets sit beside the gold")
-        self.assertLess(cod[0], money[0])
-        self.assertLess(money[0] + money[2], presets[0][0])
+        left, top, right, bottom = self.list_rect()
+        for name in ("UMMModernComposeSend", "UMMModernComposePreset6", "UMMModernComposeReset"):
+            _, y = self.g[name].GetPos(self.g[name])
+            self.assertGreaterEqual(y, bottom, f"{name} is under the name list")
+        # a click on something beside it closes the list and still does what it is for
+        self.assertEqual(self.click_on("UMMModernComposePreset5"), "UMMModernComposePreset5")
+        self.assertFalse(self.shown("UMMModernPicker"))
+        self.assertEqual(self.g.UMMModernComposeMoney.text, "100,000,000")
+        # an item picked up in the bags closes it too: it covers the +
+        self.assertEqual(self.click_on("UMMModernComposeTo"), "UMMModernComposeTo")
+        self.assertTrue(self.shown("UMMModernPicker"))
         self.g.ummCursor = 1001
+        self.step(0.3)
+        self.assertFalse(self.shown("UMMModernPicker"))
         self.assertEqual(self.click_on("UMMModernComposeAdd"), "UMMModernComposeAdd")
         self.assertTrue(self.shown("UMMModernComposeSlot1"))
-        slot = self.g.UMMModernComposeSlot1
-        self.assertGreaterEqual(slot.GetPos(slot)[1], py + ph)
-        self.assertEqual(self.click_on("UMMModernComposePreset1"), "UMMModernComposePreset1")
-        self.assertEqual(self.g.UMMModernComposeMoney.text, "100,000")
         self.assertEqual(self.click_on("UMMModernComposeCOD"), "UMMModernComposeCOD")
         self.assertEqual(self.g.ummFocused(), "UMMModernComposeMoney")
+
+    def test_the_name_list_stays_inside_the_window_for_every_box(self):
+        self.open()
+        left, top, right, bottom = self.window_rect()
+        boxes = [("compose", "UMMModernComposeTo"), ("mass", "UMMModernMassTo")]
+        boxes += [("gold", f"UMMModernGoldLine{i}To") for i in range(1, 31)]
+        for page, name in boxes:
+            if self.g.UMMModern.page != page:
+                self.page(page)
+            self.assertEqual(self.click_on(name), name)
+            self.assertTrue(self.shown("UMMModernPicker"), name)
+            x, y, r, b = self.list_rect()
+            self.assertTrue(left <= x and top <= y and r <= right and b <= bottom, f"{name}: {(x, y, r, b)}")
+            bx, by = self.g[name].GetPos(self.g[name])
+            _, bh = self.g[name].GetRealSize(self.g[name])
+            self.assertTrue(b <= by + 4 or y >= by + bh - 4, f"the list covers {name}")
+            self.h.script(name, "OnEscapePressed")
 
     def test_the_review_list_takes_its_clicks(self):
         self.g.ummSetMoney(1_000_000)
         self.open()
-        self.page(2)
+        self.page("compose")
         self.type("UMMModernComposeTo", "Alt1")
         self.type("UMMModernComposeMoney", "1000")
         self.step()
         self.click("UMMModernComposeSend")
         self.assertTrue(self.shown("UMMModernReview"))
+        self.assert_sizes_hold()
         self.assertEqual(self.click_on("UMMModernReviewBack"), "UMMModernReviewBack")
         self.assertFalse(self.shown("UMMModernReview"))
         self.assertEqual(self.lua_list("ummSent"), [])
@@ -2268,9 +3289,56 @@ class LayoutTests(ModernWindowFixture, unittest.TestCase):
         self.until("not UMMQueue:Busy()")
         self.assertEqual(self.delivered("recipient", "money"), [("Alt1", 1000)])
 
+    def test_the_question_covers_the_page_and_takes_its_clicks(self):
+        self.lua.execute('ummMail("Pal", 500)')
+        self.open()
+        self.assertEqual(self.click_on("UMMModernInboxRow1Check"), "UMMModernInboxRow1Check")
+        spot = self.center("UMMModernInboxReturn")
+        self.assertEqual(self.click_at(*spot), "UMMModernInboxReturn")
+        self.assertTrue(self.shown("UMMModernAsk"))
+        self.assert_sizes_hold()
+        self.assertEqual(self.click_at(*spot), "UMMModernAsk", "a second click there does nothing")
+        self.assertTrue(self.shown("UMMModernAsk"))
+        self.assertEqual(self.click_on("UMMModernAskNo"), "UMMModernAskNo")
+        self.assertFalse(self.shown("UMMModernAsk"))
+        self.click_at(*spot)
+        self.assertEqual(self.click_on("UMMModernTab2"), "UMMModernTab2", "the tabs stay free; leaving means no")
+        self.assertFalse(self.shown("UMMModernAsk"))
+        self.click_on("UMMModernTab1")
+        self.click_at(*spot)
+        self.assertEqual(self.click_on("UMMModernAskYes"), "UMMModernAskYes")
+        self.until("not UMMMailManager:IsAutomating()")
+        self.assertEqual(self.lua_list("ummReturns"), ["Mail 1"])
+
+    def test_the_settings_window_keeps_its_sizes_and_moves_by_its_title_bar(self):
+        window = "UMMSettingsFrame"
+        self.settings()
+        self.assert_sizes_hold(window)
+        left, top, right, bottom = self.window_rect(window)
+        self.assertAlmostEqual(right - left, 620 * 1.2)
+        self.assertAlmostEqual((left + right) / 2, 960, msg="centred on the 1920 wide screen")
+        x, y = left + 300, top + 15
+        self.assertEqual(self.g.RomLayout.Down(x, y), "UMMSettingsFrameTitle")
+        self.step()
+        self.g.cursorX, self.g.cursorY = x - 200, y + 40
+        self.step()
+        self.g.RomLayout.Up(x - 200, y + 40)
+        self.step()
+        self.assertAlmostEqual(self.window_rect(window)[0], left - 200)
+        self.assertAlmostEqual(self.window_rect(window)[1], top + 40)
+        self.g.RomLayout.Relayout()
+        self.assert_sizes_hold(window)
+        # it opens where it was left, and every part of it takes its click
+        self.g.UMMSettingsFrame.Hide(self.g.UMMSettingsFrame)
+        self.settings()
+        self.assertAlmostEqual(self.window_rect(window)[0], left - 200)
+        for name in ("Row1Plus", "Row6Minus", "Check8", "Preset10", "SavePresets", "Reset", "ConfirmNo", "SpeedDefaults", "Close"):
+            self.assertEqual(self.click_on(window + name), window + name)
+        self.assertFalse(self.shown(window))
+
     def test_mass_send_bags_are_rounded_like_the_game_bags(self):
         self.open()
-        self.page(3)
+        self.page("mass")
         textures = self.lua.eval('''(function()
           local out = {}
           for _, w in pairs(ummWidgets) do
@@ -2286,6 +3354,179 @@ class LayoutTests(ModernWindowFixture, unittest.TestCase):
         self.assertEqual(counts.get("round-32-32"), 180, "and a rounded mark over it")
         for name in ("bagpanel", "slot", "round-32-32"):
             self.assertTrue((UMM / "Textures" / "Modern" / f"{name}.tga").is_file())
+
+
+class TextFitTests(ModernWindowFixture, unittest.TestCase):
+    """Every text the window writes has the room it needs, measured with the font the addon ships: none ends in
+    dots, and a button's text keeps to one line. Names, subjects and items are short here; in game a long one is cut."""
+
+    def setUp(self):
+        super().setUp()
+        self.lua.execute('''
+          ummSetMoney(48250000)
+          ummMail("Alt1", 999999999, { subject = "gold" })
+          ummMail("Alt2", 999999999, { subject = "gold" })
+          ummMail("Pal", 0, { subject = "Stuff", body = "Here you go", items = { { name = "Herb", icon = "Icons/Herb", count = 5 } } })
+          ummMail("Guildmate", 0, { subject = "Bow", cod = 25000000, items = { { name = "Bow", icon = "Icons/Bow", count = 1 } } })
+          ummItem(1, "Herb", 5); ummItem(2, "Ore", 9); ummItem(3, "Herb", 2)
+          function ummLabels(root)
+            local out = {}
+            for name, w in pairs(ummWidgets) do
+              if w.kind == "FontString" and (w.text or "") ~= "" and (w.width or 0) > 1 then
+                local up = w
+                while up and up.visible and up.name ~= root do up = ummWidgets[up.parent] end
+                if up and up.visible then
+                  local on = ummWidgets[w.parent].kind
+                  table.insert(out, { name = w.parent, text = string.gsub(string.gsub(w.text, "|c%x%x%x%x%x%x%x%x", ""), "|r", ""),
+                    size = w.fontSize or 12,
+                    width = w.width, height = w.height, button = on == "Button" or on == "CheckButton" })
+                end
+              end
+            end
+            return out
+          end
+        ''')
+
+    def check(self, where, root="UMMModernFrame"):
+        labels = list(self.g.ummLabels(root).values())
+        self.assertGreater(len(labels), 10, where)
+        for label in labels:
+            room = 1 if label.button else max(1, int(label.height / label.size + 0.1))
+            lines = FONT.lines(label.text, label.size, label.width)
+            self.assertLessEqual(lines, room, f"{where}: {label.name} has {label.width} x {label.height} for {label.text!r}")
+
+    def test_the_inbox(self):
+        self.open()
+        self.check("inbox")
+        for i in (3, 4):
+            self.click(f"UMMModernInboxRow{i}")
+            self.check(f"mail {i}, not read")
+            self.click("UMMModernReaderShow")
+            self.step(0.5)
+            self.check(f"mail {i}")
+        for _ in range(5):
+            self.click("UMMModernInboxFrom")
+            self.check("the From button")
+        self.click("UMMModernInboxSelect")
+        self.check("all ticked")
+        self.click("UMMModernInboxReturn")
+        self.check("the question before mails go back")
+
+    def test_compose(self):
+        self.open()
+        self.page("compose")
+        self.check("compose")
+        self.click_box("UMMModernComposeTo")
+        self.check("the name list")
+        self.type("UMMModernComposeTo", "Alt1")
+        self.click("UMMModernComposePreset5")
+        self.click("UMMModernComposePreset5")
+        self.type("UMMModernComposeBody", "word " * 900)
+        self.lua.execute("ummCursor = 1")
+        self.click("UMMModernComposeAdd")
+        self.check("compose with everything in it")
+        self.click("UMMModernComposeSend")
+        self.check("the check before sending")
+        self.click("UMMModernReviewBack")
+        self.click("UMMModernComposeCOD")
+        self.check("C.O.D. without a price")
+        self.type("UMMModernComposeMoney", "999,999,999")
+        self.check("C.O.D.")
+
+    def test_gold_mail(self):
+        self.open()
+        self.page("gold")
+        self.check("gold mail")
+        for i in range(1, 31):
+            self.type(f"UMMModernGoldLine{i}To", f"Wolfsbane{i}")
+            self.type(f"UMMModernGoldLine{i}Amount", "60,000,000")
+        self.g.UMMModern.Picker.Close()
+        self.step(0.5)
+        self.check("30 gold mails")
+        self.type("UMMModernGoldAll", "999,999,999")
+        self.click("UMMModernGoldAssign")
+        self.step(0.5)
+        self.check("more gold than there is")
+        self.click("UMMModernSideInbox")
+        self.step(0.5)
+        self.check("more gold than on hand")
+        self.type("UMMModernGoldLine1To", "")
+        self.step(0.5)
+        self.check("gold without a name")
+
+    def test_mass_send(self):
+        self.open()
+        self.page("mass")
+        self.step(0.5)
+        self.check("mass send")
+        self.click("UMMModernMassCat36")
+        self.lua.execute('for slot = 1, 3 do UMMBagManager.ItemList[slot].Marked = true end; UMMModern.pages.mass.BagsChanged()')
+        self.step(0.5)
+        self.check("marked, no name")
+        self.type("UMMModernMassTo", "Alt2")
+        self.g.UMMModern.Picker.Close()
+        self.step(0.5)
+        self.check("marked")
+        self.click("UMMModernMassCOD")
+        self.step(0.5)
+        self.check("C.O.D. prices")
+        self.type("UMMModernMassPrice1", "999,999,999")
+        self.step(0.5)
+        self.check("a C.O.D. price")
+        self.click("UMMModernMassSend")
+        self.check("the question about items without a price")
+
+    def test_activity(self):
+        self.open()
+        self.lua.execute('''
+          local item = { name = "Herb", count = 5 }
+          for i = 1, 12 do UMMModern.Log({ kind = "mail", to = "Pal", item = item, src = {} }, "ok") end
+          UMMModern.Log({ kind = "take", money = 999999999, sender = "Alt1" }, "ok")
+          UMMModern.Log({ kind = "mail", to = "Pal", money = 999999999, src = { kind = "gold" } }, "ok")
+          UMMModern.Log({ kind = "mail", to = "Pal", item = item, src = {} }, "skipped", "UMM_M_REASON_MOVED")
+          for _, reason in ipairs({ "stopped", "attach", "timeout", "server", "mailbox closed", "gold" }) do
+            UMMModern.Log({ kind = "mail", to = "Pal", item = item, src = {} }, "failed", reason)
+          end
+          for _, reason in ipairs({ "missing", "cap", "take" }) do
+            UMMModern.Log({ kind = "take", money = 999999999, sender = "Alt1" }, "failed", reason)
+          end
+        ''')
+        self.page("activity")
+        self.check("activity")
+
+    def test_the_settings_window(self):
+        self.settings()
+        self.check("settings", "UMMSettingsFrame")
+        for i in range(1, 7):
+            self.click(f"UMMSettingsFrameRow{i}Plus")
+        self.type("UMMSettingsFramePreset3", "25000000")
+        self.check("settings, edited", "UMMSettingsFrame")
+        for button in ("Reset", "Defaults"):
+            self.click("UMMSettingsFrame" + button)
+            self.check(f"settings, the question of {button}", "UMMSettingsFrame")
+            self.click("UMMSettingsFrameConfirmNo")
+
+    def test_messages_fit_the_status_line(self):
+        self.open()
+        source = "".join((UMM / "Modern" / name).read_text(encoding="utf-8") for name in MODERN_FILES)
+        shown = {name for line in source.split("\n") if "M.Status(" in line for name in re.findall(r"UMM_[A-Z0-9_]+", line)}
+        shown |= set(re.findall(r"UMM_M_(?:Q|ERR)_[A-Z0-9_]+|UMM_M_CO_(?:BOUND|TWICE|FULL|GONE|BAGERR)|UMM_MSI_GAVEUP", source))
+        self.assertGreater(len(shown), 40)
+        for name in sorted(shown):
+            text = self.g[name]
+            self.assertIsNotNone(text, name)
+            text = re.sub(r"%[-0-9.]*[df]", "100", text).replace("%s", "999,999,999")
+            self.g.UMMModern.Status(text)
+            self.check(name)
+
+
+class GermanTextFitTests(TextFitTests):
+    locale = "DE"
+
+    def test_the_window_speaks_german(self):
+        self.open()
+        self.assertEqual([self.label(f"UMMModernTab{i}") for i in range(1, 6)],
+                         ["Posteingang  4", "Senden", "Goldversand", "Massenversand", "Aktivität"])
 
 
 class PlanTests(ModernWindowFixture, unittest.TestCase):
@@ -2337,7 +3578,12 @@ class PlanTests(ModernWindowFixture, unittest.TestCase):
           { hand = 100000000, pool = { { sender = "Bank", money = 500000000, subject = "Big" } }, player = "SenderOne" })''')
         self.assertEqual(dict(plan.shortRows.items()), {2: 600_000_000})
         self.assertEqual(list(plan.errors.values()),
-                         ["Not enough gold: 600,000,000 short, counting this character and the inbox."])
+                         ["Not enough gold: 600,000,000 short, even with the inbox."])
+        # with the inbox's gold left out of it, the way to let it in comes second
+        plan = self.lua.eval('''UMMModern.Plan.Compose({ to = "Alt1", gold = { { to = "", amount = 700 } } },
+          { hand = 500, pool = {}, player = "SenderOne", inboxOff = true })''')
+        self.assertEqual(list(plan.errors.values()), ["Not enough gold on this character: 200 short.",
+                                                      "The tick on the right lets Send use the inbox's gold too."])
 
     def test_a_short_note_rides_in_the_gold_mail_and_missing_parts_are_named(self):
         plan = self.lua.eval('''UMMModern.Plan.Compose({ to = "Alt1", subject = "Rent", body = "for May",
@@ -2354,33 +3600,152 @@ class PlanTests(ModernWindowFixture, unittest.TestCase):
         self.assertEqual(errors('{ to = "Alt1" }'), ["Nothing to send yet: write a mail, add an item, or enter gold."])
 
 
+class QueueTests(ModernWindowFixture, unittest.TestCase):
+    """What a Send does around its mails (Modern/Queue.lua)."""
+
+    def send_gold(self, name, amount):
+        self.page("compose")
+        self.type("UMMModernComposeTo", name)
+        self.type("UMMModernComposeMoney", str(amount))
+        self.step()
+        self.click("UMMModernComposeSend")
+        self.click("UMMModernReviewGo")
+        self.until("not UMMQueue:Busy()")
+        self.step(1)
+
+    def test_only_the_mails_it_emptied_are_deleted(self):
+        # an empty mail from the same sender with the same subject, before and behind the gold mail
+        self.lua.execute('''
+          ummMail("Bank", 0, { subject = "Gold", body = "first note" })
+          ummMail("Bank", 500000, { subject = "Gold" })
+          ummMail("Pal", 0, { subject = "Hello" })
+          ummMail("Bank", 0, { subject = "Gold", body = "second note" })
+        ''')
+        self.open()
+        self.send_gold("Alt1", 500_000)
+        self.assertEqual(self.delivered("recipient", "money"), [("Alt1", 500_000)])
+        self.assertEqual([mail.body for mail in self.lua_list("ummInbox")], ["first note", None, "second note"])
+        self.assertEqual(self.lua_list("ummDeletes"), ["Gold"])
+
+    def test_several_emptied_mails_are_deleted_from_the_last_up(self):
+        self.lua.execute('''
+          for i = 1, 3 do
+            ummMail("Bank", i * 1000, { subject = "Part" })
+            ummMail("Bank", 0, { subject = "Part", body = "note "..i })
+          end
+        ''')
+        self.open()
+        self.send_gold("Alt1", 6000)
+        self.assertEqual(self.delivered("money"), [(6000,)])
+        self.assertEqual([mail.body for mail in self.lua_list("ummInbox")], ["note 1", "note 2", "note 3"])
+
+    def test_emptied_mails_stay_when_the_inbox_setting_says_so(self):
+        self.lua.execute('ummMail("Bank", 500000, { subject = "Gold" })')
+        self.g.UMMSettings.Set(self.g.UMMSettings, "CheckTakeDeleteEmpty", False)
+        self.open()
+        self.send_gold("Alt1", 500_000)
+        self.assertEqual(self.inbox(), ["Gold"])
+
+    def test_a_mail_the_game_refuses_is_named_with_the_reason_in_words(self):
+        self.lua.execute("ummFailSends = 1")
+        self.open()
+        self.mark_an_item()
+        self.type("UMMModernMassTo", "Alt1")
+        self.click("UMMModernMassFast")   # fast: no second try
+        self.until("not UMMQueue:Busy()")
+        reason = self.g.UMM_REASON_SERVER
+        self.assertEqual(reason, "refused by the server")
+        said = f"Herb: this mail failed 1 times ({reason}). Stopped so nothing gets stuck."
+        self.assertTrue(any(said in text for text in self.chat() + [self.status()]), self.chat()[-3:] + [self.status()])
+        self.page("activity")
+        self.assertTrue(any(reason in text for text in self.texts("UMMModernActivity")))
+
+    def test_every_reason_the_sender_gives_has_words(self):
+        words = self.g.UMMReasonText
+        self.assertEqual(words("stopped"), "stopped")
+        for reason in ("attach", "timeout", "server", "mailbox closed", "gold", "missing", "cap", "take"):
+            self.assertNotEqual(words(reason), reason)
+            self.assertNotIn("UMM_", words(reason))
+        self.assertEqual((words("something new"), words(None)), ("something new", "?"))
+
+
+class CommandTests(ModernWindowFixture, unittest.TestCase):
+    """/umm, without and with the settings window open."""
+
+    def test_switches_say_how_they_stand_and_change_only_with_on_or_off(self):
+        for word, text in (("shortcuts", "Mail shortcuts"), ("namelist", "Open name list by itself"),
+                           ("inboxgold", "Use gold from the inbox"), ("askreturn", "Ask before returning mail"),
+                           ("slotcheck", "Wait for item in send slot")):
+            says = lambda state: [f"{text}: {state} (/umm {word} on|off)"]
+            self.assertEqual(self.command(word), says("on"))
+            self.assertEqual(self.command(word + " off"), says("off"))
+            self.assertEqual(self.command(word), says("off"))
+            self.assertEqual(self.command(word + " maybe"), says("off"))
+            self.assertEqual(self.command(word.upper() + " ON"), says("on"))
+
+    def test_gold_sets_up_to_ten_presets_and_a_dash_empties_one(self):
+        default = "100,000 / 1,000,000 / 10,000,000 / 50,000,000 / 100,000,000 / 200,000,000 / 250,000,000 / 500,000,000 / " \
+                  "750,000,000 / 999,999,999"
+        self.assertEqual(self.command("gold"), [f"gold presets: {default}"])
+        self.assertEqual(self.command("gold 5 - 7,500"), ["gold presets: 5 / - / 7,500" + default[len("100,000 / 1,000,000 / 10,000,000"):]])
+        wrong = "Enter whole gold amounts from 1 to 999,999,999."
+        for bad in ("gold 1 two", "gold 0", "gold " + "1 " * 11, "gold 1000000000"):
+            self.assertEqual(self.command(bad)[0], wrong, bad)
+            self.assertIn("5 / - / 7,500", self.command("gold")[0], "nothing changed")
+        self.assertIn("5 / 2 / 7,500", self.command("gold 5 2")[0], "the ones not given stay")
+        self.assertIn("5 / 2 / 12,345,678", self.command("gold 5 2 12.345.678")[0], "dots between the thousands")
+        self.assertEqual(self.command("gold 1.5")[0], wrong)
+        self.assertEqual(self.command("gold 1.0000")[0], wrong)
+
+    def test_help_names_every_command(self):
+        text = "\n".join(self.command("help"))
+        for word in ("fastdelay", "delay", "batch", "retries", "stop", "trace", "x", "slotcheck", "shortcuts", "gold",
+                     "inboxgold", "askreturn", "ui", "scale", "namelist"):
+            self.assertRegex(text, rf"(?m)^/umm {word}\b")
+        self.assertNotIn("nil", text)
+        self.assertNotIn("UMM_", text)
+
+
 class ModernXmlTests(unittest.TestCase):
-    def test_modern_xml_is_what_the_generator_writes(self):
+    def test_the_xml_files_are_what_the_generator_writes(self):
         spec = importlib.util.spec_from_file_location("gen_umm_modern_xml", ROOT / "tools/gen_umm_modern_xml.py")
         generator = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(generator)
         self.assertEqual((UMM / "Modern/Modern.xml").read_text(encoding="utf-8"), generator.build())
+        self.assertEqual((UMM / "Menu/Settings.xml").read_text(encoding="utf-8"), generator.build_settings())
 
-    def test_modern_xml_holds_bare_frames_whose_handlers_all_go_through_the_loader(self):
-        root = ET.parse(UMM / "Modern/Modern.xml").getroot()
-        handlers = 0
-        parents = {child: parent for parent in root.iter() for child in parent}
-        for element in root.iter():
-            tag = element.tag.split("}")[-1]
-            # no art and no positions: Modern/Core.lua draws and places everything
-            self.assertNotIn(tag, {"Layers", "Layer", "Texture", "Anchors", "Backdrop"})
-            if tag == "FontString":   # only the text font of the multi-line template
-                self.assertEqual(parents[element].get("name"), "UMMModernBodyTemplate")
-            if tag.startswith("On"):
-                handlers += 1
-                self.assertTrue(element.text.startswith("UMMModern_On("), element.text)
-        self.assertGreater(handlers, 30)
+    def test_the_xml_holds_bare_frames_whose_handlers_all_go_through_the_loader(self):
+        for path, least in (("Modern/Modern.xml", 3), ("Menu/Settings.xml", 30)):
+            root = ET.parse(UMM / path).getroot()
+            handlers = 0
+            parents = {child: parent for parent in root.iter() for child in parent}
+            name_of = lambda element: element.get("name")
+            for element in root.iter():
+                tag = element.tag.split("}")[-1]
+                above = []
+                node = element
+                while node in parents:
+                    node = parents[node]
+                    above.append(name_of(node))
+                # no art and no positions: the Lua draws and places everything. The one label is the ruler
+                # that texts are measured with; the edit boxes' templates carry their font.
+                if tag in {"Layers", "Layer", "Anchors", "Anchor"}:
+                    self.assertIn("UMMModernMeasure", above, name_of(element))
+                self.assertNotIn(tag, {"Texture", "Backdrop"})
+                if tag == "FontString":
+                    self.assertTrue(name_of(element) == "UMMModernRuler"
+                                    or above[0] in ("UMMModernEditTemplate", "UMMModernGoldTemplate", "UMMModernBodyTemplate"), above)
+                if tag.startswith("On"):
+                    handlers += 1
+                    self.assertTrue(element.text.startswith("UMMModern_On(")
+                                    or element.text in ("UMMSettingsUI_Show();", "UMMSettingsUI_Hide();"), element.text)
+            self.assertGreaterEqual(handlers, least)
 
     def test_every_frame_has_a_size_so_the_client_never_ties_it_to_its_parent(self):
         # Without a <Size> the client gives a frame anchor size 0 x 0, "as big as my parent", and
         # puts it back to its parent's size whenever what it hangs from moves (CUiLayout::ResetSize).
-        root = ET.parse(UMM / "Modern/Modern.xml").getroot()
-        templates = {e.get("name"): e for e in root if e.get("virtual") == "true"}
+        modern, settings = (ET.parse(UMM / name).getroot() for name in ("Modern/Modern.xml", "Menu/Settings.xml"))
+        templates = {e.get("name"): e for e in settings if e.get("virtual") == "true"}
 
         def sized(element):
             size = element.find("ui:Size/ui:AbsDimension", support.NS)
@@ -2389,29 +3754,38 @@ class ModernXmlTests(unittest.TestCase):
             base = templates.get(element.get("inherits"))   # the game's own templates do not count
             return base is not None and sized(base)
 
-        frames = [e for e in root.iter() if e.tag.split("}")[-1] in ("Frame", "Button", "EditBox")]
-        self.assertGreater(len(frames), 150)
-        for element in frames:
-            self.assertTrue(sized(element), element.get("name"))
+        for root, least in ((modern, 300), (settings, 40)):
+            frames = [e for e in root.iter() if e.tag.split("}")[-1] in ("Frame", "Button", "EditBox")]
+            self.assertGreater(len(frames), least)
+            for element in frames:
+                self.assertTrue(sized(element), element.get("name"))
 
     def test_the_title_bar_buttons_sit_above_its_drag_area(self):
         root = ET.parse(UMM / "Modern/Modern.xml").getroot()
         level = {e.get("name"): int(e.get("frameLevel", 0)) for e in root.iter() if e.get("name")}
-        for name in ("UMMModernTab1", "UMMModernTab2", "UMMModernTab3", "UMMModernTab4", "UMMModernGear",
+        for name in ("UMMModernTab1", "UMMModernTab2", "UMMModernTab3", "UMMModernTab4", "UMMModernTab5", "UMMModernGear",
                      "UMMModernClose", "UMMModernStop"):
             self.assertGreater(level[name], level["UMMModernTitle"], name)
+        settings = ET.parse(UMM / "Menu/Settings.xml").getroot()
+        level = {e.get("name"): int(e.get("frameLevel", 0)) for e in settings.iter() if e.get("name")}
+        self.assertGreater(level["UMMSettingsFrameClose"], level["UMMSettingsFrameTitle"])
         # and every edit box takes the mouse itself: an XML frame does only when told to
         for template in ("UMMModernEditTemplate", "UMMModernGoldTemplate", "UMMModernBodyTemplate"):
-            element = next(e for e in root if e.get("name") == template)
+            element = next(e for e in settings if e.get("name") == template)
             self.assertEqual(element.get("enableMouse"), "true", template)
 
     def test_the_toc_loads_only_the_loader_and_the_frames(self):
         toc = (ROOT / "Interface/AddOns/CherrysKit/CherrysKit.toc").read_text(encoding="utf-8")
-        modern = [line.strip() for line in toc.splitlines() if "UltimateMailMod/Modern/" in line]
+        lines = [line.strip() for line in toc.splitlines()]
+        modern = [line for line in lines if "UltimateMailMod/Modern/" in line]
         self.assertEqual(modern, ["UltimateMailMod/Modern/Loader.lua", "UltimateMailMod/Modern/Modern.xml"])
+        # Modern.xml's frames use Settings.xml's templates, and that window's handlers are in Settings.lua. Hubs
+        # since 0.4.34 load them in this order, and a player can update this addon without the hub.
+        self.assertLess(lines.index("UltimateMailMod/Menu/Settings.xml"), lines.index("UltimateMailMod/Modern/Modern.xml"))
+        self.assertLess(lines.index("UltimateMailMod/Menu/Settings.lua"), lines.index("UltimateMailMod/Menu/Settings.xml"))
         loader = (UMM / "Modern/Loader.lua").read_text(encoding="utf-8")
         for name in MODERN_FILES:
-            self.assertIn(f'"{name[:-4]}"', loader)
+            self.assertIn("Modern/Skin.lua" if name == "Skin.lua" else f'"{name[:-4]}"', loader)
             self.assertTrue((UMM / "Modern" / name).exists())
 
 

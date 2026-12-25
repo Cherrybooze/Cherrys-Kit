@@ -42,7 +42,7 @@ UMM_VERSION = {
   Minor     = 0,
   Revision  = 2,
   Build     = 20211118,	-- 2787
-  ummRev    = '026-ck18';	-- Cherry's Kit 2026-11-07
+  ummRev    = '026-ck19';	-- Cherry's Kit 2026-12-25
 }
 
 -- ##### Local Variables #####
@@ -462,28 +462,19 @@ local function SetNumber(name, value, low, high)
 end
 
 local function PrintPacing()
-  UMMPrompt(string.format("Send fast: %.1f s between mails. Send safely: %.1f s between mails, %.0f s pause every %d mails, %d retries",
-    UMMSendSetting("FastDelay"), UMMSendSetting("SendDelay"), UMMSendSetting("BatchPause"), UMMSendSetting("BatchSize"), UMMSendSetting("MaxRetries")));
+  UMMPrompt(string.format(UMM_SLASH_PACING, UMMSendSetting("FastDelay"), UMMSendSetting("SendDelay"),
+    UMMSendSetting("BatchPause"), UMMSendSetting("BatchSize"), UMMSendSetting("MaxRetries")));
 end
 
 local function ShowHelp()
   UMMPrompt(UMM_SLASH_HELP1);
-  UMMPrompt("/umm : settings window   /umm help : this list");
+  UMMPrompt(UMM_SLASH_HELP_WINDOW);
   UMMPrompt(UMM_SLASH_HELP2);
   UMMPrompt(UMM_SLASH_HELP3);
-  UMMPrompt("/umm fastdelay <seconds> : Send fast, wait between two mails (0.1 - 10)");
-  UMMPrompt("/umm delay <seconds> : Send safely, wait between two mails (0.2 - 10)");
-  UMMPrompt("/umm batch <mails> <seconds> : pause after that many mails (0 = never)");
-  UMMPrompt("/umm retries <n> : tries again this often before stopping (0 - 10)");
-  UMMPrompt("/umm stop : stop a mass send after the current mail");
-  UMMPrompt("/umm trace [on|off|clear|all] : the last mail events, for finding problems");
-  UMMPrompt("/umm x : check (probe) - mail slot, cursor and send state");
-  UMMPrompt("/umm slotcheck on|off : wait for the item to show in the send slot (default on)");
-  UMMPrompt("/umm shortcuts on|off : Use last and gold preset buttons (default on)");
-  UMMPrompt("/umm ui modern|classic : which mail window a mailbox opens (default modern)");
-  UMMPrompt("/umm scale <0.7 - 1.5> : size of the modern mail window (default 1)");
-  UMMPrompt("/umm namelist on|off : the name list opens by itself in To fields (default on)");
-  UMMPrompt("/umm gold <amount1> <amount2> : set both shared gold presets");
+  for _, name in ipairs({ "FASTDELAY", "DELAY", "BATCH", "RETRIES", "STOP", "TRACE", "CHECK", "SLOTCHECK", "SHORTCUTS",
+      "GOLD", "INBOXGOLD", "ASKRETURN", "UI", "SCALE", "NAMELIST" }) do
+    UMMPrompt(getglobal("UMM_SLASH_HELP_"..name));
+  end
   PrintPacing();
 end
 UMMShowHelp = ShowHelp;
@@ -508,6 +499,41 @@ local function Probe()
   UMMPrint("Tip: put an item in the game's send slot, then /umm x again: 'send slot has item' should say true.");
 end
 
+-- /umm <word> on|off: a setting that is on unless it was switched off. Without on or off it only says
+-- how it stands.
+local SWITCHES = {
+  shortcuts = { "MailShortcuts", UMM_SETTINGS_MAILSHORTCUTS },
+  namelist = { "AutoNameList", UMM_SETTINGS_AUTOLIST },
+  inboxgold = { "UseInboxGold", UMM_SETTINGS_USEINBOX },
+  askreturn = { "ConfirmReturn", UMM_SETTINGS_ASKRETURN },
+};
+
+local function SayNow(label, on, word)
+  UMMPrompt(string.format(UMM_SLASH_NOW, label, on and UMM_SLASH_ON or UMM_SLASH_OFFWORD, word));
+end
+
+local function Switch(word, arg)
+  local setting, label = SWITCHES[word][1], SWITCHES[word][2];
+  if (arg == "on" or arg == "off") then UMMSettings:Set(setting, arg == "on"); end
+  SayNow(label, UMMSettings:Get(setting) ~= false, word);
+end
+
+-- /umm gold <amount> <amount> ...: "-" empties a preset, one that is not given stays.
+local function GoldCommand(rest)
+  local values, n = {}, 0;
+  for word in string.gmatch(rest, "%S+") do
+    n = n + 1;
+    values[n] = word ~= "-" and word or "";
+  end
+  if (n > UMM_GOLD_PRESETS or not UMMSettings:SetGoldPresets(values)) then UMMPrompt(UMM_SETTINGS_PRESETERROR); end
+  local shown = {};
+  for i = 1, UMM_GOLD_PRESETS do
+    local amount = UMMSettings:GoldPreset(i);
+    shown[i] = amount and UMMFormatNumber(amount) or "-";
+  end
+  UMMPrompt(string.format(UMM_SLASH_GOLDNOW, table.concat(shown, " / ")));
+end
+
 SLASH_UMM1 = "/umm";
 SlashCmdList["UMM"] = function(editBox, msg)
   msg = string.lower(msg or "");
@@ -517,7 +543,7 @@ SlashCmdList["UMM"] = function(editBox, msg)
     if (ModEnabled == true) then
       UMMSettingsUI_Toggle();
     else
-      UMMPrompt("Ultimate Mail Mod is turned off in Cherry's Kit (/ck).");
+      UMMPrompt(UMM_SLASH_OFF);
     end
   elseif (cmd == "help") then
     ShowHelp();
@@ -561,38 +587,33 @@ SlashCmdList["UMM"] = function(editBox, msg)
     elseif (UMMMailComposer:Busy()) then
       UMMMailComposer:Abort();
     else
-      UMMPrompt("nothing is being sent");
+      UMMPrompt(UMM_SLASH_NOTSENDING);
     end
   elseif (cmd == "trace") then
     if (arg1 == "on") then
       UMMTrace.live = true;
-      UMMPrompt("trace: printing mail events live");
+      UMMPrompt(UMM_SLASH_TRACEON);
     elseif (arg1 == "off") then
       UMMTrace.live = false;
-      UMMPrompt("trace: live printing off (still recorded)");
+      UMMPrompt(UMM_SLASH_TRACEOFF);
     elseif (arg1 == "clear") then
       UMMTraceClear();
-      UMMPrompt("trace cleared");
+      UMMPrompt(UMM_SLASH_TRACECLEAR);
     elseif (arg1 == "all") then
       UMMTraceDump(200);
     else
       UMMTraceDump(30);
     end
   elseif (cmd == "slotcheck") then
-    UMMSettings:Set("NoSlotCheck", arg1 == "off");
-    UMMPrompt("send slot check: "..((arg1 == "off") and "off" or "on"));
-  elseif (cmd == "shortcuts") then
-    if (arg1 == "on" or arg1 == "off") then UMMSettings:Set("MailShortcuts", arg1 == "on"); end
-    UMMPrompt("mail shortcuts: "..(UMMSettings:ShortcutsEnabled() and "on" or "off").." (/umm shortcuts on|off)");
-    if (type(UMMSettingsUI_Refresh) == "function") then UMMSettingsUI_Refresh(); end
+    if (arg1 == "on" or arg1 == "off") then UMMSettings:Set("NoSlotCheck", arg1 == "off"); end
+    SayNow(UMM_SET_SLOTCHECK, UMMSettings:Get("NoSlotCheck") ~= true, "slotcheck");
+  elseif (SWITCHES[cmd]) then
+    Switch(cmd, arg1);
   elseif (cmd == "gold") then
-    if (arg1 ~= "" and not UMMSettings:SetGoldPresets(arg1, arg2)) then UMMPrompt(UMM_SETTINGS_PRESETERROR); end
-    UMMPrompt("gold presets: "..UMMFormatNumber(UMMSettings:GoldPreset(1)).." / "..UMMFormatNumber(UMMSettings:GoldPreset(2)));
-    if (type(UMMSettingsUI_Refresh) == "function") then UMMSettingsUI_Refresh(true); end
+    GoldCommand(rest);
   elseif (cmd == "ui") then
     if (arg1 == "modern" or arg1 == "classic") then UMMSetUIStyle(arg1); end
     UMMPrompt(string.format(UMM_UI_NOW, UMMUIStyle() == "classic" and UMM_UI_CLASSIC or UMM_UI_MODERN).."  (/umm ui modern|classic)");
-    if (type(UMMSettingsUI_Refresh) == "function") then UMMSettingsUI_Refresh(); end
   elseif (cmd == "scale") then
     if (arg1 ~= "") then
       -- 1,2 as well as 1.2
@@ -602,17 +623,14 @@ SlashCmdList["UMM"] = function(editBox, msg)
         UMMPrompt("/umm scale <0.7 - 1.5>");
       end
     end
-    UMMPrompt(string.format("mail window scale: %.2f (/umm scale 0.7 - 1.5)", UMMWindowScale()));
-    if (type(UMMSettingsUI_Refresh) == "function") then UMMSettingsUI_Refresh(); end
-  elseif (cmd == "namelist") then
-    if (arg1 == "on" or arg1 == "off") then UMMSettings:Set("AutoNameList", arg1 == "on"); end
-    UMMPrompt("name list opens by itself: "..(UMMAutoNameList() and "on" or "off").." (/umm namelist on|off)");
-    if (type(UMMSettingsUI_Refresh) == "function") then UMMSettingsUI_Refresh(); end
+    UMMPrompt(string.format(UMM_SLASH_SCALENOW, UMMWindowScale()));
   elseif (cmd == "x" or cmd == "probe") then
     Probe();
   else
     ShowHelp();
   end
+  -- an open settings window shows what the command changed
+  if (type(UMMSettingsUI_Refresh) == "function") then UMMSettingsUI_Refresh(cmd == "gold"); end
 end
 
 -- ##### Cherry's Kit hub entry #####

@@ -1,6 +1,6 @@
 # Cherry's Chat
 
-Version **0.11.5** · Kit release **0.11.120** · [All addons / hub](../README.md)
+Version **0.11.6** · Kit release **0.11.121** · [All addons / hub](../README.md)
 
 **Your normal chat, but you can select and copy it, see emoji as pictures, and talk in encrypted channels. Nothing to set up.**
 
@@ -20,6 +20,14 @@ Cherry's Chat draws the text of every chat window itself, on top of the game's o
 > **Older copy:** this addon has no original to give way to, but if `Interface\AddOns\CherrysChat` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
 
 <!-- end of requirements -->
+
+## Updated in 0.11.6
+
+**Encrypted channels.** A message to a numbered channel with a key could go out as normal text, because Cherry's Chat read the language as the channel's number. It now uses the channel's own number for sending and reading, so a line is opened only with the key of the channel it came in on. While you have a key set, a lock that someone types in a normal message shows as `(lock)`, so only decrypted lines carry the lock.
+
+**Font size changes the chat you see.** Until now the setting only changed the game's own chat underneath. Rows, line breaks, emoji pictures and clicks follow the size of each window. A size you chose earlier shows after this update; `/cchat reset` goes back to 14.
+
+**Also fixed.** An emoji at the start of a row is drawn there, not about 87 units further right. With Cherry's Chat switched off in `/ck`, its saved window sizes are no longer put on the game's chat at the second and later loading screens. An emoji that arrives in two halves shows as its picture in every channel. All of this has simulated-client coverage and still needs an in-game check.
 
 ## Updated in 0.11.5
 
@@ -101,7 +109,7 @@ The long-text copy box keeps its payload when focus moves elsewhere and no longe
 - `/cchat window`: switch Cherry's own chat drawing off (the game draws again) or back on
 - `/cchat select`: select mode (same as the C button)
 - `/cchat copy`: copy window for the tab you are looking at
-- `/cchat font 18`: chat font size (6 to 40)
+- `/cchat font 18`: text size of the chat (6 to 40; 14 to start with)
 - `/cchat size 600 300`: chat window width and height
 - `/cchat resize`: drag corner on the chat window
 - `/cchat linktest`: teach it how your client clicks item links

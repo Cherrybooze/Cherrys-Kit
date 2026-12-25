@@ -133,5 +133,7 @@
       </OnLoad>
     </Scripts>
 	</Frame>
-	
+
+	<Frame name="UMMReturnConfirm" inherits="UMMPopUpDialogTemplate" hidden="true" />
+
 </Ui>

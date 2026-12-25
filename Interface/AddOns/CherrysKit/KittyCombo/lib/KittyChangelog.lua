@@ -17,6 +17,23 @@ Kitty.Changelog.getPages = function()
 	local contact = Kitty.Changelog.DISCORD_NAME .. " on " .. Kitty.Changelog.DISCORD_SERVER;
 	return {
 		{
+			title = "New in 1.7.22: rows that stopped or misled a kitty",
+			text = table.concat({
+				"- A row that runs a deleted or renamed kitty is skipped, and chat",
+				"  names it (every 30 seconds at most). It used to stop the press.",
+				"- Seconds below 0 on a buff or debuff work as the text says:",
+				"  -5 = there, with 5 seconds or less left.",
+				"- \"Skill is ready: no\" no longer passes for about two seconds",
+				"  after you start a cast that has no cooldown.",
+				"- The kitty macro works for kitty names that end in ].",
+				"- Minus on the last row, or its last condition, leaves an empty",
+				"  row, so there is always a plus button to go on with.",
+				"- Settings saved by an older version get the newer ones' defaults.",
+				"- Blanks around a name are cut without breaking Japanese text.",
+				"- Left out: checks for the first author's own characters.",
+			}, "\n"),
+		},
+		{
 			title = "New in 1.7.21: attack speed",
 			text = table.concat({
 				"Attack speed (hits/s): a new condition (Combat & situation).",

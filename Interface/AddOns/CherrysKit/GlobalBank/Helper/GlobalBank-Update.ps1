@@ -451,7 +451,7 @@ function Update-Database {
             }
             $m = $pattern.Match($text)
             if ($m.Success -and $m.Groups[1].Value.StartsWith('"GB1~')) {
-                $saved = (Get-Item -LiteralPath $file).LastWriteTime.ToString("yyyy-MM-dd HH:mm")
+                $saved = Get-GBStamp (Get-Item -LiteralPath $file).LastWriteTime
                 $s = $m.Groups[1].Value.Substring(1, $m.Groups[1].Value.Length - 2)
                 $key = Get-GBKey $s
                 $entry = @{ name = $key; folder = $folder.Name; saved = $saved; s = $s; line = "  { saved = ""$saved"", s = ""$s"" }," }
@@ -467,7 +467,7 @@ function Update-Database {
                     $when = $s.Split([char]'`')[0].Split([char]'~')
                     $saved = if ($previous.ContainsKey($key) -and $previous[$key].s -ceq $s) { $previous[$key].saved }
                         elseif ($when.Count -gt 8 -and $when[8] -match '^\d{4}-\d\d-\d\d ') { $when[8] }
-                        else { (Get-Item -LiteralPath $file).LastWriteTime.ToString("yyyy-MM-dd HH:mm") }
+                        else { Get-GBStamp (Get-Item -LiteralPath $file).LastWriteTime }
                     $folderEntries[$key] = @{ name = $key; folder = $folder.Name; saved = $saved; s = $s; line = "  { saved = ""$saved"", s = ""$s"" }," }
                 }
             }
@@ -498,8 +498,9 @@ function Update-Database {
                 foreach ($rec in $r.Groups[1].Value.Split([char]'`')) {
                     $f = $rec.Split([char]'~')
                     if ($f[0] -and ($f.Count -gt 1)) {
-                        if (-not $removed.ContainsKey($f[0]) -or [string]::CompareOrdinal($f[1], $removed[$f[0]]) -gt 0) {
-                            $removed[$f[0]] = $f[1]
+                        $stamp = ConvertTo-GBStamp $f[1]
+                        if (-not $removed.ContainsKey($f[0]) -or [string]::CompareOrdinal($stamp, $removed[$f[0]]) -gt 0) {
+                            $removed[$f[0]] = $stamp
                         }
                     }
                 }
@@ -546,7 +547,7 @@ function Update-Database {
     $keptMail = @{}
     foreach ($e in $entries) { if ($mails.ContainsKey($e.name)) { $keptMail[$e.name] = $mails[$e.name] } }
     try { Write-GBTips $keptMail $mailFile } catch { Write-HelperError $_ 'Write mail' }
-    $made = (Get-Date).ToString("yyyy-MM-dd HH:mm")
+    $made = Get-GBStamp (Get-Date)
     $lines = @(
         "-- Written by the Global Bank helper on $made. It replaces this file whenever a character logs out.",
         "GlobalBank_Import = {",
@@ -578,7 +579,7 @@ function Update-Database {
 
 function Write-Json {
     try {
-        Export-GBJson $script:Chars $json (Get-Date).ToString("yyyy-MM-dd HH:mm")
+        Export-GBJson $script:Chars $json (Get-GBStamp (Get-Date))
         return $true
     } catch {
         Write-HelperError $_ 'Export character JSON'

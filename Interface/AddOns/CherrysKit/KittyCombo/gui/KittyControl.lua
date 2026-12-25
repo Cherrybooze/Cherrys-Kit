@@ -16,27 +16,14 @@ Kitty.combatManager = nil;
 Kitty.partyManager = nil;
 
 --------------------------------------------------------------------------------
-Kitty.relativeList = {
-	["Arcadia"] = true,
-	["Axis"] = true,
-	["ギルドさぼてん"] = true,
-	["Ｆｏｒｔｕｎｅ"] = true,
-	["エスケープ"] = true,
-	["mayu♪"] = true,
-};
 -- Buffer for event messages
 if(Kitty.areaEventList == nil) then
 	Kitty.areaEventList = {};
 end
 
 -- Event
-Kitty.eventFilter = {};
 Kitty.onLoad = function(this)
 	Kitty.sendMessage(Kitty.getTitle() .. [[ loaded. Commands: "/kc".]]);
-	-- Check
-	if((not Kitty.relativeList[GetGuildInfo()]) and (not Kitty.relativeList[UnitName("player")])) then
---		Kitty.sendMessage(Kitty.color("KittyCombo does not support this player. Please contact Miranda.", "DEFAULT", 1, 0, 0);
-	end
 
 	-- Register events
 	-- Only events onEvent acts on. The original also registered ~35 events
@@ -52,7 +39,6 @@ Kitty.onLoad = function(this)
 	Kitty.registeredEvents = events;
 	for _, event in ipairs(events) do
 		this:RegisterEvent(event);
-		Kitty.eventFilter[event] = false;
 	end
 
 	SaveVariables(Kitty.SettingManager.VARIABLE_NAME);	-- Without this line nothing is saved (and earlier saved data is lost)
@@ -124,14 +110,6 @@ Kitty.onEvent = function(this, event, arg1, arg2, arg3, arg4)
 		pcall(function() KittyMinimap:Hide(); end);
 		return;
 	end
-	-- Log only the chosen events
-	if(Kitty.isAuthor()) then
-		if(Kitty.eventFilter[event] ~= false) then
-			Kitty.sendMessage(string.format("%.2f[Sec] [%s], Arg:[%s][%s][%s][%s]",
-				Kitty.getTime(), tostring(event), tostring(arg1), tostring(arg2), tostring(arg3), tostring(arg4)));
-		end
-	end
-
 	----------------------------------------------------------------------------
 	-- Combat messages
 	if(event == "CHAT_MSG_COMBAT") then	-- Fires before COMBATMETER_DAMAGE
@@ -146,12 +124,6 @@ Kitty.onEvent = function(this, event, arg1, arg2, arg3, arg4)
 		if(UnitName("player") == _target) then
 			if(_skill == Kitty.T("skill", "Discharge") or _skill == Kitty.T("skill", "Lightning")) then
 				PlaySoundByPath("sound/character/creature/frail_youth/death.mp3");	-- (sound)
-			else
-				if(Kitty.isAuthor()) then
-					if(_damage > 1000) then
-						PlaySoundByPath("sound/character/creature/dog/dog_aggro.mp3");	-- (sound)
-					end
-				end
 			end
 		end
 
@@ -223,17 +195,6 @@ Kitty.onEvent = function(this, event, arg1, arg2, arg3, arg4)
 
 			if(Kitty.eventQueue ~= nil) then
 				Kitty.eventQueue:addFunction(500, joinParty);
-			end
-		end
-	end
-
-	----------------------------------------------------------------------------
-	if(event == "LEADER_CHANNEL_CONFIRM") then
-		if(Kitty.isAuthor()) then
-			local popup = StaticPopup_FindVisible("LEADER_CHANNEL_CONFIRM");
-			if(popup ~= nil) then
-				-- Cancel channel change
-				StaticPopup_OnClick(popup, 2);
 			end
 		end
 	end
@@ -363,35 +324,6 @@ Kitty.onEvent = function(this, event, arg1, arg2, arg3, arg4)
 					end
 				end
 			end
-		end
-	end
-
-	----------------------------------------------------------------------------
-	-- Death
-	if(event == "PLAYER_DEAD") then
-		-- Hook functions
-		if(Kitty.isAuthor()) then
-			-- Local functions
-			local sayThanks = function(...)
-				if(not IsBattleGroundZone()) then	-- Not CG
-					Kitty.sendMessage(Kitty.colorGradation(Kitty.T("message", "ThanksMessage"), 0, 255, 255, 0, 0, 255), "SAY");
-				end
-			end;
-			Kitty.Hooks.set("AcceptResurrect", function(original, ...)
-				pcall(sayThanks, ...);
-				return original(...);
-			end);
-			Kitty.sendMessage(Kitty.T("message", "DeadMessage", Kitty.colorCyan(tostring(UnitName("player")))));
-		end
-	end
-
-	----------------------------------------------------------------------------
-	-- Revive
-	if(event == "PLAYER_ALIVE") then
-		-- Unhook functions
-		if(Kitty.isAuthor()) then
-			-- AcceptResurrect
-			Kitty.Hooks.clear("AcceptResurrect");
 		end
 	end
 

@@ -1,6 +1,6 @@
 # Cherry's Grid
 
-Version **1.1.6** · Kit release **0.11.115** · [All addons / hub](../README.md)
+Version **1.1.7** · Kit release **0.11.121** · [All addons / hub](../README.md)
 
 **Compact party and raid frames in the look of WoW's Grid. Click a member to run a Cherry's KittyCombo kitty on them.**
 
@@ -16,6 +16,14 @@ Version **1.1.6** · Kit release **0.11.115** · [All addons / hub](../README.md
 > **Original addon:** GridCliqueIt by Skaryon, Jacobian and odie2. If `Interface\AddOns\GridCliqueIt` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one. Cherry's Grid is new code that follows its design, and the two would draw the same raid frames.
 
 <!-- end of requirements -->
+
+## Updated in 1.1.7
+
+**The frames stay where they are when you change "Grow from".** Picking another corner used to move them by their own width or height, sometimes off the screen. `/grid reset` and **Move to the middle of the screen** now put them in the middle, whichever corner they grow from.
+
+**Options go where you see them.** With separate profiles for solo, party and raid, the Debuffs and Buffs pages could still write into the profile you had before your group changed; they follow the one in use now, and an open window shows it. On the Clicks page, **All classes** shows and changes the bindings for all classes, and says so when this class has its own on that button. **Create** takes a new profile's name without pressing Enter first.
+
+**Members.** The mana bar for augurs and druids comes and goes when a member swaps classes. A raid slot that gets another player no longer flashes red for damage, and with two pets of the same name only the one you target is marked. The HoT timers line makes no new tables. All of this has simulated-client coverage and still needs an in-game check.
 
 ## Updated in 1.1.6
 
@@ -55,7 +63,7 @@ Target preservation still depends on the client's native calls and the old unit 
 - `/grid`: options window (also right click the tab above the frames)
 - `/grid test`: show 36 made-up members; again to stop
 - `/grid lock`, `/grid unlock`: lock or unlock the frames
-- `/grid reset`: put the frames back in place
+- `/grid reset`: put the frames in the middle of the screen
 - `/grid probe`: checks range, mouse buttons, menus and KittyCombo (send it with bug reports)
 
 ## Install

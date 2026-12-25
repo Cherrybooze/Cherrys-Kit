@@ -12,6 +12,15 @@ end
 
 --------------------------------------------------------------------------------
 Kitty.ComboManager.debugSkillList = {};
+-- A row runs a kitty that was deleted or renamed: the row is skipped, and chat says so at most every 30 s.
+Kitty.ComboManager.missingProc = function(self, name)
+	local now = Kitty.getTime and Kitty.getTime() or 0;
+	local last = Kitty.ComboManager.missingProcTime;
+	if(last == nil or Kitty.ComboManager.missingProcName ~= name or now - last >= 30) then
+		Kitty.ComboManager.missingProcName, Kitty.ComboManager.missingProcTime = name, now;
+		Kitty.sendMessage("KittyCombo: a row runs the kitty \"" .. tostring(name) .. "\", which doesn't exist. The row is skipped.", "DEFAULT", 1, 0.6, 0.2);
+	end
+end;
 Kitty.ComboManager.check = function(self, targetList, path)
     path = path or {};
     if(path[targetList]) then
@@ -122,7 +131,7 @@ Kitty.ComboManager.check = function(self, targetList, path)
 						end
 					end
 				else
-					error("Invalid Proc. ProcName:[" .. tostring(command.commandName) .. "]");
+					self:missingProc(command.commandName);
 				end
 			elseif(command.commandType == "break") then
 				-- Stop here (break)

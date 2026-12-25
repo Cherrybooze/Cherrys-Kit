@@ -15,6 +15,16 @@ Kitty.SettingManager.setting.basic = {};
 Kitty.SettingManager.setting.gradation = {};
 Kitty.SettingManager.setting.command = {};
 
+-- A section saved by an older version gets the settings it doesn't have yet
+local function fillMissing(section, defaults)
+	for key, value in pairs(defaults) do
+		if(section[key] == nil) then
+			section[key] = value;
+		end
+	end
+	return section;
+end
+
 Kitty.SettingManager.onVariablesLoaded = function(version)
 	local settingFromFile = _G[Kitty.SettingManager.VARIABLE_NAME];
 
@@ -31,7 +41,7 @@ Kitty.SettingManager.onVariablesLoaded = function(version)
 			-- Defaults
 			settingToFile.window = Kitty.SettingManager.defaultSetting.window;
 		else
-			settingToFile.window = settingFromFile.window;
+			settingToFile.window = fillMissing(settingFromFile.window, Kitty.SettingManager.defaultSetting.window);
 		end
 
 		-- Basic settings
@@ -45,6 +55,7 @@ Kitty.SettingManager.onVariablesLoaded = function(version)
 				settingToFile.basic.showDamageDone = nil;	-- Drop an old key
 				settingToFile.basic.showDamageDoneThreshold = Kitty.SettingManager.defaultSetting.basic.showDamageDoneThreshold;
 			end
+			fillMissing(settingToFile.basic, Kitty.SettingManager.defaultSetting.basic);
 		end
 
 		-- Chat gradient colors
@@ -52,7 +63,7 @@ Kitty.SettingManager.onVariablesLoaded = function(version)
 			-- Defaults
 			settingToFile.gradation = Kitty.SettingManager.defaultSetting.gradation;
 		else
-			settingToFile.gradation = settingFromFile.gradation;
+			settingToFile.gradation = fillMissing(settingFromFile.gradation, Kitty.SettingManager.defaultSetting.gradation);
 		end
 
 		-- Command lists

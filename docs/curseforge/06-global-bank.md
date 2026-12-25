@@ -20,6 +20,7 @@ Built for players with many characters and bank alts. Each character saves a sma
 
 ## Recent changes
 
+- **1.6.16**: the Chrome page keeps working after F5, and **Open Global Bank** goes to the page already open instead of opening another. Large Gameforge account lists reach the helper, not only Chrome. Saved times no longer follow the Windows region (08.12), which the transfer log couldn't read. The cascade task asks for permission once more, because it now ignores your own Python settings.
 - **1.6.15**: the Chrome page groups characters by account with one heading for each Gameforge account and its RoM accounts under it (a RoM account's only character sits on one line with the account's name), copies a Gameforge account's name with a click and says in red when its password is missing, links characters the site showed with the same e-mail address to one Gameforge account, follows a character renamed in a transfer under its new name, and shows each server's gold on the Gold overview.
 - **1.6.14**: the Chrome page's Mail page puts the mails sent together on one line, with their items as pictures (hover for stats), its own search and a Compact switch; sent mail keeps its real time.
 - **1.6.12**: the Chrome page has a *Transfer log* page listing every character with a transfer still under way, with its route, maintenance and countdown. The Addons page no longer offers the older release as an update for an addon installed from a newer build; it says *Newer than the release*.
@@ -37,7 +38,6 @@ Built for players with many characters and bank alts. Each character saves a sma
 - **1.5.9**: logging in is enough to record a character's bank, also when it is empty. No bank visit needed.
 - **1.5.8**: Steam shows as one more account: characters saved from Steam group together on each server, in the window and on the page.
 - **1.5.7**: the game's own macro icons show on the Global Bank page, with no need to log in first.
-- **1.5.6**: the page has a Macros tab, with every character's macros in one library you can group and search, and a macro window like the game's, and an Addon settings tab. It keeps the newest copy of your save files and one from about a day earlier, to compare and restore from.
 
 ## In game
 

@@ -737,7 +737,7 @@ UMMMailManager = {
         end
       else
         if ((self.priv_SkippedFull or 0) > 0) then
-          UMMPrompt("|r|cff"..UMMColor.Yellow..string.format(UMM_INBOX_SKIPPED_BAGFULL, self.priv_SkippedFull));
+          UMMPrompt("|r|cff"..UMMColor.Yellow..UMMCount(self.priv_SkippedFull, "UMM_INBOX_SKIPPED_BAGFULL", self.priv_SkippedFull));
           self.priv_SkippedFull = 0;
         end
         if (self.priv_TakeAutoDelete) then

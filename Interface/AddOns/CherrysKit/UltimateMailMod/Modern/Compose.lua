@@ -1,25 +1,20 @@
 -- Cherry's Kit: the Compose page of the modern mail window. One name in To, one mail in mind, and
 -- whatever does not fit one mail goes out as more mails to the same name: each item in its own mail
--- (drop items on +), text longer than a mail holds in numbered parts. The box beside C.O.D. is the
--- gold for the name in To (with the text when there are no items), or the C.O.D. price of each item
--- mail while C.O.D. is ticked; the two preset buttons beside it fill it in. Extra gold mails on the
--- right go to any names, one row each (up to 999,999,999 a row). All gold is taken from the inbox's
--- gold mails when this character does not carry enough (Modern/Plan.lua works out the order). Send
--- shows the whole list first whenever it is more than one plain mail; Modern/Queue.lua sends it.
+-- (drop items on +), text longer than a mail holds in numbered parts, gold in mails of at most
+-- 999,999,999. The box beside C.O.D. is the gold for the name in To (with the text when there are no
+-- items), or the C.O.D. price of each item mail while C.O.D. is ticked. The gold presets add to that
+-- box; a right click takes the amount off again. When this character does not carry enough, Send takes
+-- gold from the inbox's gold mails, unless that is switched off (Modern/Plan.lua works out the order).
+-- The panel on the right shows every step (Modern/Review.lua); Modern/Queue.lua sends them.
 
 local M = UMMModern;
 local C = M.C;
 local P = M.Plan;
 local K = M.Picker;
-local MM = UMMMailManager;
+local R = M.Review;
 local Page = { frame = UMMModernCompose };
 M.pages.compose = Page;
 
-M.Default("UMM_M_CO_TO", "To");
-M.Default("UMM_M_CO_TO_HINT", "Name");
-M.Default("UMM_M_CO_PICK_TIP", "Names: recently mailed, your characters, friends, guild.");
-M.Default("UMM_M_CO_LAST", "Use last");
-M.Default("UMM_M_CO_LAST_TIP", "Puts the last name you mailed on this server in To. Shared by your characters there.");
 M.Default("UMM_M_CO_SUBJECT", "Subject");
 M.Default("UMM_M_CO_SUBJECT_HINT", "Item mails use the item's name when this is empty");
 M.Default("UMM_M_CO_BODY_HINT", "Text. Longer than one mail holds? It goes out in numbered parts.");
@@ -36,90 +31,50 @@ M.Default("UMM_M_CO_GONE", "%s is no longer in that bag slot, so it was taken ou
 M.Default("UMM_M_CO_BAGERR", "The game did not say which bag slot that item came from. Move a few items in your bag and try again.");
 M.Default("UMM_M_CO_COD", "C.O.D.");
 M.Default("UMM_M_CO_COD_TIP", "Ticked: the box beside it is the C.O.D. price, the gold each item mail asks before the receiver can take its item. Unticked (always the start): the box is gold for the name in To. Switching empties the box.");
-M.Default("UMM_M_CO_COD_HINT", "C.O.D. price, each item mail");
+M.Default("UMM_M_CO_COD_HINT", "price per item");
 M.Default("UMM_M_CO_GOLD", "Gold");
 M.Default("UMM_M_CO_GOLD_HINT", "gold to send");
-M.Default("UMM_M_CO_GOLD_TIP", "Gold for the name in To, up to 999,999,999. With text and no items it goes in the same mail. Gold for more names: Extra gold mails on the right.");
-M.Default("UMM_M_CO_PRESET", "Gold preset %d");
-M.Default("UMM_M_CO_PRESET_TIP", "Puts %s gold in the gold box (C.O.D. goes off). Change both amounts in the settings (cog).");
+M.Default("UMM_M_CO_GOLD_TIP", "Gold for the name in To. One mail holds up to 999,999,999; more goes out as several mails. With text and no items it goes in the same mail. Gold for several names: the Gold mail tab.");
+M.Default("UMM_M_CO_GOLD_CLEAR", "Empty the gold box");
+M.Default("UMM_M_CO_PRESET_TIP", "Click: adds %s to the gold box. Right click: takes it off again.");
+M.Default("UMM_M_CO_PRESET_COD", "Click: adds %s to the C.O.D. price. Right click: takes it off again.");
+M.Default("UMM_M_CO_PRESET_LESS", "The box holds less than %s.");
+M.Default("UMM_M_CO_PRESET_MORE", "%s is the most the box takes.");
+M.Default("UMM_M_CO_SUM", "Added up: %s");
+M.Default("UMM_M_PS_OPEN", "Gold presets");
+M.Default("UMM_M_PS_OPEN_TIP", "The amounts of these buttons, in the settings: up to ten, an empty one has no button.");
 M.Default("UMM_M_CO_COD_ITEM", "C.O.D. needs an item.");
 M.Default("UMM_M_CO_COD_AMOUNT", "Enter the C.O.D. price.");
 M.Default("UMM_M_CO_RESET", "Reset");
-M.Default("UMM_M_CO_RESET_TIP", "Empties subject, text, items, gold and the extra gold mails; To stays. Once more empties To too.");
-M.Default("UMM_M_CO_SEND", "Send");
-M.Default("UMM_M_CO_SENDN", "Send %d mails");
+M.Default("UMM_M_CO_RESET_TIP", "Empties subject, text, items and gold; To stays. Once more empties To too.");
 M.Default("UMM_M_CO_EMPTY", "Write a mail, drop items on +, or enter gold.");
-M.Default("UMM_M_CO_PLAN_MAIN1", "1 mail to %s");
+M.Default("UMM_M_CO_STEPS_HELP", "Every mail Send makes shows up here, in order: items one by one, long text in parts, gold from the inbox where this character's does not reach.");
 M.Default("UMM_M_CO_PLAN_MAIN", "%d mails to %s");
+M.Default("UMM_M_CO_PLAN_MAIN1", "%d mail to %s");
 M.Default("UMM_M_CO_PLAN_ITEMS", "%d with an item");
 M.Default("UMM_M_CO_PLAN_PARTS", "text in %d parts");
 M.Default("UMM_M_CO_PLAN_GOLDPART", "%s gold");
-M.Default("UMM_M_CO_PLAN_GOLD", "%d gold mails, %s gold");
-M.Default("UMM_M_CO_PLAN_GOLD1", "1 gold mail, %s gold");
-M.Default("UMM_M_CO_PLAN_TAKES", "First takes the gold of %d inbox mails, one at a time.");
+M.Default("UMM_M_CO_PLAN_TAKES", "Takes the gold out of %d inbox mails, one at a time.");
+M.Default("UMM_M_CO_PLAN_TAKES1", "Takes the gold out of %d inbox mail.");
 M.Default("UMM_M_CO_PLAN_COD", "C.O.D. %s on each item mail.");
-M.Default("UMM_M_CO_YOU", "that is you");
-M.Default("UMM_M_CO_WHO_OWN", "your character");
-M.Default("UMM_M_CO_WHO_FRIEND", "friend");
-M.Default("UMM_M_CO_WHO_GUILD", "guild");
-M.Default("UMM_M_GO_TITLE", "Extra gold mails");
-M.Default("UMM_M_GO_HAND", "On this character");
-M.Default("UMM_M_GO_INBOX", "In the inbox");
-M.Default("UMM_M_GO_INBOXN", "%s in %d mails");
-M.Default("UMM_M_GO_NONE", "no gold mails");
-M.Default("UMM_M_GO_FILL", "Use inbox gold");
-M.Default("UMM_M_GO_FILL_TIP", "One row per gold mail in the inbox (up to 8), each with that mail's gold. Put a name in each row, or leave it empty for the name in To. Send takes the gold out of those mails and sends it on, one mail at a time, so this character never carries more than 999,999,999.");
-M.Default("UMM_M_GO_CLEAR", "Clear");
-M.Default("UMM_M_GO_ADD", "Add gold mail");
-M.Default("UMM_M_GO_ADD_TIP", "One more gold mail: a name (empty: the name in To) and up to 999,999,999 gold, the most one mail holds. Gold for the name in To alone goes in the box beside C.O.D.");
-M.Default("UMM_M_GO_TO", "To");
-M.Default("UMM_M_GO_AMOUNT", "Gold");
-M.Default("UMM_M_GO_SAME", "same as To");
-M.Default("UMM_M_GO_SAMEAS", "= %s");
-M.Default("UMM_M_GO_REMOVE", "Remove this row");
-M.Default("UMM_M_GO_TOTAL", "Total %s gold in %d mails");
-M.Default("UMM_M_GO_TOTAL1", "Total %s gold in 1 mail");
-M.Default("UMM_M_GO_SHORT", "Row %d is %s short");
-M.Default("UMM_M_GO_MORE", "%d more gold mails in the inbox: 8 rows at most, send again for the rest.");
-M.Default("UMM_M_RV_TITLE", "Check before sending");
-M.Default("UMM_M_RV_SUMMARY", "%d mails, in this order. Stop (bottom right) ends after the mail on its way.");
-M.Default("UMM_M_RV_SUMMARY_TAKES", "%d mails and %d gold takes from the inbox, in this order. Stop (bottom right) ends after the mail on its way.");
-M.Default("UMM_M_RV_BACK", "Back");
-M.Default("UMM_M_RV_TAKE", "Take %s gold from %s's mail");
-M.Default("UMM_M_RV_GOLD", "%s gold to %s");
-M.Default("UMM_M_RV_ITEM", "%s to %s");
-M.Default("UMM_M_RV_TEXT", "Text part %d/%d to %s");
-M.Default("UMM_M_RV_MAIL", "\"%s\" to %s");
-M.Default("UMM_M_RV_NOTE", "  + the text");
-M.Default("UMM_M_RV_PART", "  + text %d/%d");
-M.Default("UMM_M_RV_CODN", "  C.O.D. %s");
 
-local SLOTS, GOLD_ROWS = 10, 8;
--- The item row sits below the name list (it opens under To and ends at 272), so all of the row,
--- C.O.D., the gold box and its presets stay in reach while the list is open.
-local SLOT, SLOT_GAP, SLOT_X, SLOT_Y = 38, 42, 54, 282;
-local COD_Y = SLOT_Y + SLOT + 8;
-local MONEY_X, MONEY_W = 100, 130;
-local PRESET_X, PRESET_W, PRESET_GAP = 238, 104, 4;
-local ROWS_Y, ROW_STEP = 128, 28;
-local REVIEW_LINES = 14;
+local SLOTS, SLOT, SLOT_GAP = 10, 38, 42;
+local X, W = 8, 462;             -- the form's left edge and width; the panel stands right of it
+local PRESETS, PRESET_ROW = 10, 5;
+local MONEY_MAX = 99999999999;   -- the gold box; a C.O.D. price is at most M.CAP
 
 local items = {};        -- { index, link, name, count, icon }: one mail each
-local rowCount = 0;      -- gold rows shown
 local codOn = false;     -- the box beside C.O.D. is its price (else gold for To); off at every start
-local sending = nil;     -- this page's run: { parts, sentParts }
-local reviewPlan, reviewOffset = nil, 0;
+local sending = nil;     -- this page's run: { parts, sentParts, gold } (gold: still to send)
 local ui = {};
-local slots, goldRow, goldTo, goldAmount, goldRemove, presets = {}, {}, {}, {}, {}, {};
+local slots, presets = {}, {};
+local shownPresets = {}; -- the presets' amounts in button order
+local added = {};        -- what the gold box was made of: amount -> how often its preset was added
 local lastPlan = nil;
 local autoSubject = nil;  -- the subject as this page filled it in (nil: empty or typed by the player)
 local firstKind = nil;    -- "item" or "gold": which came first, for that subject
 local subjectEmptied = false;  -- the player emptied the subject: it fills in again once they leave it
 local itemNote = nil;     -- the status line's last word on an item that could not go in
-
-local function trim(text)
-  return string.match(text or "", "^%s*(.-)%s*$") or "";
-end
 
 -- The text of the mail. Text pasted from Windows brings a carriage return with every line break;
 -- the client keeps them in the box, so they are left out here and never reach the mail.
@@ -131,14 +86,7 @@ end
 
 local function readForm()
   local subject = UMMModernComposeSubject:GetText() or "";
-  local form = {
-    to = trim(UMMModernComposeTo:GetText()),
-    subject = subject,
-    body = bodyText(),
-    items = items,
-    cod = 0,
-    gold = {},
-  };
+  local form = { to = M.TextOf(UMMModernComposeTo), subject = subject, body = bodyText(), items = items, cod = 0, gold = {} };
   if (autoSubject and subject == autoSubject) then
     -- filled in from the first item or gold: item and gold mails still say what each one holds
     form.subject, form.autoSubject = "", subject;
@@ -147,22 +95,13 @@ local function readForm()
   if (codOn) then
     form.cod = money or 0;
   elseif (money) then
-    -- gold for the name in To: the first gold of the Send, ahead of the extra gold mails (row 0)
-    table.insert(form.gold, { to = "", amount = money, row = 0 });
-  end
-  for i = 1, rowCount do
-    local amount = M.GoldOf(goldAmount[i]);
-    if (amount) then table.insert(form.gold, { to = trim(goldTo[i]:GetText()), amount = amount, row = i }); end
+    table.insert(form.gold, { to = "", amount = money });
   end
   return form;
 end
 
-local function inboxPool()
-  return P.Pool(MM.Mails, MM.MailCount);
-end
-
 local function compute(form)
-  local plan = P.Compose(form, { hand = M.OnHand(), pool = inboxPool(), player = UnitName("player") });
+  local plan = P.Compose(form, R.Context());
   if (codOn) then
     if (table.getn(items) == 0) then
       table.insert(plan.errors, 1, UMM_M_CO_COD_ITEM);
@@ -190,26 +129,7 @@ local function drawCounter()
 end
 
 local function drawWho()
-  local name = trim(UMMModernComposeTo:GetText());
-  if (name == "") then
-    ui.who:SetText("");
-    return;
-  end
-  local player = UnitName("player");
-  if (player and string.lower(name) == string.lower(player)) then
-    M.SetText(ui.who, UMM_M_CO_YOU, C.bad);
-    return;
-  end
-  local rgb, kind = M.WhoColor(name);
-  local text = (kind == "Character" and UMM_M_CO_WHO_OWN) or (kind == "Friend" and UMM_M_CO_WHO_FRIEND)
-    or (kind == "Guildie" and UMM_M_CO_WHO_GUILD) or "";
-  M.SetText(ui.who, text, rgb);
-end
-
-local function drawRowHints()
-  local to = trim(UMMModernComposeTo:GetText());
-  local hint = to ~= "" and string.format(UMM_M_GO_SAMEAS, to) or UMM_M_GO_SAME;
-  for i = 1, GOLD_ROWS do M.Hint(goldTo[i], hint); end
+  M.SetText(ui.who, K.Who(M.TextOf(UMMModernComposeTo)));
 end
 
 local function drawSlots()
@@ -227,7 +147,7 @@ local function drawSlots()
     end
   end
   if (n < SLOTS) then
-    M.Place(UMMModernComposeAdd, Page.frame, SLOT_X + n * SLOT_GAP, SLOT_Y, SLOT, SLOT);
+    M.Place(UMMModernComposeAdd, Page.frame, X + n * SLOT_GAP, ui.slotsY, SLOT, SLOT);
     M.Enable(UMMModernComposeAdd, not sending);
     UMMModernComposeAdd:Show();
   else
@@ -235,114 +155,57 @@ local function drawSlots()
   end
 end
 
-local function drawRows()
-  for i = 1, GOLD_ROWS do
-    if (i <= rowCount) then
-      goldRow[i]:Show();
-      M.Enable(goldRemove[i], not sending);
-    else
-      goldRow[i]:Hide();
-    end
+-- What presets the box's amount was added up from, the biggest first, then anything typed. Only once
+-- it is more than one of them.
+local function drawSum()
+  local parts, count, rest = {}, 0, M.GoldOf(UMMModernComposeMoney) or 0;
+  local amounts = {};
+  for amount, n in pairs(added) do
+    table.insert(amounts, amount);
+    count = count + n;
+    rest = rest - amount * n;
   end
-  if (rowCount < GOLD_ROWS) then
-    M.Place(UMMModernGoldAdd, UMMModernGold, 8, ROWS_Y + rowCount * ROW_STEP, 120, 22);
-    M.Enable(UMMModernGoldAdd, not sending);
-    UMMModernGoldAdd:Show();
-  else
-    UMMModernGoldAdd:Hide();
-  end
-  ui.rowHead:SetText(rowCount > 0 and UMM_M_GO_TO or "");
-  ui.rowHeadGold:SetText(rowCount > 0 and UMM_M_GO_AMOUNT or "");
-end
-
-local function drawGoldHead()
-  ui.hand:SetText(M.Gold(M.OnHand()));
-  local pool = inboxPool();
-  local total, groups, amounts = 0, {}, {};
-  for _, mail in ipairs(pool) do
-    total = total + mail.money;
-    if (not groups[mail.money]) then table.insert(amounts, mail.money); end
-    groups[mail.money] = (groups[mail.money] or 0) + 1;
-  end
-  local n = table.getn(pool);
-  ui.inbox:SetText(n > 0 and string.format(UMM_M_GO_INBOXN, M.Gold(total), n) or UMM_M_GO_NONE);
   table.sort(amounts, function(a, b) return a > b; end);
-  local parts = {};
-  for i = 1, math.min(3, table.getn(amounts)) do
-    table.insert(parts, M.Gold(amounts[i]).." ×"..groups[amounts[i]]);
+  for _, amount in ipairs(amounts) do
+    table.insert(parts, (added[amount] > 1 and added[amount].." × " or "")..M.Gold(amount));
   end
-  if (table.getn(amounts) > 3) then table.insert(parts, "..."); end
-  ui.breakdown:SetText(table.concat(parts, "   "));
-  M.Enable(UMMModernGoldFill, n > 0 and not sending);
+  if (rest > 0 and count > 0) then
+    table.insert(parts, M.Gold(rest));
+    count = count + 1;
+  end
+  ui.sum:SetText(count > 1 and string.format(UMM_M_CO_SUM, table.concat(parts, " + ")) or "");
 end
 
 local function drawPlan(plan, form)
   lastPlan = plan;
   local errors = plan.errors;
-  -- the mails to the name in To (with the gold of the box beside C.O.D.), and the extra gold mails
-  local toMails, toGold, extraMails, extraGold = 0, 0, 0, 0;
-  for _, step in ipairs(plan.steps) do
-    if (step.kind == "mail") then
-      local src = step.src or {};
-      if (src.kind == "gold" and src.row ~= 0) then
-        extraMails, extraGold = extraMails + 1, extraGold + (step.money or 0);
-      else
-        toMails = toMails + 1;
-        if (src.kind == "gold") then toGold = toGold + (step.money or 0); end
-      end
-    end
-  end
-  local main, note, mainColor = "", "", C.text;
-  if (isEmpty(form)) then
-    main, mainColor = UMM_M_CO_EMPTY, C.dim;
+  local main, note, rgb = "", "", C.text;
+  if (isEmpty(form) and not codOn) then
+    main, rgb = UMM_M_CO_EMPTY, C.dim;
   elseif (table.getn(errors) > 0) then
-    main, mainColor = errors[1], C.bad;
-    note = errors[2] or "";
+    main, note, rgb = errors[1], errors[2] or "", C.bad;
   else
-    local pieces = {};
-    if (toMails > 0) then
-      local text = toMails == 1 and string.format(UMM_M_CO_PLAN_MAIN1, form.to) or string.format(UMM_M_CO_PLAN_MAIN, toMails, form.to);
-      local detail = {};
-      if (toMails > 1 and plan.itemMails > 0) then table.insert(detail, string.format(UMM_M_CO_PLAN_ITEMS, plan.itemMails)); end
-      if (plan.textParts > 1) then table.insert(detail, string.format(UMM_M_CO_PLAN_PARTS, plan.textParts)); end
-      if (toGold > 0) then table.insert(detail, string.format(UMM_M_CO_PLAN_GOLDPART, M.Gold(toGold))); end
-      if (table.getn(detail) > 0) then text = text.." ("..table.concat(detail, ", ")..")"; end
-      table.insert(pieces, text);
-    end
-    if (extraMails == 1) then
-      table.insert(pieces, string.format(UMM_M_CO_PLAN_GOLD1, M.Gold(extraGold)));
-    elseif (extraMails > 1) then
-      table.insert(pieces, string.format(UMM_M_CO_PLAN_GOLD, extraMails, M.Gold(extraGold)));
-    end
-    main = table.concat(pieces, "  +  ");
+    main = UMMCount(plan.mails, "UMM_M_CO_PLAN_MAIN", plan.mails, form.to);
+    local detail = {};
+    if (plan.mails > 1 and plan.itemMails > 0) then table.insert(detail, string.format(UMM_M_CO_PLAN_ITEMS, plan.itemMails)); end
+    if (plan.textParts > 1) then table.insert(detail, string.format(UMM_M_CO_PLAN_PARTS, plan.textParts)); end
+    if (plan.goldTotal > 0) then table.insert(detail, string.format(UMM_M_CO_PLAN_GOLDPART, M.Gold(plan.goldTotal))); end
+    if (table.getn(detail) > 0) then main = main.." ("..table.concat(detail, ", ")..")"; end
     local notes = {};
-    if (plan.takes > 0) then table.insert(notes, string.format(UMM_M_CO_PLAN_TAKES, plan.takes)); end
+    if (plan.takes > 0) then table.insert(notes, UMMCount(plan.takes, "UMM_M_CO_PLAN_TAKES", plan.takes)); end
     if (form.cod > 0 and plan.itemMails > 0) then table.insert(notes, string.format(UMM_M_CO_PLAN_COD, M.Gold(form.cod))); end
     note = table.concat(notes, "  ");
   end
-  M.SetText(ui.plan, main, mainColor);
+  M.SetText(ui.plan, main, rgb);
   M.SetText(ui.note, note, table.getn(errors) > 0 and C.warn or C.dim);
-
-  -- the extra gold mails' total (gold the box beside C.O.D. lacks is the plan line's to say)
-  local short = nil;
-  for row, missing in pairs(plan.shortRows or {}) do
-    if (row ~= 0 and (not short or row < short)) then short = row; end
-  end
-  if (short) then
-    M.SetText(ui.total, string.format(UMM_M_GO_SHORT, short, M.Gold(plan.shortRows[short])), C.bad);
-  elseif (extraMails == 1) then
-    M.SetText(ui.total, string.format(UMM_M_GO_TOTAL1, M.Gold(extraGold)), C.gold);
-  elseif (extraMails > 1) then
-    M.SetText(ui.total, string.format(UMM_M_GO_TOTAL, M.Gold(extraGold), extraMails), C.gold);
-  else
-    ui.total:SetText("");
-  end
+  R.Draw(plan);
 
   local ok = table.getn(errors) == 0 and plan.mails > 0;
-  M.ButtonText(UMMModernComposeSend, plan.mails > 1 and string.format(UMM_M_CO_SENDN, plan.mails) or UMM_M_CO_SEND);
+  M.ButtonText(UMMModernComposeSend, R.SendText(plan));
   M.Enable(UMMModernComposeSend, ok and not sending and not M.Busy());
   M.Enable(UMMModernComposeReset, not sending);
-  for i = 1, 2 do M.Enable(presets[i], not sending); end
+  M.Enable(UMMModernComposeClear, not sending);
+  for i = 1, PRESETS do M.Enable(presets[i], not sending); end
 end
 
 -- The first item or gold amount put in names the mail while the subject is empty or still the one
@@ -350,10 +213,6 @@ end
 local function subjectFromForm()
   local item = items[1];
   local gold = (not codOn) and M.GoldOf(UMMModernComposeMoney) or nil;
-  for i = 1, rowCount do
-    if (gold) then break; end
-    gold = M.GoldOf(goldAmount[i]);
-  end
   if (not item and not gold) then
     firstKind = nil;
     return "";
@@ -390,7 +249,6 @@ end
 
 local function toChanged()
   drawWho();
-  drawRowHints();
   changed();
 end
 
@@ -497,190 +355,129 @@ local function checkItems()
   end
 end
 
--- ### The gold box beside C.O.D. ###
+-- ### The gold box and the presets ###
+
+local function setMoney(amount)
+  M.SetGold(UMMModernComposeMoney, amount);
+  drawSum();
+end
+
+local function clearMoney()
+  for amount in pairs(added) do added[amount] = nil; end
+  setMoney(nil);
+end
+
+-- Typed by hand: the amount is no longer the one the presets added up to.
+local function moneyTyped()
+  for amount in pairs(added) do added[amount] = nil; end
+  drawSum();
+  changed();
+end
 
 -- C.O.D. ticked or not. The amount in the box meant the other thing, so it goes.
 local function setCOD(on)
   codOn = on and true or false;
-  M.ButtonIcon(UMMModernComposeCOD, codOn and "CheckboxOn" or "CheckboxOff");
+  M.SetCheck(UMMModernComposeCOD, codOn);
+  UMMModernComposeMoney.ummMax = codOn and M.CAP or MONEY_MAX;
+  clearMoney();
   M.Hint(UMMModernComposeMoney, codOn and UMM_M_CO_COD_HINT or UMM_M_CO_GOLD_HINT);
-  M.SetEditText(UMMModernComposeMoney, "");
 end
 
--- A preset button: its gold in the box, as gold to send (never as a C.O.D. price).
-local function usePreset(i)
-  if (sending) then return; end
-  local amount = UMMSettings:GoldPreset(i);
-  if (not amount) then return; end
-  if (codOn) then setCOD(false); end
-  M.SetGold(UMMModernComposeMoney, amount);
+-- A preset button: its gold onto what the box holds, or off it again (right click).
+local function usePreset(i, off)
+  local amount = shownPresets[i];
+  if (sending or not amount) then return; end
+  local total = M.GoldOf(UMMModernComposeMoney) or 0;
+  if (off and total < amount) then
+    M.Status(string.format(UMM_M_CO_PRESET_LESS, M.Gold(amount)), C.warn);
+    return;
+  elseif (not off and total + amount > UMMModernComposeMoney.ummMax) then
+    M.Status(string.format(UMM_M_CO_PRESET_MORE, M.Gold(UMMModernComposeMoney.ummMax)), C.warn);
+    return;
+  end
+  if (not off) then
+    added[amount] = (added[amount] or 0) + 1;
+  elseif (added[amount]) then
+    added[amount] = added[amount] > 1 and added[amount] - 1 or nil;
+  end
+  total = total + (off and -amount or amount);
+  -- taken off an amount that was typed: what is left may be less than the other presets put in
+  local fromPresets = 0;
+  for value, n in pairs(added) do fromPresets = fromPresets + value * n; end
+  if (fromPresets > total) then
+    for value in pairs(added) do added[value] = nil; end
+  end
+  setMoney(total);
   changed();
 end
 
--- Use last and the two presets follow the "Mail shortcuts" setting, like the classic window.
+-- The rows below the text move with how many presets show; the text box takes the room they leave.
+local function layout()
+  local f = Page.frame;
+  local rows = math.ceil(table.getn(shownPresets) / PRESET_ROW);
+  local down = (2 - rows) * 24;
+  M.PlaceEdit(UMMModernComposeBody, f, X, 62, W, 128 + down);
+  M.Place(ui.itemsLabel, f, X, 193 + down, 200, 14);
+  M.Place(ui.counter, f, X + 162, 193 + down, 300, 14);
+  ui.slotsY = 210 + down;
+  for k = 1, SLOTS do M.Place(slots[k], f, X + (k - 1) * SLOT_GAP, ui.slotsY, SLOT, SLOT); end
+  local y = 256 + down;
+  M.Place(UMMModernComposeCOD, f, X, y, 96, 22);
+  M.PlaceEdit(UMMModernComposeMoney, f, X + 100, y, 130, 22);
+  M.Place(UMMModernComposeClear, f, X + 234, y, 22, 22);
+  M.Place(UMMModernComposePresets, f, X + W - ui.presetsW, y, ui.presetsW, 22);
+  M.Place(ui.sum, f, X, 331, W, 16);
+end
+
+-- Use last and the presets follow the "Mail shortcuts" setting, like the classic window.
 local function drawShortcuts()
   local on = UMMSettings:ShortcutsEnabled();
-  for i = 1, 2 do
-    local b = presets[i];
-    if (on) then
-      M.ButtonText(b, M.Gold(UMMSettings:GoldPreset(i)), C.gold);
+  for i = table.getn(shownPresets), 1, -1 do shownPresets[i] = nil; end
+  if (on) then
+    for i = 1, UMM_GOLD_PRESETS do
+      local amount = UMMSettings:GoldPreset(i);
+      if (amount) then table.insert(shownPresets, amount); end
+    end
+  end
+  layout();
+  for i = 1, PRESETS do
+    local b, amount = presets[i], shownPresets[i];
+    if (amount) then
+      local first = table.getn(shownPresets) > PRESET_ROW and 1 or 2;   -- one row stands on the lower line
+      local row = first + math.floor((i - 1) / PRESET_ROW);
+      M.Place(b, Page.frame, X + ((i - 1) % PRESET_ROW) * 93, 282 + (row - 1) * 24, 90, 22);
+      M.ButtonText(b, "+"..M.Gold(amount), C.gold);
       b:Show();
     else
       b:Hide();
     end
   end
-  if (on) then UMMModernComposeLast:Show(); else UMMModernComposeLast:Hide(); end
-end
-
--- ### Gold rows ###
-
-local function setRow(i, to, amountText)
-  M.SetEditText(goldTo[i], to or "");
-  M.SetEditText(goldAmount[i], amountText or "");
-end
-
-local function addRow()
-  if (sending or rowCount >= GOLD_ROWS) then return; end
-  rowCount = rowCount + 1;
-  setRow(rowCount, "", "");
-  drawRows();
-  drawRowHints();
-  goldTo[rowCount]:SetFocus();
-  changed();
-end
-
-local function removeRow(i)
-  if (sending or i > rowCount) then return; end
-  for j = i, rowCount - 1 do
-    setRow(j, goldTo[j + 1]:GetText(), goldAmount[j + 1]:GetText());
-  end
-  setRow(rowCount, "", "");
-  rowCount = rowCount - 1;
-  drawRows();
-  drawRowHints();
-  changed();
-end
-
-local function clearRows()
-  for i = 1, GOLD_ROWS do setRow(i, "", ""); end
-  rowCount = 0;
-  drawRows();
-  drawRowHints();
-  changed();
-end
-
--- Rows whose gold all went out are dropped (after a run that stopped part way).
-local function compactRows()
-  local keep = {};
-  for i = 1, rowCount do
-    if (M.GoldOf(goldAmount[i])) then table.insert(keep, { goldTo[i]:GetText(), goldAmount[i]:GetText() }); end
-  end
-  for i = 1, GOLD_ROWS do
-    local row = keep[i];
-    setRow(i, row and row[1] or "", row and row[2] or "");
-  end
-  rowCount = table.getn(keep);
-end
-
--- One row per inbox gold mail, biggest first, each with that mail's gold; names already typed stay.
-local function fillFromInbox()
-  if (sending) then return; end
-  local pool = inboxPool();
-  table.sort(pool, function(a, b) return a.money > b.money; end);
-  local n = math.min(table.getn(pool), GOLD_ROWS);
-  for i = 1, n do
-    local to = i <= rowCount and goldTo[i]:GetText() or "";
-    setRow(i, to, M.Gold(pool[i].money));
-  end
-  for i = n + 1, GOLD_ROWS do setRow(i, "", ""); end
-  rowCount = n;
-  drawRows();
-  drawRowHints();
-  if (table.getn(pool) > GOLD_ROWS) then
-    M.Status(string.format(UMM_M_GO_MORE, table.getn(pool) - GOLD_ROWS), C.warn);
-  end
-  changed();
-end
-
--- ### Review and sending ###
-
-local function stepText(step, plan)
-  if (step.kind == "take") then
-    return string.format(UMM_M_RV_TAKE, M.Gold(step.money), step.sender or "?"), C.dim;
-  end
-  local src = step.src or {};
-  if (src.kind == "gold") then
-    local text = string.format(UMM_M_RV_GOLD, M.Gold(step.money), step.to);
-    if (src.text) then text = text..UMM_M_RV_NOTE; end
-    return text, C.gold;
-  end
-  if (src.kind == "item") then
-    local text = string.format(UMM_M_RV_ITEM, P.ItemSubject(step.item), step.to);
-    if ((step.cod or 0) > 0) then text = text..string.format(UMM_M_RV_CODN, M.Gold(step.cod)); end
-    if (src.text and plan.textParts > 1) then
-      text = text..string.format(UMM_M_RV_PART, src.n, plan.textParts);
-    elseif (src.text and (step.body or "") ~= "") then
-      text = text..UMM_M_RV_NOTE;
-    end
-    return text, C.text;
-  end
-  if (plan.textParts > 1) then
-    return string.format(UMM_M_RV_TEXT, src.n or 1, plan.textParts, step.to), C.text;
-  end
-  return string.format(UMM_M_RV_MAIL, step.subject or "", step.to), C.text;
-end
-
-local function drawReview()
-  local plan = reviewPlan;
-  if (not plan) then return; end
-  local total = table.getn(plan.steps);
-  reviewOffset = math.max(0, math.min(reviewOffset, total - REVIEW_LINES));
-  for i = 1, REVIEW_LINES do
-    local step = plan.steps[reviewOffset + i];
-    local line = ui.reviewLines[i];
-    if (step) then
-      local text, rgb = stepText(step, plan);
-      M.SetText(line, (reviewOffset + i)..".  "..text, rgb);
-    else
-      line:SetText("");
-    end
-  end
-  if (plan.takes > 0) then
-    ui.reviewSummary:SetText(string.format(UMM_M_RV_SUMMARY_TAKES, plan.mails, plan.takes));
+  if (on) then
+    UMMModernComposeLast:Show();
+    UMMModernComposePresets:Show();
   else
-    ui.reviewSummary:SetText(string.format(UMM_M_RV_SUMMARY, plan.mails));
+    UMMModernComposeLast:Hide();
+    UMMModernComposePresets:Hide();
   end
-  M.ButtonText(UMMModernReviewGo, plan.mails > 1 and string.format(UMM_M_CO_SENDN, plan.mails) or UMM_M_CO_SEND);
+  drawSlots();
 end
 
-local function closeReview()
-  reviewPlan = nil;
-  UMMModernReview:Hide();
-end
-
-local function openReview(plan)
-  if (M.focus) then M.focus:ClearFocus(); end
-  K.Close();
-  reviewPlan, reviewOffset = plan, 0;
-  UMMModernReview:Show();
-  drawReview();
-end
+-- ### Sending ###
 
 local function startSend(plan, form)
   if (M.Busy()) then
     UMMPrompt(UMM_ERROR_STILLSENDING);
     return;
   end
-  sending = { parts = P.SplitBody(form.body), sentParts = {} };
+  sending = { parts = P.SplitBody(form.body), sentParts = {}, gold = plan.goldTotal };
   if (not UMMQueue:Run(plan.steps, { owner = Page })) then
     sending = nil;
     UMMPrompt(UMM_ERROR_STILLSENDING);
     return;
   end
-  closeReview();
+  R.CloseCheck();
   drawSlots();
-  drawRows();
-  drawGoldHead();
+  R.DrawGold();
   drawPlan(plan, form);
 end
 
@@ -691,6 +488,24 @@ local function refreshCounts()
   end
 end
 
+-- What Send does now, worked out from the form as it stands; nil with the reason in the status line.
+local function readyPlan()
+  local form = readForm();
+  local plan = compute(form);
+  drawPlan(plan, form);
+  if (table.getn(plan.errors) > 0 or plan.mails == 0) then
+    M.Status(plan.errors[1] or UMM_M_CO_EMPTY, C.bad);
+    return nil;
+  end
+  return plan, form;
+end
+
+-- Send in the list over the window: gold on hand or in the inbox may have changed while it was open
+local function sendChecked()
+  local plan, form = readyPlan();
+  if (plan) then startSend(plan, form); else R.CloseCheck(); end
+end
+
 local function send()
   if (sending or M.Busy()) then
     UMMPrompt(UMM_ERROR_STILLSENDING);
@@ -698,31 +513,13 @@ local function send()
   end
   K.Close();
   refreshCounts();
-  local form = readForm();
-  local plan = compute(form);
-  drawPlan(plan, form);
-  if (table.getn(plan.errors) > 0 or plan.mails == 0) then
-    M.Status(plan.errors[1] or UMM_M_CO_EMPTY, C.bad);
-    return;
-  end
+  local plan, form = readyPlan();
+  if (not plan) then return; end
   if (plan.mails > 1 or plan.goldMails > 0 or plan.takes > 0) then
-    openReview(plan);
+    R.Check(plan, sendChecked);
   else
     startSend(plan, form);
   end
-end
-
-local function reviewGo()
-  -- worked out again: gold on hand or in the inbox may have changed while the list was open
-  local form = readForm();
-  local plan = compute(form);
-  if (table.getn(plan.errors) > 0 or plan.mails == 0) then
-    closeReview();
-    drawPlan(plan, form);
-    M.Status(plan.errors[1] or UMM_M_CO_EMPTY, C.bad);
-    return;
-  end
-  startSend(plan, form);
 end
 
 local function clearForm(keepTo)
@@ -732,20 +529,15 @@ local function clearForm(keepTo)
   M.SetEditText(UMMModernComposeBody, "");
   items = {};
   setCOD(false);
-  for i = 1, GOLD_ROWS do setRow(i, "", ""); end
-  rowCount = 0;
   drawSlots();
-  drawRows();
   drawCounter();
   drawWho();
-  drawRowHints();
   changed();
 end
 
 local function reset()
   if (sending) then return; end
-  local form = readForm();
-  clearForm(not isEmpty(form) or codOn);
+  clearForm(not isEmpty(readForm()) or codOn);
 end
 
 -- Queue: one step ended. What went out leaves the form at once.
@@ -761,11 +553,13 @@ function Page.QueueStep(step, status)
   elseif (src.kind == "text") then
     sending.sentParts[src.n] = true;
   elseif (src.kind == "gold") then
-    local box = (src.row == 0) and UMMModernComposeMoney or goldAmount[src.row];
-    if (box) then
-      local left = (M.GoldOf(box) or 0) - (step.money or 0);
-      M.SetGold(box, left > 0 and left or nil);
+    local left = sending.gold - step.money;
+    -- an amount typed in meanwhile is not this run's: it is left alone
+    if (M.GoldOf(UMMModernComposeMoney) == sending.gold) then
+      clearMoney();
+      if (left > 0) then setMoney(left); end
     end
+    sending.gold = left;
     if (src.text) then sending.sentParts[1] = true; end
   end
 end
@@ -785,35 +579,14 @@ function Page.QueueDone(steps, done)
       end
       M.SetEditText(UMMModernComposeBody, table.concat(left, "\n"));
     end
-    compactRows();
     drawSlots();
-    drawRows();
-    drawRowHints();
     drawCounter();
   end
-  drawGoldHead();
+  R.DrawGold();
   changed();
 end
 
 -- ### Names ###
-
-local function nameBox(e, onDone)
-  e.ummFocus = function(box)
-    -- a name already in the box is selected on the way in: typing replaces it, Ctrl+C takes it
-    if ((box:GetText() or "") ~= "") then M.SelectAll(box); end
-    if (UMMAutoNameList()) then K.Open(box, function(b) changed(); onDone(b); end); end
-  end;
-  e.ummEnterKey = function(box)
-    local first = K.IsOpenFor(box) and K.First();
-    if (first) then
-      K.Use(first);
-    else
-      K.Close();
-      onDone(box);
-    end
-  end;
-  e.ummEsc = function() K.Close(); end;
-end
 
 function Page.Reply(to, subject)
   M.SetEditText(UMMModernComposeTo, to or "");
@@ -822,54 +595,36 @@ function Page.Reply(to, subject)
   UMMModernComposeBody:SetFocus();
 end
 
--- A name clicked in chat: into the gold row being typed in, else To.
+-- A name clicked in chat.
 function Page.UseName(name)
-  local box = M.focus;
-  if (box and box.ummGoldTo and box:IsVisible()) then
-    box:SetText(name);
-  else
-    UMMModernComposeTo:SetText(name);
-  end
   K.Close();
-  toChanged();
+  K.Put(UMMModernComposeTo, name);
   return true;
 end
 
 -- ### Building ###
 
+local function label(text, y, w)
+  local fs = M.Label(Page.frame, 12, C.dim, "LEFT");
+  M.Place(fs, Page.frame, X, y, w, 22);
+  fs:SetText(text);
+  return fs;
+end
+
 local function buildMail()
   local f = Page.frame;
-  ui.toLabel = M.Label(f, 12, C.dim, "LEFT");
-  M.Place(ui.toLabel, f, 8, 6, 30, 22);
-  ui.toLabel:SetText(UMM_M_CO_TO);
-  M.Edit(UMMModernComposeTo, f, 40, 6, 194, 22, { hint = UMM_M_CO_TO_HINT, name = true, text = function(box)
-    if (K.IsOpenFor(box)) then K.Filter(); end
-    toChanged();
-  end, nextBox = UMMModernComposeSubject });
+  label(UMM_M_CO_TO, 6, 52);
   -- a name chosen (from the list, Enter or Use last): next comes the gold, so the cursor goes there;
   -- Tab still goes on to Subject
-  nameBox(UMMModernComposeTo, function() UMMModernComposeMoney:SetFocus(); end);
-  M.Button(UMMModernComposePick, f, 238, 6, 24, 22, { icon = "Characters", iconSize = 16, style = "quiet",
-    tip = { UMM_M_CO_PICK_TIP }, click = function()
-      K.Toggle(UMMModernComposeTo, function() changed(); UMMModernComposeMoney:SetFocus(); end);
-    end });
-  M.Button(UMMModernComposeLast, f, 266, 6, 74, 22, { text = UMM_M_CO_LAST, size = 12, style = "quiet",
-    tip = { UMM_M_CO_LAST, UMM_M_CO_LAST_TIP }, click = function()
-      local last = UMMSettings:LastRecipient();
-      if (last) then
-        K.Close();
-        UMMModernComposeTo:SetText(last);
-        toChanged();
-        UMMModernComposeMoney:SetFocus();
-      end
-    end });
+  K.NameBox(UMMModernComposeTo, f, 62, 6, 172, 22, { nextBox = UMMModernComposeSubject, changed = toChanged,
+    chosen = function() UMMModernComposeMoney:SetFocus(); end });
+  K.ListButton(UMMModernComposePick, f, 238, 6, 24, 22, UMMModernComposeTo);
+  K.LastButton(UMMModernComposeLast, f, 266, 6, 74, 22, UMMModernComposeTo);
   ui.who = M.Label(f, 11, C.dim, "LEFT");
   M.Place(ui.who, f, 346, 6, 124, 22);
 
-  ui.subjectLabel = M.Label(f, 12, C.dim, "LEFT");
-  M.Place(ui.subjectLabel, f, 8, 34, 50, 22);
-  ui.subjectLabel:SetText(UMM_M_CO_SUBJECT);
-  M.Edit(UMMModernComposeSubject, f, 62, 34, 408, 22, { hint = UMM_M_CO_SUBJECT_HINT, nextBox = UMMModernComposeBody,
+  label(UMM_M_CO_SUBJECT, 34, 52);
+  M.Edit(UMMModernComposeSubject, f, 62, 34, W + X - 62, 22, { hint = UMM_M_CO_SUBJECT_HINT, nextBox = UMMModernComposeBody,
     text = function(box)
       subjectEmptied = (box:GetText() or "") == "";
       changed();
@@ -883,21 +638,21 @@ local function buildMail()
     if (subjectEmptied) then subjectEmptied = false; changed(); end
   end;
 
-  M.Edit(UMMModernComposeBody, f, 8, 62, 462, 150, { hint = UMM_M_CO_BODY_HINT, panel = true, text = function()
+  M.Edit(UMMModernComposeBody, f, X, 62, W, 128, { hint = UMM_M_CO_BODY_HINT, panel = true, text = function()
     drawCounter();
     changed();
   end });
-  M.Place(UMMModernComposeBody.ummHint, UMMModernComposeBody, 8, 6, 446, 18);
-  ui.counter = M.Label(f, 11, C.dim, "RIGHT");
-  M.Place(ui.counter, f, 8, 214, 462, 16);
-
-  ui.itemsLabel = M.Label(f, 12, C.dim, "LEFT");
-  M.Place(ui.itemsLabel, f, 8, SLOT_Y, SLOT_X - 10, SLOT);
+  ui.itemsLabel = M.Label(f, 11, C.dim, "LEFT");
   ui.itemsLabel:SetText(UMM_M_CO_ITEMS);
+  ui.counter = M.Label(f, 11, C.dim, "RIGHT");
+end
+
+local function buildItems()
+  local f = Page.frame;
   for k = 1, SLOTS do
     local b = getglobal("UMMModernComposeSlot"..k);
     slots[k] = b;
-    M.Button(b, f, SLOT_X + (k - 1) * SLOT_GAP, SLOT_Y, SLOT, SLOT, { style = "choice", click = function(btn)
+    M.Button(b, f, X + (k - 1) * SLOT_GAP, 210, SLOT, SLOT, { style = "choice", click = function(btn)
       if (UMMCursorHasItem()) then
         addFromCursor(btn.ummSlot);
       elseif (not btn.ummCarry) then
@@ -926,23 +681,26 @@ local function buildMail()
     end;
     b:Hide();
   end
-  M.Button(UMMModernComposeAdd, f, SLOT_X, SLOT_Y, SLOT, SLOT, { icon = "Plus", iconSize = 18, style = "quiet",
+  M.Button(UMMModernComposeAdd, f, X, 210, SLOT, SLOT, { icon = "Plus", iconSize = 18, style = "quiet",
     tip = { UMM_M_CO_ADD, UMM_M_CO_ADD_TIP }, click = function(btn)
       addFromCursor(table.getn(items) + 1);
       btn.ummCarry = false;
     end });
   UMMModernComposeAdd.ummSlot = nil;   -- past the last item: a new mail
   dropTarget(UMMModernComposeAdd);
+end
 
+local function buildMoney()
+  local f = Page.frame;
   -- C.O.D. only ever changes by a click on it: typing an amount never ticks it
-  M.Button(UMMModernComposeCOD, f, 8, COD_Y, 84, 22, { text = UMM_M_CO_COD, icon = "CheckboxOff", iconSize = 14, size = 12,
-    style = "quiet", tip = { UMM_M_CO_COD, UMM_M_CO_COD_TIP }, click = function()
+  M.Check(UMMModernComposeCOD, f, X, 256, 96, 22, { text = UMM_M_CO_COD, tip = { UMM_M_CO_COD, UMM_M_CO_COD_TIP },
+    click = function()
       if (sending) then return; end
       setCOD(not codOn);
       UMMModernComposeMoney:SetFocus();
       changed();
     end });
-  M.Edit(UMMModernComposeMoney, f, MONEY_X, COD_Y, MONEY_W, 22, { gold = true, hint = UMM_M_CO_GOLD_HINT, text = changed,
+  M.Edit(UMMModernComposeMoney, f, X + 100, 256, 130, 22, { gold = true, max = MONEY_MAX, hint = UMM_M_CO_GOLD_HINT, text = moneyTyped,
     tip = function()
       if (codOn) then return { UMM_M_CO_COD, UMM_M_CO_COD_TIP }; end
       return { UMM_M_CO_GOLD, UMM_M_CO_GOLD_TIP };
@@ -951,160 +709,68 @@ local function buildMail()
   UMMModernComposeMoney.ummFocus = function(box)
     if ((box:GetText() or "") ~= "") then M.SelectAll(box); end
   end;
-  for i = 1, 2 do
+  M.Button(UMMModernComposeClear, f, X + 234, 256, 22, 22, { icon = "Broom", iconSize = 14, style = "quiet",
+    tip = { UMM_M_CO_GOLD_CLEAR }, click = function()
+      if (sending) then return; end
+      clearMoney();
+      changed();
+    end });
+  ui.presetsW = M.FitWidth(UMM_M_PS_OPEN, 110, 12, 14);
+  M.Button(UMMModernComposePresets, f, X + W - ui.presetsW, 256, ui.presetsW, 22, { text = UMM_M_PS_OPEN, icon = "gear",
+    iconSize = 14, size = 12, style = "quiet", tip = { UMM_M_PS_OPEN, UMM_M_PS_OPEN_TIP },
+    click = function() UMMSettingsUI_Toggle(); end });
+  for i = 1, PRESETS do
     local b = getglobal("UMMModernComposePreset"..i);
     presets[i] = b;
-    M.Button(b, f, PRESET_X + (i - 1) * (PRESET_W + PRESET_GAP), COD_Y, PRESET_W, 22, {
-      text = M.Gold(UMMSettings:GoldPreset(i)), icon = "Gold", iconSize = 14, size = 12, style = "quiet",
-      tip = function()
-        return { string.format(UMM_M_CO_PRESET, i), string.format(UMM_M_CO_PRESET_TIP, M.Gold(UMMSettings:GoldPreset(i))) };
-      end, click = function() usePreset(i); end });
+    M.Button(b, f, X, 282, 90, 22, { text = "", size = 12, style = "quiet",
+      tip = function() return { string.format(codOn and UMM_M_CO_PRESET_COD or UMM_M_CO_PRESET_TIP, M.Gold(shownPresets[i])) }; end,
+      click = function() usePreset(i); end, right = function() usePreset(i, true); end });
   end
+  ui.sum = M.Label(f, 11, C.gold, "LEFT");
 
   ui.plan = M.Label(f, 12, C.text, "LEFT");
-  M.Place(ui.plan, f, 8, COD_Y + 28, 462, 18);
+  M.Place(ui.plan, f, X, 349, W, 18);
   ui.note = M.Label(f, 11, C.dim, "LEFT");
-  M.Place(ui.note, f, 8, COD_Y + 46, 462, 16);
-
-  M.Button(UMMModernComposeReset, f, 8, 394, 86, 24, { text = UMM_M_CO_RESET, icon = "Broom", iconSize = 14, size = 12,
+  M.Place(ui.note, f, X, 367, W, 16);
+  M.Button(UMMModernComposeReset, f, X, 394, 96, 24, { text = UMM_M_CO_RESET, icon = "Broom", iconSize = 14, size = 12,
     style = "quiet", tip = { UMM_M_CO_RESET, UMM_M_CO_RESET_TIP }, click = reset });
-  M.Button(UMMModernComposeSend, f, 310, 394, 160, 24, { text = UMM_M_CO_SEND, icon = "Mail", iconSize = 16, size = 13,
+  M.Button(UMMModernComposeSend, f, X + W - 180, 394, 180, 24, { text = UMM_M_CO_SEND, icon = "Mail", iconSize = 16, size = 13,
     style = "save", click = send });
-end
-
-local function buildGold()
-  local g = UMMModernGold;
-  local W, H = 270, 412;
-  M.Place(g, Page.frame, 482, 6, W, H);
-  g:Show();
-  M.Panel(g, 0, 0, W, H, C.panel, M.STYLES.quiet.edge, 0.95);
-  local coin = M.Texture(g, "ARTWORK", "Gold");
-  M.Place(coin, g, 10, 9, 16, 16);
-  local title = M.Label(g, 13, C.head, "LEFT");
-  M.Place(title, g, 32, 6, 200, 22);
-  title:SetText(UMM_M_GO_TITLE);
-  local handLabel = M.Label(g, 11, C.dim, "LEFT");
-  M.Place(handLabel, g, 10, 30, 120, 16);
-  handLabel:SetText(UMM_M_GO_HAND);
-  ui.hand = M.Label(g, 12, C.gold, "RIGHT");
-  M.Place(ui.hand, g, 120, 30, W - 130, 16);
-  local inboxLabel = M.Label(g, 11, C.dim, "LEFT");
-  M.Place(inboxLabel, g, 10, 48, 120, 16);
-  inboxLabel:SetText(UMM_M_GO_INBOX);
-  ui.inbox = M.Label(g, 12, C.gold, "RIGHT");
-  M.Place(ui.inbox, g, 100, 48, W - 110, 16);
-  ui.breakdown = M.Label(g, 11, C.dim, "RIGHT");
-  M.Place(ui.breakdown, g, 10, 66, W - 20, 16);
-
-  M.Button(UMMModernGoldFill, g, 8, 88, 150, 22, { text = UMM_M_GO_FILL, icon = "caps", iconSize = 14, size = 12,
-    style = "action", tip = { UMM_M_GO_FILL, UMM_M_GO_FILL_TIP }, click = fillFromInbox });
-  M.Button(UMMModernGoldClear, g, 162, 88, 100, 22, { text = UMM_M_GO_CLEAR, icon = "Broom", iconSize = 14, size = 12,
-    style = "quiet", click = function() if (not sending) then clearRows(); end end });
-
-  ui.rowHead = M.Label(g, 11, C.dim, "LEFT");
-  M.Place(ui.rowHead, g, 12, ROWS_Y - 16, 100, 14);
-  ui.rowHeadGold = M.Label(g, 11, C.dim, "LEFT");
-  M.Place(ui.rowHeadGold, g, 128, ROWS_Y - 16, 100, 14);
-  for i = 1, GOLD_ROWS do
-    local row = getglobal("UMMModernGoldRow"..i);
-    goldRow[i] = row;
-    M.Place(row, g, 0, ROWS_Y + (i - 1) * ROW_STEP, W, 24);
-    local to = getglobal("UMMModernGoldRow"..i.."To");
-    local amount = getglobal("UMMModernGoldRow"..i.."Amount");
-    local remove = getglobal("UMMModernGoldRow"..i.."Remove");
-    goldTo[i], goldAmount[i], goldRemove[i] = to, amount, remove;
-    M.Edit(to, row, 10, 1, 108, 22, { hint = UMM_M_GO_SAME, name = true, text = function(box)
-      if (K.IsOpenFor(box)) then K.Filter(); end
-      changed();
-    end, nextBox = amount });
-    to.ummGoldTo = true;
-    nameBox(to, function() amount:SetFocus(); end);
-    M.Edit(amount, row, 124, 1, 116, 22, { gold = true, text = changed, nextBox = function()
-      return goldTo[i + 1] and i + 1 <= rowCount and goldTo[i + 1] or nil;
-    end });
-    M.Button(remove, row, 244, 1, 20, 22, { icon = "Minus", iconSize = 12, style = "danger",
-      tip = { UMM_M_GO_REMOVE }, click = function() removeRow(i); end });
-    row:Hide();
-  end
-  M.Button(UMMModernGoldAdd, g, 8, ROWS_Y, 120, 22, { text = UMM_M_GO_ADD, icon = "Plus", iconSize = 14, size = 12,
-    style = "quiet", tip = { UMM_M_GO_ADD, UMM_M_GO_ADD_TIP }, click = addRow });
-  ui.total = M.Label(g, 12, C.gold, "LEFT");
-  M.Place(ui.total, g, 10, H - 28, W - 20, 20);
-end
-
-local function buildReview()
-  local r = UMMModernReview;
-  local W, H = M.W, M.BOTTOM - M.TOP;
-  M.Hit(r, Page.frame, 0, 0, W, H);
-  M.Panel(r, 0, 0, W, H, C.bg, false, 0.8);
-  local x, y, w, h = 110, 14, 540, 396;
-  M.Panel(r, x, y, w, h, C.bar, M.STYLES.choice.edge, 0.98);
-  local title = M.Label(r, 14, C.head, "LEFT");
-  M.Place(title, r, x + 12, y + 8, w - 24, 22);
-  title:SetText(UMM_M_RV_TITLE);
-  ui.reviewSummary = M.Label(r, 11, C.dim, "LEFT");
-  M.Place(ui.reviewSummary, r, x + 12, y + 30, w - 24, 16);
-  local list = UMMModernReviewList;
-  M.Hit(list, r, x + 10, y + 52, w - 20, REVIEW_LINES * 20);
-  local function wheel(_, delta)
-    reviewOffset = reviewOffset - (delta > 0 and 3 or -3);
-    drawReview();
-  end
-  list.ummWheel = wheel;
-  r.ummWheel = wheel;
-  ui.reviewLines = {};
-  for i = 1, REVIEW_LINES do
-    local line = M.Label(list, 12, C.text, "LEFT");
-    M.Place(line, list, 4, (i - 1) * 20, w - 28, 20);
-    ui.reviewLines[i] = line;
-  end
-  M.Button(UMMModernReviewBack, r, x + 12, y + h - 34, 100, 24, { text = UMM_M_RV_BACK, size = 12, style = "quiet",
-    click = closeReview });
-  M.Button(UMMModernReviewGo, r, x + w - 172, y + h - 34, 160, 24, { text = UMM_M_CO_SEND, icon = "Mail", iconSize = 16,
-    size = 13, style = "save", click = reviewGo });
-  r:Hide();
 end
 
 function Page.Build()
   buildMail();
-  buildGold();
-  buildReview();
-  drawSlots();
-  drawRows();
+  buildItems();
+  buildMoney();
+  setCOD(false);
+  drawShortcuts();
 end
 
 -- ### Page hooks ###
 
 function Page.Show()
+  R.Show({ help = UMM_M_CO_STEPS_HELP });
   drawShortcuts();
-  drawGoldHead();
   drawCounter();
   drawWho();
-  drawRowHints();
   checkItems();
   drawSlots();
-  drawRows();
   updatePlan();
-  if (trim(UMMModernComposeTo:GetText()) == "" and not sending) then UMMModernComposeTo:SetFocus(); end
+  if (M.TextOf(UMMModernComposeTo) == "" and not sending) then UMMModernComposeTo:SetFocus(); end
 end
 
 function Page.Hide()
-  closeReview();
+  R.Hide();
 end
 
 function Page.MoneyChanged()
   if (Page.frame:IsVisible()) then
-    drawGoldHead();
+    R.DrawGold();
     changed();
   end
 end
 
-function Page.InboxUpdated()
-  if (Page.frame:IsVisible()) then
-    drawGoldHead();
-    changed();
-  end
-end
+Page.InboxUpdated = Page.MoneyChanged;
 
 function Page.BagsChanged()
   if (table.getn(items) > 0) then M.Later(checkItems); end
@@ -1115,20 +781,26 @@ function Page.HistoryChanged()
 end
 
 function Page.Tick()
+  if (not Page.frame:IsVisible()) then return; end
+  -- an item picked up in the bags: the name list must not cover where it goes
+  if (K.IsOpenFor(UMMModernComposeTo) and UMMCursorHasItem()) then K.Close(); end
   -- Send's state follows the queue and the inbox automation of other pages
-  if (lastPlan and Page.frame:IsVisible()) then
-    local ok = table.getn(lastPlan.errors) == 0 and lastPlan.mails > 0 and not sending and not M.Busy();
-    M.Enable(UMMModernComposeSend, ok);
+  if (lastPlan) then
+    M.Enable(UMMModernComposeSend, table.getn(lastPlan.errors) == 0 and lastPlan.mails > 0 and not sending and not M.Busy());
   end
 end
 
 function Page.Closed()
-  closeReview();
   sending = nil;
   -- C.O.D. is off whenever a mailbox opens: a price from last time does not wait in the box
   if (codOn) then setCOD(false); end
 end
 
+-- The "Mail shortcuts" or "Use gold from the inbox" setting, or a gold preset, changed.
 function Page.ShortcutsChanged()
   drawShortcuts();
+  if (Page.frame:IsVisible()) then
+    R.DrawGold();
+    changed();
+  end
 end

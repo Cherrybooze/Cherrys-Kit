@@ -253,8 +253,9 @@ document.getElementById('open-tools').addEventListener('click', async event => {
   if (!event.isTrusted) return;
   const url = chrome.runtime.getURL('control.html');
   try {
-    const open = chrome.runtime.getContexts ? await chrome.runtime.getContexts({contextTypes:['TAB'], documentUrls:[url]}) : [];
-    const page = open.find(context => context.tabId >= 0);
+    // Not by documentUrls: that takes whole addresses, and the page's ends in its open tab (control.html#mail).
+    const open = chrome.runtime.getContexts ? await chrome.runtime.getContexts({contextTypes:['TAB']}) : [];
+    const page = open.find(context => context.tabId >= 0 && String(context.documentUrl || '').split('#')[0] === url);
     if (page) {
       await chrome.tabs.update(page.tabId, {active:true});
       if (page.windowId >= 0 && chrome.windows) await chrome.windows.update(page.windowId, {focused:true});

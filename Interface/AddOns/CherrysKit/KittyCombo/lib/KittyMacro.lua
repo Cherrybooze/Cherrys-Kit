@@ -20,10 +20,10 @@ Kitty.Macro.getSlotCount = function()
 end;
 
 -- Macro text that fires this kitty. The long-bracket level is chosen so any
--- kitty name is quoted safely.
+-- kitty name is quoted safely, also one whose last ] would run into the closing one.
 Kitty.Macro.getBody = function(kittyName)
 	local level = "";
-	while(string.find(kittyName, "]" .. level .. "]", 1, true)) do
+	while(string.find(kittyName .. "]", "]" .. level .. "]", 1, true)) do
 		level = level .. "=";
 	end
 	return "/run Kitty.attack([" .. level .. "[" .. kittyName .. "]" .. level .. "])";

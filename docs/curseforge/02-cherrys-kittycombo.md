@@ -20,9 +20,9 @@ A "kitty" is a list of commands (skills, items, macros) in priority order. Each 
 
 ## Recent changes
 
+- **1.7.22**: a row that runs a deleted or renamed kitty is skipped with a line in chat instead of stopping the press; seconds below 0 on a buff or debuff mean "there, with that much or less left", as the text says; *Skill is ready: no* no longer passes right after you start a cast without a cooldown; minus on the last row leaves an empty one; the kitty macro works for names that end in **]**.
 - **1.7.21**: new **Attack speed (hits/s)** condition (under *Combat & situation*). The row fires when you auto attack that many times a second or faster, read from the rom weakauras "Hits per second" aura. With **Imaginary cooldown (s)** on the same row it fires at most every N seconds: made for a skill like Fan of Knives that keeps auto attack going when it stops at a high attack speed. The WeakAura state condition can also check an aura's **perSecond** now.
 - **1.7.20**: new **override** row type. Its skill goes before every other row of the kitty, once a second or every N seconds of the new **Imaginary cooldown (s)** condition, without waiting for the icon, and is sent again while the game hasn't taken it. Add Skill in range or Skill is ready for range, rage and cooldown: on an override row they start with its skill.
-- **1.7.19**: new **Press early (s)** condition for a skill row. The skill may fire up to that many seconds before its icon shows it ready, and the kitty waits for it instead of casting lower rows. It is sent at most every 0.15 s and 4 times early, so the game does not block your casts. Made for skills like Charged Chop, which the game takes again before the icon shows ready. Give the attack rows below it Press early as well, so they go out right after it instead of waiting for their icons.
 
 ## Features
 

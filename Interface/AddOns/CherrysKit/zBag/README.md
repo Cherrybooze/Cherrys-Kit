@@ -1,6 +1,6 @@
 # zBag
 
-Version **5.07-ck22** · Kit release **0.11.119** · [All addons / hub](../README.md)
+Version **5.07-ck23** · Kit release **0.11.121** · [All addons / hub](../README.md)
 
 **Your bags your way: the game's own bags, one combined bag, or separate bags you place and shape yourself, with item search, slot numbers, sorting and an All bags window.**
 
@@ -21,6 +21,12 @@ zBag 5.07 by adisadicul, updated for Cherry's Kit.
 > **Other addons:** AddonManager lists it when you have that addon. BagSearch 1.21, BagSort 1.05b, PocketMaid and Sol are built in, so delete any separate `BagSearch` or `BagSort` folder. The quick-sell filter is based on Lootomatic, which is a separate addon and can stay.
 
 <!-- end of requirements -->
+
+## Updated in 5.07-ck23
+
+**The Always/Never Sell list stays.** The game kept the list only in sessions where the quick sell window was opened, so it was gone after most logouts. It is saved every time now, and each character has its own: after a character change, a character without a list no longer starts with the last one's. When an item matches both an *Always Sell* and a *Never Sell* entry, it is not sold, whichever stands first. Simulated-client coverage only so far; it still needs an in-game check.
+
+**Polish, Russian and Traditional Chinese.** The Polish and Chinese texts didn't load at all because of misplaced quotation marks, and the Russian ones missed two stat lines of the game's tooltips. All eight languages load with all their texts.
 
 ## Updated in 5.07-ck22
 

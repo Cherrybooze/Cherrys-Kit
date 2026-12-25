@@ -21,13 +21,14 @@ Wn.PAD = 4
 -- The game keeps two buttons (search, scroll to bottom) on the left edge of its chat, on top of
 -- our text (in game, 2026-10-26), so lines start right of them.
 Wn.PAD_LEFT = 28
-Wn.LINE_H = 17 -- the XML font is 14
+-- Text size, row height and emoji picture size of a window without a font size of its own (as in the XML).
+-- Rows and pictures grow and shrink with the size (Wn.RowHeight, Wn.PicSize).
+Wn.FONT, Wn.LINE_H, Wn.PIC = 14, 17, 15
 -- Our scroll bar (CherrysChat_W<i>Bar: the game's standard track, knob and arrows) runs down the
 -- right edge. The game's own chat scroll bar moved the game's hidden text, not ours (in game,
 -- 2026-10-30), so it is hidden while Cherry's Chat draws a window (Wn.HideNativeBar).
 Wn.BAR_W = 18 -- room the bar takes from the text: 16 wide, 2 from the edge
 Wn.BAR_ARROW = 16 -- the arrow buttons above and below it
-Wn.PIC = 15 -- emoji picture size
 Wn.MAX_PICS = 60 -- pictures per window (XML CherrysChat_W<i>Pic<k>)
 Wn.FOLLOW_EVERY = 0.2
 
@@ -121,8 +122,56 @@ end
 -- Wrapping: chat lines become rows that fit the window width.
 ---------------------------------------------------------------------------
 
-Wn.widthCache = {}
-Wn.widthCacheCount = 0
+-- The size set in the settings (or /cchat font), saved per window.
+function Wn.FontSize(i)
+  local saved = C.DB().windows[i]
+  local size = saved and tonumber(saved.font)
+  if size and has(CherrysChat_WinMeasure2, "SetFontSize") then
+    return size
+  end
+  return Wn.FONT
+end
+
+function Wn.RowHeight(i)
+  return math.floor(Wn.FontSize(i) * Wn.LINE_H / Wn.FONT + 0.5)
+end
+
+function Wn.PicSize()
+  return math.floor(Wn.size * Wn.PIC / Wn.FONT + 0.5)
+end
+
+-- Text is measured at the size of the window being wrapped or drawn. Widths are kept per size:
+-- [size] = { widths = { [text] = units }, count, gap = the room a picture takes }.
+Wn.size = Wn.FONT
+Wn.widths = {}
+Wn.shownSize = {} -- [window] = the size its lines have now (nil = Wn.FONT, from the XML)
+
+local function kept()
+  local k = Wn.widths[Wn.size]
+  if not k then
+    k = { widths = {}, count = 0 }
+    Wn.widths[Wn.size] = k
+  end
+  return k
+end
+
+function Wn.UseSize(size)
+  if size ~= Wn.size then
+    Wn.size = size
+    try(CherrysChat_WinMeasure, "SetFontSize", size)
+    try(CherrysChat_WinMeasure2, "SetFontSize", size)
+  end
+end
+
+-- A new font size for window i, chosen in the settings. True when the window can show it.
+function Wn.FontChanged(i)
+  Wn.rows[i] = nil
+  if not Wn.Owns(i) then
+    return false
+  end
+  guarded(Wn.Rewrap, i)
+  return has(CherrysChat_WinMeasure2, "SetFontSize")
+end
 
 local function utf8Len(s)
   local _, n = string.gsub(s, "[^\128-\191]", "")
@@ -143,7 +192,7 @@ end
 
 function Wn.SetMeasureScale(n)
   cfg().measureScale = n
-  Wn.widthCache, Wn.widthCacheCount, Wn.gap = {}, 0, nil
+  Wn.widths = {}
   for i = 1, Wn.WINDOWS do
     Wn.rows[i] = nil
     if Wn.Owns(i) then
@@ -164,6 +213,7 @@ function Wn.MeasureTest()
     local ok, v = pcall(obj[method], obj)
     return ok and num(v) or "err"
   end
+  Wn.UseSize(Wn.FONT)
   local m, m2 = CherrysChat_WinMeasure, CherrysChat_WinMeasure2
   local out = { "scale " .. num(scale()) .. " factor " .. num(Wn.MeasureScale()) }
   for _, text in ipairs({ "x", "lol", "lol there", "test lol ", "[Say] [Sampleplayer]: test " }) do
@@ -190,7 +240,8 @@ function Wn.MeasureTest()
 end
 
 function Wn.TextWidth(text)
-  local cached = Wn.widthCache[text]
+  local known = kept()
+  local cached = known.widths[text]
   if cached then
     return cached
   end
@@ -202,8 +253,8 @@ function Wn.TextWidth(text)
     m2:SetText("")
     if ok and type(v) == "number" and v > 0 and v < 4000 then
       w = v * Wn.MeasureScale()
-    elseif text == "" then
-      w = 0
+    elseif text == "" or (ok and v == 0 and C.Plain(text) == "") then
+      w = 0 -- nothing, or only a colour code
     end
   end
   local m = CherrysChat_WinMeasure
@@ -215,11 +266,11 @@ function Wn.TextWidth(text)
     end
   end
   -- Without a measure, guess: an average letter is about half the font size wide.
-  w = w or utf8Len(text) * 14 * 0.62
+  w = w or utf8Len(text) * Wn.size * 0.62
   -- Complete chat prefixes are usually unique. Keep measurement memory bounded.
-  if Wn.widthCacheCount >= 4096 then Wn.widthCache, Wn.widthCacheCount = {}, 0 end
-  Wn.widthCache[text] = w
-  Wn.widthCacheCount = Wn.widthCacheCount + 1
+  if known.count >= 4096 then known.widths, known.count = {}, 0 end
+  known.widths[text] = w
+  known.count = known.count + 1
   return w
 end
 
@@ -228,16 +279,17 @@ end
 -- game; the link codes themselves are not drawn.
 -- Spaces as wide as an emoji picture, the gap the picture is drawn over.
 function Wn.PicGap()
-  if not Wn.gap then
+  local known = kept()
+  if not known.gap then
     -- Measured between letters: a lone or trailing space may measure 0.
     local space = Wn.TextWidth("a a") - Wn.TextWidth("aa")
     if not (type(space) == "number" and space > 0) then
       space = 4
     end
-    local n = math.ceil(Wn.PIC / space)
-    Wn.gap = { text = string.rep(" ", n), w = n * space }
+    local n = math.ceil(Wn.PicSize() / space)
+    known.gap = { text = string.rep(" ", n), w = n * space }
   end
-  return Wn.gap
+  return known.gap
 end
 
 local function tokenize(list, msg, link, full, pics, classColour)
@@ -466,6 +518,7 @@ end
 Wn.rows = {}
 
 local function wrapInto(rows, i, k, maxW)
+  Wn.UseSize(Wn.FontSize(i))
   local msg = C.log[i][k]
   local shown = msg
   local pics = {}
@@ -560,7 +613,7 @@ end
 
 function Wn.VisibleCount(i)
   local _, h = Wn.TextArea(i)
-  return math.max(1, math.min(Wn.MAX_LINES, math.floor(h / Wn.LINE_H)))
+  return math.max(1, math.min(Wn.MAX_LINES, math.floor(h / Wn.RowHeight(i))))
 end
 
 -- First and last row index on screen, and how many slots there are.
@@ -587,7 +640,7 @@ end
 -- Where a picture goes: the width of the line's text before its gap, measured whole (kerning and
 -- trailing spaces included). Falls back to the sum of the word widths.
 function Wn.PicX(fs, p)
-  if p.prefix == "" then
+  if p.prefix == "" or C.Plain(p.prefix) == "" then
     return 0
   end
   if CherrysChat_WinMeasure2 and has(CherrysChat_WinMeasure2, "GetWidth") then
@@ -616,14 +669,23 @@ function Wn.Draw(i)
   local first, last, count = Wn.Range(i)
   local w = Wn.TextArea(i)
   local used = 0
+  local size, rowH = Wn.FontSize(i), Wn.RowHeight(i)
+  Wn.UseSize(size)
+  local picSize = Wn.PicSize()
+  if (Wn.shownSize[i] or Wn.FONT) ~= size then
+    Wn.shownSize[i] = size
+    for slot = 1, Wn.MAX_LINES do
+      try(line(i, slot), "SetFontSize", size)
+    end
+  end
   for slot = 1, Wn.MAX_LINES do
     local fs, tex = line(i, slot), hi(i, slot)
     local idx = last - (count - slot)
     if slot <= count and idx >= first and idx >= 1 and rows[idx] then
-      local y = Wn.PAD + (slot - 1) * Wn.LINE_H
+      local y = Wn.PAD + (slot - 1) * rowH
       try(fs, "ClearAllAnchors")
       try(fs, "SetAnchor", "TOPLEFT", "TOPLEFT", o, Wn.PAD_LEFT, y)
-      try(fs, "SetSize", w, Wn.LINE_H)
+      try(fs, "SetSize", w, rowH)
       -- The channel colour is markup in the row; white avoids tinting item colours.
       try(fs, "SetColor", 1, 1, 1)
       fs:SetText(rows[idx].text)
@@ -635,8 +697,8 @@ function Wn.Draw(i)
           local x = Wn.PicX(fs, p)
           try(pt, "SetTexture", C.BasePath() .. "Media/Emoji/" .. p.pic.entry.file .. ".tga")
           try(pt, "ClearAllAnchors")
-          try(pt, "SetAnchor", "TOPLEFT", "TOPLEFT", o, Wn.PAD_LEFT + x, y + math.floor((Wn.LINE_H - Wn.PIC) / 2))
-          try(pt, "SetSize", Wn.PIC, Wn.PIC)
+          try(pt, "SetAnchor", "TOPLEFT", "TOPLEFT", o, Wn.PAD_LEFT + x, y + math.floor((rowH - picSize) / 2))
+          try(pt, "SetSize", picSize, picSize)
           pt:Show()
         end
       end
@@ -646,7 +708,7 @@ function Wn.Draw(i)
       if inSelection(s, idx) then
         try(tex, "ClearAllAnchors")
         try(tex, "SetAnchor", "TOPLEFT", "TOPLEFT", o, Wn.PAD_LEFT - 2, y)
-        try(tex, "SetSize", w + 4, Wn.LINE_H)
+        try(tex, "SetSize", w + 4, rowH)
         tex:Show()
       else
         tex:Hide()
@@ -834,7 +896,7 @@ function Wn.ScreenChanged()
   if first then
     return false
   end
-  Wn.widthCache, Wn.widthCacheCount, Wn.gap = {}, 0, nil
+  Wn.widths = {}
   for i = 1, Wn.WINDOWS do
     Wn.rows[i] = nil
     local o, state = overlay(i), Wn.state[i]
@@ -954,7 +1016,7 @@ function Wn.RowAtCursor(i)
     return nil
   end
   local first, last, count = Wn.Range(i)
-  local slot = math.floor(y / Wn.LINE_H) + 1
+  local slot = math.floor(y / Wn.RowHeight(i)) + 1
   local edge = (slot < 1 and -1) or (slot > count and 1) or 0
   slot = math.max(1, math.min(count, slot))
   return math.max(first, math.min(last, last - (count - slot))), edge
@@ -965,7 +1027,7 @@ function Wn.LinkAtCursor(i)
   local x, y = cursorUI(i)
   if not x or not y then return nil end
   local first, last, count = Wn.Range(i)
-  local slot = math.floor(y / Wn.LINE_H) + 1
+  local slot = math.floor(y / Wn.RowHeight(i)) + 1
   local index = last - (count - slot)
   -- RowAtCursor deliberately clamps during dragging. Link clicks must instead stay on
   -- the actual rendered row, excluding empty slots and padding above/below the text.

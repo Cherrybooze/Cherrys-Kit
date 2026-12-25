@@ -156,6 +156,7 @@ local ui = Kitty and Kitty.ModeUI
 if not ui or not ui.current then return false end
 local mode = ui.current()
 return true, { name = "Mode: " .. (mode or "none"), icon = ui.iconPath and ui.iconPath(mode or "") }]]
+RWA.KITTY_MODE_CODE = KITTY_MODE_CODE -- the addon's own Lua: a share code with it needs no OK (Rules.HasCustomCode)
 
 local EXAMPLES = {
   {

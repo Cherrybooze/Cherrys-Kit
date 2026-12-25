@@ -2,6 +2,15 @@
 -- or Interface/AddOns/AdvancedAuctionHouse/ when installed on its own.
 local ROOT = (CherrysKit_Paths and CherrysKit_Paths.AdvancedAuctionHouse) or "Interface/AddOns/AdvancedAuctionHouse/"
 
+-- At logout the game writes only the saved tables registered in that session and drops the others from the save
+-- file. So they are registered as this file loads, and not with the rest of the start-up, which doesn't run while
+-- the addon is off in the Cherry's Kit hub.
+SaveVariables("AAH_SavedSettings")
+SaveVariables("AAH_SavedSearch")
+SaveVariables("AAH_LastSellPrice")
+SaveVariables("AAH_SavedHistoryTable")
+SaveVariablesPerCharacter("AAH_BroadOutbox")
+
 local function LoadLocales()
     local locale = string.sub(GetLanguage(), 1, 2)
     local func, err = loadfile(ROOT.."Locales/"..locale..".lua")
@@ -23,7 +32,7 @@ end
 LoadLocales()
 
 
-local VERSION = "v6.2.6"
+local VERSION = "v6.2.7"
 local DEFAULT_SETTINGS = { -- NB: all settings without default value will be deleted!
 	HistoryMaxSaved = 10,
 	PriceHistoryAutoshow = false,
@@ -250,13 +259,11 @@ end
 
 function Main.InitSaveVariables()
     AAH_SavedSearch = AAH_SavedSearch or {}
-	SaveVariables("AAH_SavedSearch")
 
     AAH_LastSellPrice = AAH_LastSellPrice or {}
 	if not AAH_LastSellPrice._TABLEBUILD or AAH_LastSellPrice._TABLEBUILD < 89 then
 		AAH_LastSellPrice._TABLEBUILD = AAH.Manifest.Build
 	end
-	SaveVariables("AAH_LastSellPrice")
 
     AAH_SavedSettings = AAH_SavedSettings or {}
     -- Cherry's Kit: a height saved before LayoutVersion existed needs AAH.Layout.Init's migration
@@ -273,7 +280,6 @@ function Main.InitSaveVariables()
             AAH_SavedSettings[i] = nil
         end
     end
-	SaveVariables("AAH_SavedSettings")
 end
 
 

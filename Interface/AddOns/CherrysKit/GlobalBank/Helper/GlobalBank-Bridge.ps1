@@ -195,7 +195,7 @@ function Get-GBHelperState([string]$dataFolder) {
     $state.hidden = [bool]$document.hidden
     $state.since = [string]$document.startedAt
     $start = [DateTimeOffset]::MinValue
-    if ([DateTimeOffset]::TryParse([string]$document.startedAt, [ref]$start)) { $state.uptimeSeconds = [int64]([DateTimeOffset]::UtcNow - $start).TotalSeconds }
+    if ([DateTimeOffset]::TryParse([string]$document.startedAt, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$start)) { $state.uptimeSeconds = [int64]([DateTimeOffset]::UtcNow - $start).TotalSeconds }
     $state.characters = $document.characters
     $state.gold = $document.gold
     $state.lastScan = $document.lastScan

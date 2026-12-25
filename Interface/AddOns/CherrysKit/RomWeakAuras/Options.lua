@@ -292,6 +292,7 @@ local function refreshList()
       local name = shorten(id, 32)
       W.SetText(row.name, (id == ui.selected) and ("|cff80ff80" .. name .. "|r") or name)
       local overview,branches,branchInfo,details=RWA.Rules.ListOverview(data)
+      if data.codeHeld then overview="Its Lua is off: open the aura to read and allow it." end
       local l1, l2, cut = wrapTwo(overview, DESC_CHARS)
       row.descCut = cut
       W.SetText(row.desc, l1)
@@ -484,6 +485,7 @@ function RWA.ShowEditor(id)
     end,
   }
   if not RWA.UnifiedEditor.Open(id, context) then RWA.ShowList(); return end
+  RWA.UnifiedEditor.ShowHeldCode()
   if RWA.IsOptionsPreview and RWA.IsOptionsPreview() then RWA.LoadAura(id) end
   if RWA.ApplyOptionsSize then RWA.ApplyOptionsSize() end
 end
@@ -944,6 +946,11 @@ local function build()
     end
     W.SetText(importBox, "")
     RWA.Print("imported", #ids, "aura(s):", table.concat(ids, ", "))
+    for _, id in ipairs(ids) do
+      if RWA_DB.auras[id] and RWA_DB.auras[id].codeHeld then
+        RWA.Print("|cffffd040" .. id .. " came with Lua, which stays off until you allow it: open the aura, read the Lua, then press Allow its Lua.|r")
+      end
+    end
     selectAura(ids[1])
   end, 112)
   local exportBox, exportBoxBg = W.EditBox(win, 772, 28)

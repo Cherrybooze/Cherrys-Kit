@@ -139,10 +139,23 @@ function Read-GBDatabaseEntries([string]$path) {
     foreach ($line in [System.IO.File]::ReadAllLines($path, $script:latin1)) {
         $m = $script:entryPattern.Match($line)
         if (-not $m.Success) { continue }
-        $key = Get-GBKey $m.Groups[2].Value
-        $entries[$key] = @{ name = $key; folder = ConvertTo-GBText $m.Groups[2].Value.Split([char]'~')[1]; saved = $m.Groups[1].Value; s = $m.Groups[2].Value; line = $line }
+        $s = $m.Groups[2].Value
+        $key = Get-GBKey $s
+        $saved = ConvertTo-GBStamp $m.Groups[1].Value
+        $entries[$key] = @{ name = $key; folder = ConvertTo-GBText $s.Split([char]'~')[1]; saved = $saved; s = $s; line = "  { saved = ""$saved"", s = ""$s"" }," }
     }
     return $entries
+}
+
+# When a save was made, as the database, the game and the page read it: "2026-11-04 08:12". Without a fixed culture
+# a Finnish Windows writes 08.12, and a Thai one another year.
+function Get-GBStamp([DateTime]$when) {
+    return $when.ToString('yyyy-MM-dd HH:mm', $script:invariant)
+}
+
+# The same for a stamp written before that: 08.12 becomes 08:12, and anything else stays as it is.
+function ConvertTo-GBStamp([string]$text) {
+    return ($text -replace '^(\d{4}-\d\d-\d\d \d\d)\.(\d\d)$', '$1:$2')
 }
 
 # Notes records ("name~version~text" joined by backticks, as in GlobalBank_Notes) into a hashtable

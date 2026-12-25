@@ -36,7 +36,8 @@ try {
     }
     Set-Acl -LiteralPath $copy -AclObject $acl
     $quote = { param($text) '"' + $text + '"' }
-    $arguments = (@($fields.pythonArgs | Where-Object { $_ }) + @((& $quote $copy), 'cascade', (& $quote ([string]$fields.settings)), (& $quote ([string]$fields.result)))) -join ' '
+    # -I: without the player's PYTHON... variables and own packages, which any program of theirs could set.
+    $arguments = (@($fields.pythonArgs | Where-Object { $_ }) + @('-I', (& $quote $copy), 'cascade', (& $quote ([string]$fields.settings)), (& $quote ([string]$fields.result)))) -join ' '
     $action = New-ScheduledTaskAction -Execute $python -Argument $arguments
     $principal = New-ScheduledTaskPrincipal -UserId ([string]$fields.user) -LogonType Interactive -RunLevel Highest
     $options = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 2) -MultipleInstances IgnoreNew

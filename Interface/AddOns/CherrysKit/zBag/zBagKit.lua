@@ -23,7 +23,7 @@ K.cherryOpen, K.resizing, K.dragging = nil, nil, nil
 K.storageInitialized, K.storageShared = nil, nil
 K.hoverOwner, K.hoverButton = nil, nil
 
-K.version = "5.07-ck22"
+K.version = "5.07-ck23"
 K.DEFAULT_SLOT_FONT_SIZE, K.MIN_SLOT_FONT_SIZE, K.MAX_SLOT_FONT_SIZE = 8, 6, 20
 K.path = (CherrysKit_Paths and CherrysKit_Paths.zBag) or "Interface/AddOns/zBag/"
 K.BAG_SLOTS = 180
@@ -60,6 +60,18 @@ function K.InitSettings()
   K.storageShared = zBag_SHARE == 1
   zBag_VAR = K.storageShared and zBag_SHARED or zBag_LOCAL
   K.SaveSettings()
+end
+
+-- Switching characters keeps the Lua state, and the game replaces only the tables the new character's own save
+-- file has. A character without an Always/Never sell list so starts with the last one's, and quick sell would sell
+-- by it: the list carries its owner's name, and another character's is not used.
+function K.OwnSellList()
+  local name = type(UnitName) == "function" and UnitName("player") or nil
+  if type(name) ~= "string" or name == "" then return end
+  if type(zBagQSItemFilter) ~= "table" or (zBagQSItemFilter.owner and zBagQSItemFilter.owner ~= name) then
+    zBagQSItemFilter = {}
+  end
+  zBagQSItemFilter.owner = name
 end
 
 function K.SaveSettings()
@@ -101,6 +113,7 @@ end
 -- forget a change.
 function K.Freeze(event)
   K.InitSettings()
+  K.OwnSellList() -- on every event, for a client that can't name the player yet when saved settings load
   if type(zBag_VAR) ~= "table" then
     zBag_VAR = {}
   end

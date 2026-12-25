@@ -567,10 +567,11 @@ function Get-GBDailyStatus($c, $rewardData) {
     $matching = @($rewardData.records | Where-Object { $_.name -ieq $c.Name })
     $sameName = @($script:Chars | Where-Object { $_.Name -ieq $c.Name })
     $when = [DateTimeOffset]::MinValue
-    if ($matching.Count -ne 1 -or $sameName.Count -ne 1 -or [string]$matching[0].collectedAt -notmatch '(Z|[+-]\d\d:\d\d)$' -or -not [DateTimeOffset]::TryParse([string]$matching[0].collectedAt, [ref]$when)) {
+    if ($matching.Count -ne 1 -or $sameName.Count -ne 1 -or [string]$matching[0].collectedAt -notmatch '(Z|[+-]\d\d:\d\d)$' -or
+        -not [DateTimeOffset]::TryParse([string]$matching[0].collectedAt, $script:invariant, [Globalization.DateTimeStyles]::None, [ref]$when)) {
         return @{ state = 'unknown'; text = 'Unknown (no unambiguous confirmation)'; tone = 'warn' }
     }
-    $stamp = $when.LocalDateTime.ToString('yyyy-MM-dd HH:mm')
+    $stamp = $when.LocalDateTime.ToString('yyyy-MM-dd HH:mm', $script:invariant)
     if ($when -ge (Get-LastDailyReset)) { return @{ state = 'collected'; text = "Collected ($stamp)"; tone = 'ok' } }
     return @{ state = 'none'; text = "None recorded since the reset (last $stamp)"; tone = 'warn' }
 }

@@ -444,7 +444,12 @@ function Resolve-AddonsTarget($paths, [string]$where, [string]$name) {
             $path = Join-Path $paths.addons $name
         } else { throw 'Invalid place.' }
     }
-    if (-not (Test-Path -LiteralPath $path -PathType Container)) { throw 'That folder is not there any more. Check again.' }
+    # By the folder's own name: Windows also opens CherrysKit as "CherrysKit." and by its short name (CHERRY~1),
+    # which the checks above don't know.
+    $leaf = Split-Path -Leaf $path
+    if (@(Get-ChildItem -LiteralPath (Split-Path -Parent $path) -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -ieq $leaf }).Count -ne 1) {
+        throw 'That folder is not there any more. Check again.'
+    }
     return $path
 }
 

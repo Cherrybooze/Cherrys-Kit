@@ -1976,6 +1976,25 @@ class NativeStatusTests(unittest.TestCase):
         self.send({'type':'bank-command','command':f'$(New-Item {marker})'})
         self.assertFalse(marker.exists())
 
+    def test_an_accounts_file_over_16_kb_reaches_the_helper_and_comes_back(self):
+        # One message holds the whole encrypted file, and a few hundred linked characters are past 16 KB.
+        file = json.dumps({'schema': 1, 'kdf': 'PBKDF2-SHA256', 'iterations': 600000, 'salt': 'c2FsdA==', 'iv': 'aXY=',
+                           'data': 'QUJD' * 100000, 'saved': '2026-11-04T08:12:00.000Z'}, separators=(',', ':'))
+        self.assertGreater(len(file), 400000)
+        response = self.send({'type': 'gf-save', 'text': file})
+        self.assertTrue(response['ok'], response)
+        self.assertEqual((self.data / 'GameforgeAccounts.json').read_text(encoding='utf-8'), file)
+        text = ''
+        while len(text) < len(file):  # in parts, as the page reads it
+            part = self.send({'type': 'gf-load', 'offset': len(text)})
+            self.assertEqual(part['total'], len(file))
+            self.assertTrue(part['json'])
+            text += part['json']
+        self.assertEqual(text, file)
+        # Anything that isn't such a file is still refused, and the one there stays
+        self.assertFalse(self.send({'type': 'gf-save', 'text': 'x' * 20000})['ok'])
+        self.assertEqual((self.data / 'GameforgeAccounts.json').read_text(encoding='utf-8'), file)
+
     def test_status_says_when_nothing_runs(self):
         response = self.send({'type':'helper-info'})
         self.assertTrue(response['ok'], response)

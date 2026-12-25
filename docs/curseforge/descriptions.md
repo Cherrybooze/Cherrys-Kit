@@ -157,9 +157,9 @@ A "kitty" is a list of commands (skills, items, macros) in priority order. Each 
 
 ## Recent changes
 
+- **1.7.22**: a row that runs a deleted or renamed kitty is skipped with a line in chat instead of stopping the press; seconds below 0 on a buff or debuff mean "there, with that much or less left", as the text says; *Skill is ready: no* no longer passes right after you start a cast without a cooldown; minus on the last row leaves an empty one; the kitty macro works for names that end in **]**.
 - **1.7.21**: new **Attack speed (hits/s)** condition (under *Combat & situation*). The row fires when you auto attack that many times a second or faster, read from the rom weakauras "Hits per second" aura. With **Imaginary cooldown (s)** on the same row it fires at most every N seconds: made for a skill like Fan of Knives that keeps auto attack going when it stops at a high attack speed. The WeakAura state condition can also check an aura's **perSecond** now.
 - **1.7.20**: new **override** row type. Its skill goes before every other row of the kitty, once a second or every N seconds of the new **Imaginary cooldown (s)** condition, without waiting for the icon, and is sent again while the game hasn't taken it. Add Skill in range or Skill is ready for range, rage and cooldown: on an override row they start with its skill.
-- **1.7.19**: new **Press early (s)** condition for a skill row. The skill may fire up to that many seconds before its icon shows it ready, and the kitty waits for it instead of casting lower rows. It is sent at most every 0.15 s and 4 times early, so the game does not block your casts. Made for skills like Charged Chop, which the game takes again before the icon shows ready. Give the attack rows below it Press early as well, so they go out right after it instead of waiting for their icons.
 
 ## Features
 
@@ -241,10 +241,10 @@ rom weakauras brings the idea of WoW's WeakAuras to Runes of Magic: build "auras
 
 ## Recent changes
 
+- **0.9.35**: an imported aura that brings its own Lua arrives with that Lua switched off, until you open it, read the Lua and press **Allow its Lua**; one broken aura is hidden and named in chat instead of stopping all the others; an aura moved with `/rwa unlock` stays there when an open draft of it is saved; the preview works for older auras with more than one show rule.
 - **0.9.33**: auras draw beneath the backpack, the bank, zBag and every other window instead of on top of them. The **Layer** button in the `/rwa` window, or `/rwa layer over`, puts them back on top.
 - **0.9.32**: icons made from the gallery's Present buff and Present debuff templates show the stack count in their bottom-right corner, like the game's own buff icons, and icon displays get a **Stack count** On/Off choice, so an aura you already made can turn it on with one click.
 - **0.9.31**: a little lighter after a fight. The check for its end no longer makes a new table four times a second.
-- **0.9.30**: the scale corner and the move arrows in the placement view really work now. Drag the corner at an aura's bottom right to scale it and the arrows at its top left to move it, or Shift-drag the aura itself to scale it.
 
 ## Features
 
@@ -257,7 +257,7 @@ rom weakauras brings the idea of WoW's WeakAuras to Runes of Magic: build "auras
 - **Look**: every texture from WeakAuras (shapes, bars, symbols and all 145 Power Auras textures) with a picker, the WeakAuras fonts (Fira Sans, Fira Mono, PT Sans Narrow), colours, fade/slide in and out, pulse/flash/bounce loops.
 - **Text codes** as in WeakAuras: `%n` name, `%p` time left, `%t` duration, `%s` stacks, `%v` value, `%pct` percent, `%e` time since start (combat timer), plus `%rate`, `%fight`, `%avg` for Past second.
 - **Sounds**: the 64 WeakAuras sounds, with an "All auras volume" setting that works even when your game sounds are turned down, and an Unmute button when interface sound is off.
-- **Short share codes**: `RWA5!` codes are compressed against a codebook every player has (the built-in templates and English skill names), so only your own changes add length. Import finds a code inside a pasted Discord message or .txt, even broken over several lines, and `RWA1!` to `RWA4!` codes still import. Every row has an Export button (copies to the clipboard), and there is Export all. Importing never overwrites and never runs code by itself.
+- **Short share codes**: `RWA5!` codes are compressed against a codebook every player has (the built-in templates and English skill names), so only your own changes add length. Import finds a code inside a pasted Discord message or .txt, even broken over several lines, and `RWA1!` to `RWA4!` codes still import. Every row has an Export button (copies to the clipboard), and there is Export all. Importing never overwrites, and an imported aura's own Lua stays off until you allow it in the editor.
 - **Ready-made examples**, including Player health with class icon, two resource bars and a PSI display (diamonds or a bar), In combat timer, Class icon, **Hits per second**, **Threat meter** (top 5, in combat), **My cast** and **Target's cast** (cast bars with the spell's icon, name and time left; My cast also follows transport books and other casts that aren't spells), **Target's last cast**, **Target health** and **KittyCombo mode** (the mode Cherry's KittyCombo has on).
 - **Target health**: players and pets show their real HP. A monster's HP is learned the way pbInfo does it: the game reports a monster's whole HP once, when you first see one at full health, and rom weakauras remembers it for the session (and also reads the saved monster list in Cherry's Info, which now includes pbInfo, when Cherry's Info is on). Until then the number shows `?`. [How the health source works](https://github.com/Cherrybooze/Cherrys-Kit/blob/main/docs/TARGET_HEALTH.md).
 - **Light on the game**: auras reuse their tables and redraw at most 20 times a second (every frame only while you drag one). With 15 buffs and 6 debuffs, the memory made every 10 seconds fell from about 4.6 MB to 90 KB. The share-code codebook is only read while you export or import.
@@ -333,12 +333,12 @@ Cherry's Chat draws the text of every chat window itself, on top of the game's o
 
 ## Recent changes
 
+- **0.11.6**: messages to a numbered channel with a key no longer go out as normal text, and a lock typed by someone shows as `(lock)`, so only decrypted lines carry the lock; the **font size** setting changes the chat you see, with rows, line breaks, emoji and clicks that follow; an emoji at the start of a row is drawn in its place; switched off in `/ck`, Cherry's Chat leaves the game's chat windows at their own size.
 - **0.11.4**: party adverts from addons such as ComeOnIn no longer show a wide gap after the name or run off the window as `...`; tabs and line breaks in a chat line show as spaces.
 - **0.11.3**: colour-wrapped chat lines (an empty link around the text, common in trade macros) no longer show stray `|` and `h` or break when they wrap, a lone `|` at the end of a line no longer shows as `|r`, and copied text leaves those codes out.
 - **0.11.2**: emoji in Say no longer reach the bubble as empty boxes when typed with the Windows emoji panel, unknown emoji go out as `?`, and `/cchat bubbletest` shows what your last message looked like.
 - **0.11.1**: a smaller file to read at login. The ten chat windows share one template, so its XML file went from 401 KB to 70 KB with the same windows.
 - **0.11.0**: emoji in **Say** show in the bubble over your head. The game draws that bubble itself, and no addon can put pictures in it, so an emoji used to show as two empty boxes. Cherry's Chat now sends emoji in Say as something the bubble can show: pick how with **Say bubbles** in `/cchat`.
-- **0.10.12**: with **Ultimate Mail Mod**'s mail window open, Ctrl+click or Shift+click a name in chat to put it in the mail's **To** field.
 
 ## Features
 
@@ -417,12 +417,12 @@ zBag 5.07 by adisadicul, updated for Cherry's Kit.
 
 ## Recent changes
 
+- **5.07-ck23**: the quick sell window's *Always Sell* and *Never Sell* list is kept after every logout, each character has its own, and *Never Sell* wins when an item matches both. The Polish and Traditional Chinese texts load again.
 - **5.07-ck22**: *Stats* labels also show on gear and on the bank's slots; a single stat's name has its own colour (changeable under **Stat colours...** in **/zb**) and its icon an outline in the tooltip line's colour; a stat that adds two tooltip lines counts as one.
 - **5.07-ck21**: a *Stats* tick beside the bag search writes a single-stat mana stone's stat on its icon (*str*, *stam*, *patt*), or *2x* to *6x* for stones with more stats. *Item shop next to bank (zBag)* in **/zb** puts the one bank's item shop bank in its own box on the right side of the bank, with the bank search under it; *Next to bag (zBag)* does the same for the equipment slots.
 - **5.07-ck20**: *Numbers on mouseover only* sits next to *Show bag slot numbers* in **/zb**, with a new *Slot number font size* setting (- and +) right under it.
 - **5.07-ck19**: slot numbers show only on the slot under the mouse; untick *Numbers on mouseover only* in **/zb** to see every number again. Search *#clean* for mana stones without stats, or *#dirty* for mana stones with stats.
 - **5.07-ck18**: the bag and bank search also finds items by their stats. Type a stat name such as *stamina* or *dexterity* and every item with that stat lights up. Numbers aren't needed.
-- **5.07-ck17**: a smaller file to read at login. The slot numbers on the 220 bag and bank buttons share one template, so that file went from 229 KB to 123 KB with the same buttons.
 
 ## Features
 
@@ -498,6 +498,7 @@ Built for players with many characters and bank alts. Each character saves a sma
 
 ## Recent changes
 
+- **1.6.16**: the Chrome page keeps working after F5, and **Open Global Bank** goes to the page already open instead of opening another. Large Gameforge account lists reach the helper, not only Chrome. Saved times no longer follow the Windows region (08.12), which the transfer log couldn't read. The cascade task asks for permission once more, because it now ignores your own Python settings.
 - **1.6.15**: the Chrome page groups characters by account with one heading for each Gameforge account and its RoM accounts under it (a RoM account's only character sits on one line with the account's name), copies a Gameforge account's name with a click and says in red when its password is missing, links characters the site showed with the same e-mail address to one Gameforge account, follows a character renamed in a transfer under its new name, and shows each server's gold on the Gold overview.
 - **1.6.14**: the Chrome page's Mail page puts the mails sent together on one line, with their items as pictures (hover for stats), its own search and a Compact switch; sent mail keeps its real time.
 - **1.6.12**: the Chrome page has a *Transfer log* page listing every character with a transfer still under way, with its route, maintenance and countdown. The Addons page no longer offers the older release as an update for an addon installed from a newer build; it says *Newer than the release*.
@@ -515,7 +516,6 @@ Built for players with many characters and bank alts. Each character saves a sma
 - **1.5.9**: logging in is enough to record a character's bank, also when it is empty. No bank visit needed.
 - **1.5.8**: Steam shows as one more account: characters saved from Steam group together on each server, in the window and on the page.
 - **1.5.7**: the game's own macro icons show on the Global Bank page, with no need to log in first.
-- **1.5.6**: the page has a Macros tab, with every character's macros in one library you can group and search, and a macro window like the game's, and an Addon settings tab. It keeps the newest copy of your save files and one from about a day earlier, to compare and restore from.
 
 ## In game
 
@@ -628,12 +628,12 @@ Ultimate Mail Mod 7.0.1 ("continued"), updated for Cherry's Kit with a rewritten
 
 ## Recent changes
 
+- **7.0.1-ck19**: the mail window redesigned, with ideas by pheenix. **Gold mail** is a page of its own: 30 lines with a name and an amount, sent in one go. **Compose** has ten gold presets (click adds, right click takes off) and a gold box that splits big amounts over several mails; a panel beside both lists every step before you press Send. **Mass send** asks a C.O.D. price per item. Both windows ask before mail goes back to its sender. The settings window has the same look, and the new texts are in German too. Also: only the mails a Send took gold from are deleted afterwards; a session with the addon switched off in `/ck`, or with zMail as the mailbox, no longer deletes its settings and name lists; the French texts for sending name the recipient again.
 - **7.0.1-ck17**: clicking **Inbox** loads mail that came while a portable mailbox was open (at a mailbox in the world the window says to click it again); with full bags, Take all leaves the mails with items and still takes the gold mails; **Recent** and **Mine** keep to the server you play on; mass send always offers **Send safely** next to **Send fast**; the `/umm` settings window is laid out in sections with a tooltip on everything and a **Default speeds** button.
 - **7.0.1-ck16**: items in the arcane transmutor can be mailed: drop one from the open transmutor on a mail and it is sent from there (or from the bag slot it is moved back to).
 - **7.0.1-ck15**: copy and paste in the modern window's text boxes. **Ctrl+A** selects everything in the box, clicking into a filled **To** selects the name (as in the classic window), text pasted from Windows loses the extra carriage returns that come with its line breaks, and a Ctrl+V that puts nothing in the box says why in the line at the bottom.
 - **7.0.1-ck14**: a new mail window, on by default, with its own scale setting; **Classic mail window** in `/umm` switches back, without Reload UI. The **Inbox** filters by gold, items, unread, sender and search, and never reads a mail on its own, so unread mails keep their time. **Compose** sends one mail or many to one name: pick the name, type the gold (or click a gold preset), long text in numbered parts, up to 10 items dropped on **+**, and extra gold mails filled from the gold mails in the inbox, so 7 gold caps can go to 7 characters in one Send. Ctrl+Backspace takes gold back to the last comma, a name whole, and text a word at a time. **Mass send** also marks by name, and by category with one click on two rows of icon boxes under the bags, and **Activity** lists what went out this session. Recently mailed names are kept per server.
 - **7.0.1-ck13**: **Compose** shows your recently sent recipients as the first name column, before **Characters** and **Friends**. In a guild, the window widens a little on Compose so **Guildies** fit too. **Mass Send Items** gets **Use last** too, and marked items keep their marks when the game updates your bags. Compose keeps the name in **To** across tabs until **Reset**, and clicking into a filled **To** selects the whole name.
-- **7.0.1-ck12**: mass send no longer stops with "no longer in that bag slot" on an item that never moved, such as one you just bought. **/umm trace** shows both links of any mail it skips.
 
 ## Features
 
@@ -645,15 +645,15 @@ From the original:
 
 New in the Cherry's Kit version:
 
-- **Modern mail window** (the default since 7.0.1-ck14): **Inbox**, **Compose**, **Mass send** and **Activity** pages. Compose turns one mail into as many as it takes, and sends gold from the inbox on without hitting the gold limit. Its code is only read the first time you open a mailbox, so loading the game stays quick. **Classic mail window** in `/umm` switches back.
+- **Modern mail window** (the default since 7.0.1-ck14): **Inbox**, **Compose**, **Gold mail**, **Mass send** and **Activity** pages, in English and German. Compose turns one mail into as many as it takes, Gold mail sends gold to up to 30 names at once, and both send gold from the inbox on without hitting the gold limit, after showing you every step. Its code is only read the first time you open a mailbox, so loading the game stays quick. **Classic mail window** in `/umm` switches back.
 - **Mass send fixed**: the old version could send the next mail before the item was attached, counted failed mails as sent, and never gave a stuck item back, so it broke after about 60 mails until you logged out. Now each mail waits until its item is really attached, timeouts give the item back, and failures are retried (3 times by default, with growing waits).
-- **Send fast or Send safely**: under 40 mails there is one Send button (fast). From 40 mails you choose: *Send fast* (quick pace, stops at the first failure) or *Send safely* (paced, with a short pause every 20 mails). C.O.D. mails always go the safe way. A **Stop** button stops after the current mail; unsent items stay marked.
+- **Send fast or Send safely**: *Send fast* has a quick pace and stops at the first failure; *Send safely* is paced, with a short pause every 20 mails, and tries a failed mail again. The modern window always shows both. In the classic one there is one Send button (fast) under 40 mails, and C.O.D. mails always go the safe way. A **Stop** button stops after the current mail; unsent items stay marked.
 - **Drag a box to select items** across all six bag tabs. Ctrl+drag or Shift+drag adds to what you marked, and Escape or right-click cancels. **Ctrl+click** a marked item to unmark its whole group.
 - **Bound items in red**, also when several are marked; they are skipped with "(N bound, not sent)".
 - **History tab**: your last 20 recipients on this server, newest first, shared by your characters there. Click a name to start a mail to them. A **Recently sent** list beside Mass Send Items shows the same names: click one to fill the mass-send To and keep your marked items.
-- **Mail shortcuts** (on by default): **Use last** beside To fills the last recipient you mailed successfully, and two gold buttons under Send Gold fill amounts you choose (100,000 and 1,000,000 to start with; change them in `/umm`).
+- **Mail shortcuts** (on by default): **Use last** beside To fills the last recipient you mailed successfully, and ten gold presets are buttons on Compose: a click adds the amount, a right click takes it off again (the classic window shows the first two under Send Gold). Change them in `/umm`.
 - **Names from chat**: with the mail window open, **Ctrl+click** or **Shift+click** a player's name in chat to put it in **To** (Compose, or Mass Send Items while that tab is open).
-- **Settings window**: send delay, fast delay, batch size and pause, retries, slot check, new-mail sound, live trace, mail shortcuts and gold presets, plus Run check, Show trace, Defaults and Forget own chars. Hover tooltips on everything.
+- **Settings window**: send delay, fast delay, batch size and pause, retries, slot check, new-mail sound, live trace, mail shortcuts, ten gold presets, gold from the inbox and the question before returning mail, plus Run check, Show trace, All defaults and Forget own chars. Hover tooltips on everything.
 - Faster bag handling (the bag list is no longer rebuilt on every bag change), a faster loading screen, and almost no work while the mailbox is closed.
 
 History, the last recipient and the gold presets are kept in the shared `SaveVariables.lua` (as `UMMConfig`), so every character on this PC sees them (history and the last recipient for its own server).
@@ -672,11 +672,13 @@ History, the last recipient and the gold presets are kept in the shared `SaveVar
 - `/umm trace [on|off|clear|all]`: the last mail events, for finding problems
 - `/umm x`: check the send slot, cursor and send state
 - `/umm slotcheck on|off`: wait for the item to show in the send slot (default on)
-- `/umm shortcuts on|off`: Use last and gold buttons (default on)
-- `/umm gold <amount1> <amount2>`: save both shared gold presets
+- `/umm shortcuts on|off`: Use last and the gold preset buttons (default on)
+- `/umm gold <amount> <amount> …`: the shared gold presets, up to ten in order; `-` leaves one without a button
+- `/umm inboxgold on|off`: Send may take gold out of the inbox's gold mails (default on)
+- `/umm askreturn on|off`: ask before mail goes back to its sender (default on)
 - `/umm ui modern|classic`: which mail window a mailbox opens (default modern)
 - `/umm scale <0.7-1.5>`: size of the modern mail window (default 1)
-- `/umm namelist on|off`: the name list opens by itself in To fields (default on)
+- `/umm namelist on|off`: the name list opens with a click into To or typing in it (default on)
 - `/umm sound`: new-mail sound on or off
 - `/umm reset`: forget your saved characters
 
@@ -694,6 +696,7 @@ Write to **cherry** on the Runes of Magic Discord. Add the output of `/umm x` if
 
 - **Ultimate Mail Mod** originally by **Shardea of Siochain**, later maintained by **Maxeem of Muinin, mvoigt and Jagodragon**, with 2019-2021 changes by **Raihir** and a French translation by **Claralouise**. It has no licence statement, so its copyright stays with its authors and those parts are not covered by the GPL.
 - Bundles **LibStub** (public domain; Kaelten, Cladhaire, ckknight, Mikk, Ammo, Nevcairiel, joshborke) and **Sol by Alleris** (no licence statement).
+- The Gold mail page, the ten gold presets with their right click, C.O.D. prices per item and the question before returning mail are ideas by **pheenix**, who also wrote the German texts of the modern window, its settings and `/umm`; they ship with pheenix's permission.
 - Cherry's changes (send queue rewrite, drag-box selection, bag handling, ctrl+click toggle, bound items in red, shared history/recipient panes/mail shortcuts, settings window, kit switch, /umm commands) and the modern mail window are offered under the **GNU GPL v2**.
 - The modern window's pictures come from **rom weakauras** (WeakAuras textures, GPL v2) and from **Cherry's Bar** (Cherry's Studio Panel Assets, CC BY-NC-SA 3.0, https://creativecommons.org/licenses/by-nc-sa/3.0/), or were drawn for it in rom weakauras' style. Its font is **Fira Sans** (SIL Open Font License 1.1). Details: `Interface\AddOns\CherrysKit\UltimateMailMod\LICENSE-ModernWindow.txt`.
 - Full licence texts: `Interface\AddOns\CherrysKit\LICENSE.txt` (installed with Cherry's Kit). Free, never to be sold.
@@ -722,10 +725,10 @@ Advanced AuctionHouse 6.0.2 by Mavoc, TellTod, Noguai and Graves, updated to 6.2
 
 ## Recent changes
 
+- **6.2.7**: a session with the addon switched off in `/ck` no longer deletes its settings, price history and saved searches.
 - **6.2.6**: refreshed hub dependency, standalone compatibility and installation documentation; new patch version preserves the published 6.2.5 package.
 - **6.2.5**: the auction cache drops an item as soon as its auction ends, not only after two days.
 - **6.2.4**: items are read with the addon's own hidden tooltip instead of borrowing the game's skill-upgrade tooltip. This should end a brief black flash some players saw when raising a skill to its maximum, which still needs a check in game.
-- **6.2.3**: bid and sell list clicks select the row you actually clicked after scrolling, and the green, yellow and orange stat filters no longer error on ordinary items.
 
 ## Features
 
@@ -862,6 +865,7 @@ ZShop by Pyrr and Cherry, updated for Cherry's Kit.
 
 ## Recent changes
 
+- **1.2.0-ck7**: *Show daily reward button* and *Lock the button in place* do what they say, and the daily button's check mark no longer carries over to the next character.
 - **1.2.0-ck6**: on Steam, the daily button opens the reward page in your normal browser, logged in as this character, instead of Steam's overlay, so Global Bank's Chrome extension works on it. The item shop button and `/zshop depot` stay in Steam's browser. Not yet tried in game.
 - **1.2.0-ck5**: ZShop reads the time from Cherry's Kit's clock, so the daily reminder works without the Global Bank helper running.
 
@@ -921,9 +925,9 @@ Write to **cherry** on the Runes of Magic Discord. Add the output of `/zshop pro
 
 ## Recent changes
 
+- **1.1.7**: the frames stay where they are when you change **Grow from**, and `/grid reset` puts them in the middle of the screen from any corner. The Debuffs and Buffs pages change the profile of the group you are in now, and **All classes** on the Clicks page shows its own bindings. The mana bar for healers follows a class swap, a new player in a raid slot is not shown as damage, and of two pets with one name only your target is marked.
 - **1.1.6**: much less memory churn in fights. Drawing a member no longer makes new tables, and the member list only rebuilds when someone or a setting changed: in a simulated 36-member raid, about 580 KB of new memory a second fell to almost nothing. Its XML file went from 598 KB to 105 KB, with the same frames, so the game has less to read at login.
 - **1.1.5**: **Mouse 4** is one of the click buttons on your frames, with any mix of Shift, Ctrl and Alt, and a check box, off by default, can also make it a game keybind.
-- **1.1.4**: less memory churn in fights. Damage and heal flashes fade 20 times a second and reuse their tables.
 
 ## Features
 
@@ -944,7 +948,7 @@ Write to **cherry** on the Runes of Magic Discord. Add the output of `/zshop pro
 - `/grid`: options window (also right click the tab above the frames)
 - `/grid test`: show 36 made-up members; again to stop
 - `/grid lock`, `/grid unlock`: lock or unlock the frames
-- `/grid reset`: put the frames back in place
+- `/grid reset`: put the frames in the middle of the screen
 - `/grid probe`: checks range, mouse buttons, menus and KittyCombo (send it with bug reports)
 
 ## Install
@@ -987,10 +991,10 @@ Cherry's Info brings together five addons that used to be separate downloads: Ch
 
 ## Recent changes
 
+- **1.0.5**: `/mobinfo` works (its file didn't load), a material's count in tooltips follows your bags, the quest tracker's map pin has its picture, and the Portuguese texts load.
 - **1.0.3**: it no longer saves the names of the game's macro icons, because the Global Bank page works them out itself.
 - **1.0.2**: the macro window has an Import button, which lists Global Bank's macro library with a search bar for names and groups.
 - **1.0.1**: the overhead health bars option no longer builds about 100 frame names on every pass, and three tab labels are written the way the game's file format requires.
-- **1.0**: the first version, made from those five. `/cinfo` opens one window with four tabs, and `/cq` opens it on Quests. If you had turned one of the five off in `/ck`, it's on again, because they share one switch now: turn that part off on its tab instead.
 
 ## The settings window (`/cinfo`)
 
@@ -1146,10 +1150,10 @@ Made for alts. One click, and you are on the next character without touching the
 
 ## Recent changes
 
+- **1.4.2**: *Show the buttons* in `/lnc settings` hides and shows them; the click changed nothing before.
 - **1.4.1**: Prev on top and Next under it, counting down like the character list, and a **Logout** button at their left for an ordinary logout (also `/lnc logout`).
 - **1.4.0**: The character screen numbers your characters, and Next and Prev show the number they log into, big under their name. **Edit character order** renumbers them with arrows. A modern login screen in the style of rom weakauras and Cherry's Bar, with gold beside a coin on the character screen, tidier character, server and settings panels, and new check boxes. **Modern look** in the settings panel switches back to the game's own look at once.
 - **1.3.4**: `Install login screen.bat` asks Windows for administrator rights and installs in that window, so a protected game folder can't refuse it.
-- **1.3.3**: Next and Prev no longer stay on the character screen. The login screen waits for the whole character list before it picks, and a logout you cancel drops the queued switch. Run `Install login screen.bat` again after updating.
 
 ## Features
 
