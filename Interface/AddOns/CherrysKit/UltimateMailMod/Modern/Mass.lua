@@ -1,6 +1,8 @@
 -- Cherry's Kit: the Mass send page of the modern window. All six bag pages at once; click items to
 -- mark them (Ctrl-click: every stack of that item), drag a box over them, click a category box under
 -- the bags, or type part of a name and press Enter. Every marked item goes in its own mail to To.
+-- With C.O.D. ticked, a list takes the place of the bags and asks a price for each kind of marked
+-- item (by pheenix).
 --
 -- The bag grid is one mouse frame: the slot under the cursor is worked out from the cursor, so the
 -- 180 slots are only textures, made the first time the page opens.
@@ -10,11 +12,12 @@ local C = M.C;
 local P = M.Plan;
 local K = M.Picker;
 local BM = UMMBagManager;
+local Prices = UMMModernMassPrices;
 local Page = { frame = UMMModernMass };
 M.pages.mass = Page;
 
 M.Default("UMM_M_MS_SEARCH", "Mark by name, then Enter");
-M.Default("UMM_M_MS_SEARCH_TIP", "Items whose name has these letters stay bright; Enter marks all of them. In the bags: click marks an item, Ctrl-click every stack of it, and a box dragged over items marks what is inside (Ctrl or Shift keeps what is marked already).");
+M.Default("UMM_M_MS_SEARCH_TIP", "Items whose name has these letters stay bright; Enter marks all of them. In the bags: a click marks an item or unmarks it, Ctrl-click every stack of it. A box dragged over items marks what is inside; started on a marked item, it unmarks.");
 M.Default("UMM_M_MS_MARKED", "Marked");
 M.Default("UMM_M_MS_UNMARK_TIP", "Click to unmark all of these.");
 M.Default("UMM_M_MS_CAT_TIP", "Click to mark every item of this kind in your bags.");
@@ -24,12 +27,30 @@ M.Default("UMM_M_MS_ALLCATS_TIP", "Click to mark every item of all the kinds her
 M.Default("UMM_M_MS_ALL", "All");
 M.Default("UMM_M_MS_NONE", "Nothing marked. Click items, drag a box, or click a category under the bags.");
 M.Default("UMM_M_MS_SUMMARY", "%d marked: %d mails to %s");
+M.Default("UMM_M_MS_SUMMARY1", "%d marked: %d mail to %s");
 M.Default("UMM_M_MS_SUMMARY_NOTO", "%d marked: enter a name in To.");
 M.Default("UMM_M_MS_BOUND", "  (%d bound, left out)");
 M.Default("UMM_M_MS_CLEAR", "Unmark all");
 M.Default("UMM_M_MS_COD", "C.O.D.");
-M.Default("UMM_M_MS_COD_TIP", "Each mail asks this much gold from the receiver before they can take the item.");
-M.Default("UMM_M_MS_COD_HINT", "price, each mail");
+M.Default("UMM_M_MS_COD_TIP", "Ticked: a list asks a price for each kind of marked item. Each of its mails then asks that much gold before the receiver can take the item. An item without a price goes out without C.O.D.; Send asks before it does that.");
+M.Default("UMM_M_MS_COD_TITLE", "C.O.D. prices");
+M.Default("UMM_M_MS_COD_ALL_HINT", "price for all");
+M.Default("UMM_M_MS_COD_ASSIGN", "Assign to all");
+M.Default("UMM_M_MS_COD_ASSIGN_TIP", "Puts the price on the left on every marked item. An empty box takes the prices off.");
+M.Default("UMM_M_MS_COD_BACK", "Bags");
+M.Default("UMM_M_MS_COD_BACK_TIP", "Shows the bags again, to mark more items. The prices stay.");
+M.Default("UMM_M_MS_COD_PRICES", "Prices");
+M.Default("UMM_M_MS_COD_PRICES_TIP", "Shows the list with a C.O.D. price for each marked item.");
+M.Default("UMM_M_MS_COD_EMPTY", "Nothing marked yet: go back to the bags and mark items.");
+M.Default("UMM_M_MS_COD_ITEM", "Item");
+M.Default("UMM_M_MS_COD_MAILS", "Mails");
+M.Default("UMM_M_MS_COD_PRICE", "Price of each mail");
+M.Default("UMM_M_MS_COD_ROW_HINT", "no C.O.D.");
+M.Default("UMM_M_MS_COD_SUM", "C.O.D. on %d of them, %s gold in all.");
+M.Default("UMM_M_MS_COD_NEED", "C.O.D. is ticked: enter at least one price.");
+M.Default("UMM_M_MS_COD_FREE", "Without a price: %d");
+M.Default("UMM_M_MS_COD_FREE_TEXT", "These go out without C.O.D., so the receiver gets them for nothing: %s");
+M.Default("UMM_M_MS_COD_FREE_YES", "Send anyway");
 M.Default("UMM_M_MS_SAFE", "Send safely %d");
 M.Default("UMM_M_MS_FAST", "Send fast");
 M.Default("UMM_M_MS_TOSET", "This category goes to %s (Recipient/Characters.lua).");
@@ -46,6 +67,7 @@ local GRID_W, GRID_H = BAG_W * 3 + BAG_GAP * 2, BAG_H * 2 + BAG_GAP;
 local LIST_ROWS, LIST_ROW = 14, 22;
 local SIDE_X, SIDE_W = 572, 180;
 local BOTTOM_Y = 398;
+local PRICE_ROWS, PRICE_ROW, PRICE_Y = 14, 22, 46;
 
 -- ### Categories ###
 -- The 35 kinds UMMMassMarkCategory marks (Library/ItemDB.lua's GetTypeByID, in that order), then
@@ -106,6 +128,10 @@ local groups = {};
 local markedOffset = 0;
 local search = "";
 local codOn = false;
+local priceView = false;       -- the price list stands where the bags are
+local priceRows = {};          -- marked items that can be sent, one row for each kind of stack
+local prices = {};             -- row key -> C.O.D. price of each of its mails, until the mailbox closes
+local priceOffset = 0;
 local dirty = false;
 local running = false;
 local hoverIndex, hoverTime = nil, 0;
@@ -114,8 +140,8 @@ local ui = {};
 local sendCount, boundCount = 0, 0;
 local TIP_SAFE = { UMM_MSI_BUTTON_SENDSAFE, UMM_MSI_TIP_SENDSAFE };
 
-local function trim(text)
-  return string.match(text or "", "^%s*(.-)%s*$") or "";
+local function recipient()
+  return M.TextOf(UMMModernMassTo);
 end
 
 -- Top left corner of bag slot i (1 to 180) in the grid: 6 bag pages, 3 across and 2 down, each
@@ -262,6 +288,78 @@ local function buildGroups()
   sendCount, boundCount = send, bound;
 end
 
+-- Stacks of one item with the same count share a price: their mails hold the same.
+local function priceKey(item)
+  return item.Link.."#"..(item.Count or 1);
+end
+
+local function buildPriceRows()
+  if (not codOn) then return; end
+  for i = table.getn(priceRows), 1, -1 do priceRows[i] = nil; end
+  local byKey = {};
+  for i = 1, 180 do
+    local item = itemAt(i);
+    if (item and item.Marked == true and not BM:IsBound(item)) then
+      local key = priceKey(item);
+      local row = byKey[key];
+      if (not row) then
+        row = { key = key, item = item, name = P.ItemSubject({ name = item.Name, count = item.Count }), mails = 0 };
+        byKey[key] = row;
+        table.insert(priceRows, row);
+      end
+      row.mails = row.mails + 1;
+    end
+  end
+  table.sort(priceRows, function(a, b)
+    if (a.name ~= b.name) then return a.name < b.name; end
+    return a.key < b.key;
+  end);
+end
+
+-- Mails with a price, the gold they ask in all, and mails without one.
+local function priceSum()
+  local with, gold, without = 0, 0, 0;
+  for _, row in ipairs(priceRows) do
+    if (prices[row.key]) then
+      with, gold = with + row.mails, gold + row.mails * prices[row.key];
+    else
+      without = without + row.mails;
+    end
+  end
+  return with, gold, without;
+end
+
+local function drawPrices()
+  if (not priceView) then return; end
+  local total = table.getn(priceRows);
+  priceOffset = math.max(0, math.min(priceOffset, total - PRICE_ROWS));
+  for i = 1, PRICE_ROWS do
+    local line, row = ui.prices[i], priceRows[priceOffset + i];
+    local box = line.box;
+    if (row) then
+      line.row.ummItem = row.item;
+      line.icon:SetTexture(row.item.Icon or "");
+      M.SetText(line.name, row.name, quality(row.item) or C.text);
+      line.mails:SetText(tostring(row.mails));
+      if (box.ummRowKey ~= row.key) then
+        -- typing goes on in the line it started in, not in what moved there
+        if (M.focus == box) then box:ClearFocus(); end
+        box.ummRowKey = row.key;
+      end
+      if (M.focus ~= box) then M.SetGold(box, prices[row.key]); end
+      line.row:Show();
+      box:Show();
+    else
+      if (M.focus == box) then box:ClearFocus(); end
+      box.ummRowKey = nil;
+      line.row:Hide();
+      box:Hide();
+    end
+  end
+  ui.pricesMark:Set(priceOffset, PRICE_ROWS, total);
+  ui.pricesEmpty:SetText(total == 0 and UMM_M_MS_COD_EMPTY or "");
+end
+
 local function drawMarked()
   local total = table.getn(groups);
   markedOffset = math.max(0, math.min(markedOffset, total - LIST_ROWS));
@@ -282,47 +380,64 @@ local function drawMarked()
 end
 
 local function sendOK()
-  local to = trim(UMMModernMassTo:GetText());
+  local to = recipient();
   local player = UnitName("player");
   return sendCount > 0 and to ~= "" and not (player and string.lower(to) == string.lower(player))
-    and not running and not M.Busy() and (not codOn or M.GoldOf(UMMModernMassCODAmount) ~= nil);
+    and not running and not M.Busy() and (not codOn or priceSum() > 0);
 end
 
 local function drawControls()
-  local to = trim(UMMModernMassTo:GetText());
-  local text;
+  local to = recipient();
+  local text, rgb;
   if (sendCount + boundCount == 0) then
     text = UMM_M_MS_NONE;
   elseif (to == "") then
     text = string.format(UMM_M_MS_SUMMARY_NOTO, sendCount + boundCount);
   else
-    text = string.format(UMM_M_MS_SUMMARY, sendCount + boundCount, sendCount, to);
+    text = UMMCount(sendCount, "UMM_M_MS_SUMMARY", sendCount + boundCount, sendCount, to);
   end
   if (boundCount > 0) then text = text..string.format(UMM_M_MS_BOUND, boundCount); end
-  M.SetText(ui.summary, text, sendCount > 0 and C.text or C.dim);
+  if (codOn and sendCount > 0) then
+    local with, gold = priceSum();
+    text = text.."\n"..(with > 0 and string.format(UMM_M_MS_COD_SUM, with, M.Gold(gold)) or UMM_M_MS_COD_NEED);
+    rgb = with == 0 and C.warn or nil;
+  end
+  M.SetText(ui.summary, text, rgb or (sendCount > 0 and C.text or C.dim));
   local ok = sendOK();
   -- Send safely and Send fast side by side, whatever the number of mails (7.0.1-ck17)
   M.ButtonText(UMMModernMassSend, string.format(UMM_M_MS_SAFE, sendCount));
-  UMMModernMassSend.ummTip = TIP_SAFE;
-  UMMModernMassFast:Show();
   M.Enable(UMMModernMassFast, ok);
   M.Enable(UMMModernMassSend, ok);
   M.Enable(UMMModernMassClear, sendCount + boundCount > 0 and not running);
   for i = 1, table.getn(catButtons) do M.Enable(catButtons[i], not running); end
 end
 
--- C.O.D. is off until ticked, and its price box shows only while it is on; ticking either way
--- empties the price.
+-- The bags with their category boxes, or the price list in their place.
+local function showView(asPrices)
+  priceView = asPrices and true or false;
+  if (priceView) then
+    UMMModernMassHover:Hide();
+    UMMModernMassGrid:Hide();
+    Prices:Show();
+    drawPrices();
+  else
+    if (M.focus and M.focus.ummRowKey) then M.focus:ClearFocus(); end
+    Prices:Hide();
+    UMMModernMassGrid:Show();
+  end
+  for i = 1, table.getn(catButtons) do
+    if (priceView) then catButtons[i]:Hide(); else catButtons[i]:Show(); end
+  end
+  M.ButtonText(UMMModernMassView, priceView and UMM_M_MS_COD_BACK or UMM_M_MS_COD_PRICES);
+end
+
+-- C.O.D. is off until ticked. With something marked, ticking it goes on to the prices.
 local function setCOD(on)
   codOn = on and true or false;
-  M.ButtonIcon(UMMModernMassCOD, codOn and "CheckboxOn" or "CheckboxOff");
-  M.SetEditText(UMMModernMassCODAmount, "");
-  if (codOn) then
-    UMMModernMassCODAmount:Show();
-  else
-    UMMModernMassCODAmount:ClearFocus();
-    UMMModernMassCODAmount:Hide();
-  end
+  M.SetCheck(UMMModernMassCOD, codOn);
+  if (codOn) then UMMModernMassView:Show(); else UMMModernMassView:Hide(); end
+  buildPriceRows();
+  showView(codOn and sendCount > 0);
 end
 
 -- Use last follows the "Mail shortcuts" setting, like the classic window.
@@ -332,22 +447,14 @@ end
 
 local function marksChanged()
   buildGroups();
+  buildPriceRows();
   drawMarked();
+  drawPrices();
   drawControls();
 end
 
 local function drawWho()
-  local name = trim(UMMModernMassTo:GetText());
-  local player = UnitName("player");
-  if (name == "") then
-    ui.who:SetText("");
-  elseif (player and string.lower(name) == string.lower(player)) then
-    M.SetText(ui.who, UMM_M_CO_YOU, C.bad);
-  else
-    local rgb, kind = M.WhoColor(name);
-    M.SetText(ui.who, (kind == "Character" and UMM_M_CO_WHO_OWN) or (kind == "Friend" and UMM_M_CO_WHO_FRIEND)
-      or (kind == "Guildie" and UMM_M_CO_WHO_GUILD) or "", rgb);
-  end
+  M.SetText(ui.who, K.Who(recipient()));
 end
 
 -- ### Marking ###
@@ -415,28 +522,29 @@ end
 local function markCategory(id)
   if (running) then return; end
   local to = UMMMassMarkCategory(id);
-  if (to and trim(UMMModernMassTo:GetText()) == "") then
-    UMMModernMassTo:SetText(to);
+  if (to and recipient() == "") then
+    K.Put(UMMModernMassTo, to);
     M.Status(string.format(UMM_M_MS_TOSET, to), C.dim);
   end
   drawGrid();
   marksChanged();
 end
 
--- Mouse down on the grid: a click (mouse up close by) marks one slot, a drag draws a box.
+-- Mouse down on the grid: a click (mouse up close by) marks one slot, a drag draws a box. The box marks
+-- what is inside and leaves the rest as it is; started on a marked item it unmarks instead.
 local function gridDown(g, key)
   if (running or (key and key ~= "LBUTTON" and key ~= "LeftButton")) then return; end
   local x, y = M.LocalCursor(g);
   if (not x) then return; end
   BM:Ensure();
   local ctrl = M.Held(IsCtrlKeyDown);
-  local additive = ctrl or M.Held(IsShiftKeyDown);
   local saved = {};
   for i = 1, 180 do
     local item = BM.ItemList[i];
     saved[i] = item ~= nil and item.Marked == true;
   end
   local start = cellAt(x, y);
+  local mark = not (start and saved[start]);
   local active = false;
   M.HideTip(g);
   M.StartDrag(function()
@@ -454,7 +562,8 @@ local function gridDown(g, key)
       local item = itemAt(i);
       if (item) then
         local px, py = cellPos(i);
-        local want = (px < r and px + CELL > l and py < b and py + CELL > t) or (additive and saved[i]) or false;
+        local want = saved[i];
+        if (px < r and px + CELL > l and py < b and py + CELL > t) then want = mark; end
         if ((item.Marked == true) ~= want) then
           item.Marked = want;
           drawCell(i);
@@ -463,7 +572,13 @@ local function gridDown(g, key)
     end
   end, function(cancelled)
     selBox:Hide();
-    if (not cancelled and not active and start) then
+    if (cancelled) then
+      for i = 1, 180 do
+        local item = BM.ItemList[i];
+        if (item) then item.Marked = saved[i]; end
+      end
+      drawGrid();
+    elseif (not active and start) then
       if (ctrl) then toggleGroup(start); else toggleMark(start); end
     end
     marksChanged();
@@ -493,14 +608,13 @@ end
 
 -- ### Sending ###
 
-local function send(mode)
+local function sendNow(mode)
   if (running or M.Busy()) then
     UMMPrompt(UMM_ERROR_STILLSENDING);
     return;
   end
   if (not sendOK()) then return; end
-  local to = trim(UMMModernMassTo:GetText());
-  local cod = codOn and (M.GoldOf(UMMModernMassCODAmount) or 0) or 0;
+  local to = recipient();
   -- the bags read fresh: what is sent is what is there now
   BM:Load();
   local steps = {};
@@ -509,7 +623,7 @@ local function send(mode)
     if (entry and entry.Marked == true and not entry.Empty and not BM:IsBound(entry)) then
       local item = { index = entry.Index, link = entry.Link, name = entry.Name, count = entry.Count or 1, icon = entry.Icon };
       table.insert(steps, { kind = "mail", to = to, subject = P.ItemSubject(item), body = "", item = item,
-        money = 0, cod = cod, src = { kind = "mass" } });
+        money = 0, cod = codOn and prices[priceKey(entry)] or 0, src = { kind = "mass" } });
     end
   end
   if (table.getn(steps) == 0) then return; end
@@ -523,6 +637,26 @@ local function send(mode)
   drawControls();
 end
 
+-- With C.O.D. ticked, items without a price are asked about: they would go out for nothing.
+local function send(mode)
+  if (running or M.Busy()) then
+    UMMPrompt(UMM_ERROR_STILLSENDING);
+    return;
+  end
+  local _, _, without = priceSum();
+  if (not codOn or without == 0 or not sendOK()) then
+    sendNow(mode);
+    return;
+  end
+  local names = {};
+  for _, row in ipairs(priceRows) do
+    if (not prices[row.key]) then table.insert(names, row.name); end
+  end
+  local list = table.concat(names, ", ", 1, math.min(6, table.getn(names)))..(table.getn(names) > 6 and ", ..." or "");
+  M.Ask(string.format(UMM_M_MS_COD_FREE, without), string.format(UMM_M_MS_COD_FREE_TEXT, list), UMM_M_MS_COD_FREE_YES,
+    function() sendNow(mode); end);
+end
+
 function Page.QueueStep(step, status)
   if (status == "ok") then dirty = true; end
 end
@@ -532,6 +666,7 @@ function Page.QueueDone()
   dirty = true;
   drawGrid();
   marksChanged();
+  if (priceView and sendCount == 0) then showView(false); end
 end
 
 -- ### Building ###
@@ -544,40 +679,18 @@ end
 local function buildTop()
   local f = Page.frame;
   local toLabel = M.Label(f, 12, C.dim, "LEFT");
-  M.Place(toLabel, f, 8, 6, 30, 22);
+  M.Place(toLabel, f, 8, 6, 52, 22);
   toLabel:SetText(UMM_M_CO_TO);
-  M.Edit(UMMModernMassTo, f, 40, 6, 194, 22, { hint = UMM_M_CO_TO_HINT, name = true, text = function(box)
-    if (K.IsOpenFor(box)) then K.Filter(); end
-    drawWho();
-    drawControls();
-  end });
-  UMMModernMassTo.ummFocus = function(box)
-    if ((box:GetText() or "") ~= "") then M.SelectAll(box); end
-    if (UMMAutoNameList()) then K.Open(box, function() drawWho(); drawControls(); end); end
-  end;
-  UMMModernMassTo.ummEnterKey = function(box)
-    local first = K.IsOpenFor(box) and K.First();
-    if (first) then K.Use(first); else K.Close(); box:ClearFocus(); end
-  end;
-  UMMModernMassTo.ummEsc = function() K.Close(); end;
-  M.Button(UMMModernMassPick, f, 238, 6, 24, 22, { icon = "Characters", iconSize = 16, style = "quiet",
-    tip = { UMM_M_CO_PICK_TIP }, click = function()
-      K.Toggle(UMMModernMassTo, function() drawWho(); drawControls(); end);
-    end });
-  M.Button(UMMModernMassLast, f, 266, 6, 74, 22, { text = UMM_M_CO_LAST, size = 12, style = "quiet",
-    tip = { UMM_M_CO_LAST, UMM_M_CO_LAST_TIP }, click = function()
-      local last = UMMSettings:LastRecipient();
-      if (last) then
-        K.Close();
-        UMMModernMassTo:SetText(last);
-      end
-    end });
+  K.NameBox(UMMModernMassTo, f, 62, 6, 172, 22, { changed = function() drawWho(); drawControls(); end,
+    chosen = function(box) box:ClearFocus(); end });
+  K.ListButton(UMMModernMassPick, f, 238, 6, 24, 22, UMMModernMassTo);
+  K.LastButton(UMMModernMassLast, f, 266, 6, 74, 22, UMMModernMassTo);
   ui.who = M.Label(f, 11, C.dim, "LEFT");
   M.Place(ui.who, f, 346, 6, 216, 22);
 
   M.Edit(UMMModernMassSearch, f, SIDE_X + 4, 6, SIDE_W - 8, 22, { hint = UMM_M_MS_SEARCH, tip = { UMM_M_MS_SEARCH, UMM_M_MS_SEARCH_TIP },
     text = function(box)
-      search = string.lower(trim(box:GetText()));
+      search = string.lower(M.TextOf(box));
       drawGrid();
     end });
   UMMModernMassSearch.ummEnterKey = function(box) markSearch(); box:ClearFocus(); end;
@@ -606,7 +719,7 @@ local function buildSide()
     M.Place(row.ummCount, row, 120, 0, SIDE_W - 124, LIST_ROW - 1);
     row:Hide();
   end
-  -- what Send would do, beside the Send button: up to three lines
+  -- what Send would do, beside the Send button: up to four lines
   ui.summary = M.Label(f, 12, C.text, "LEFT");
   M.Place(ui.summary, f, SIDE_X + 2, 50 + LIST_ROWS * LIST_ROW + 6, SIDE_W - 4, 54);
 end
@@ -667,25 +780,112 @@ local function buildCats()
   end
 end
 
-local function buildBottom()
-  local f = Page.frame;
-  local y = BOTTOM_Y;
-  M.Button(UMMModernMassClear, f, 8, y, 110, 24, { text = UMM_M_MS_CLEAR, icon = "Broom", iconSize = 14, size = 12,
-    style = "quiet", click = clearMarks });
-  M.Button(UMMModernMassCOD, f, 124, y, 84, 24, { text = UMM_M_MS_COD, icon = "CheckboxOff", iconSize = 14, size = 12,
-    style = "quiet", tip = { UMM_M_MS_COD, UMM_M_MS_COD_TIP }, click = function()
+-- The price list: a line for each kind of marked stack, one price box each, and a price for all.
+local function buildPrices()
+  local w = GRID_W;
+  M.Hit(Prices, Page.frame, GRID_X, GRID_Y, w, BOTTOM_Y - 6 - GRID_Y);
+  M.Panel(Prices, 0, 0, w, BOTTOM_Y - 6 - GRID_Y, C.panel, M.STYLES.quiet.edge, 0.95);
+  local function text(x, y, width, h, size, rgb, how, value)
+    local fs = M.Label(Prices, size, rgb, how);
+    M.Place(fs, Prices, x, y, width, h);
+    fs:SetText(value);
+    return fs;
+  end
+  text(10, 5, 200, 22, 13, C.head, "LEFT", UMM_M_MS_COD_TITLE);
+  local assignW = M.FitWidth(UMM_M_MS_COD_ASSIGN, 0, 12);
+  M.Button(UMMModernMassPriceAssign, Prices, w - 8 - assignW, 5, assignW, 22, { text = UMM_M_MS_COD_ASSIGN, size = 12,
+    tip = { UMM_M_MS_COD_ASSIGN, UMM_M_MS_COD_ASSIGN_TIP }, click = function()
       if (running) then return; end
-      setCOD(not codOn);
-      if (codOn) then UMMModernMassCODAmount:SetFocus(); end
+      if (M.focus) then M.focus:ClearFocus(); end
+      local amount = M.GoldOf(UMMModernMassPriceAll);
+      for _, row in ipairs(priceRows) do prices[row.key] = amount; end
+      drawPrices();
       drawControls();
     end });
-  M.Edit(UMMModernMassCODAmount, f, 214, y + 1, 120, 22, { gold = true, hint = UMM_M_MS_COD_HINT, text = drawControls });
-  UMMModernMassCODAmount:Hide();
-  M.Button(UMMModernMassFast, f, 340, y, 104, 24, { text = UMM_M_MS_FAST, icon = "Run", iconSize = 14, size = 12,
-    style = "action", tip = { UMM_MSI_BUTTON_SENDFAST, UMM_MSI_TIP_SENDFAST }, click = function() send("fast"); end });
-  M.Button(UMMModernMassSend, f, 448, y, 114, 24, { text = "", icon = "Mail", iconSize = 16, size = 12,
-    style = "save", click = function() send("safe"); end });
-  UMMModernMassFast:Hide();
+  M.Edit(UMMModernMassPriceAll, Prices, w - 13 - assignW - 124, 5, 124, 22, { gold = true, hint = UMM_M_MS_COD_ALL_HINT,
+    tip = { UMM_M_MS_COD_ASSIGN, UMM_M_MS_COD_ASSIGN_TIP } });
+  UMMModernMassPriceAll.ummEnterKey = function() UMMModernMassPriceAssign.ummClick(); end;
+  text(32, 31, 280, 13, 10, C.dim, "LEFT", UMM_M_MS_COD_ITEM);
+  text(326, 31, 80, 13, 10, C.dim, "RIGHT", UMM_M_MS_COD_MAILS);
+  text(427, 31, 120, 13, 10, C.dim, "LEFT", UMM_M_MS_COD_PRICE);
+
+  local function wheel(_, delta)
+    priceOffset = priceOffset + (delta > 0 and -2 or 2);
+    drawPrices();
+  end
+  Prices.ummWheel = wheel;
+  ui.prices = {};
+  for i = 1, PRICE_ROWS do
+    local row, box = getglobal("UMMModernMassPriceRow"..i), getglobal("UMMModernMassPrice"..i);
+    local y = PRICE_Y + (i - 1) * PRICE_ROW;
+    M.Button(row, Prices, 6, y, 404, PRICE_ROW - 2, { style = "row" });
+    row.ummWheel = wheel;
+    row.ummEnter = function(b)
+      if (not b.ummItem or not GameTooltip) then return; end
+      GameTooltip:SetOwner(b, "ANCHOR_RIGHT", 0, 0);
+      if (GameTooltip.SetHyperLink) then GameTooltip:SetHyperLink(b.ummItem.Link); else GameTooltip:SetText(b.ummItem.Name or "?"); end
+      GameTooltip:Show();
+      M.tipOwner = b;
+    end;
+    local line = { row = row, box = box, icon = M.Icon(row, "ARTWORK", 16), name = M.Label(row, 12, C.text, "LEFT"),
+                   mails = M.Label(row, 12, C.dim, "RIGHT") };
+    M.Place(line.icon, row, 4, 2, 16, 16);
+    M.Place(line.name, row, 26, 0, 300, PRICE_ROW - 2);
+    M.Place(line.mails, row, 340, 0, 60, PRICE_ROW - 2);
+    M.Edit(box, Prices, 420, y, 116, PRICE_ROW - 2, { gold = true, hint = UMM_M_MS_COD_ROW_HINT, text = function(b)
+      if (b.ummRowKey) then prices[b.ummRowKey] = M.GoldOf(b); end
+      drawControls();
+    end, nextBox = function()
+      if (i == PRICE_ROWS and priceOffset + i < table.getn(priceRows)) then
+        priceOffset = priceOffset + 1;
+        drawPrices();
+        return box;
+      end
+      local below = ui.prices[i + 1];
+      return below and below.box.ummRowKey and below.box or nil;
+    end });
+    box.ummEnterKey = M.EDIT.tab;
+    box.ummFocus = function(b)
+      if ((b:GetText() or "") ~= "") then M.SelectAll(b); end
+    end;
+    ui.prices[i] = line;
+  end
+  ui.pricesMark = M.ScrollMark(Prices, w - 8, PRICE_Y, PRICE_ROWS * PRICE_ROW - 2);
+  ui.pricesEmpty = text(20, 150, w - 40, 30, 12, C.dim, "CENTER", "");
+  Prices:Hide();
+end
+
+local function buildBottom()
+  local f = Page.frame;
+  local y, h, gap = BOTTOM_Y, 24, 4;
+  local x = GRID_X;
+  local w = M.FitWidth(UMM_M_MS_CLEAR, 0, 12, 14);
+  M.Button(UMMModernMassClear, f, x, y, w, h, { text = UMM_M_MS_CLEAR, icon = "Broom", iconSize = 14, size = 12,
+    style = "quiet", click = clearMarks });
+  x = x + w + gap;
+  w = M.FitWidth(UMM_M_MS_COD, 80, 12, 14);
+  M.Check(UMMModernMassCOD, f, x, y, w, h, { text = UMM_M_MS_COD, tip = { UMM_M_MS_COD, UMM_M_MS_COD_TIP }, click = function()
+    if (running) then return; end
+    setCOD(not codOn);
+    drawControls();
+  end });
+  x = x + w + gap;
+  w = math.max(M.FitWidth(UMM_M_MS_COD_BACK, 0, 12), M.FitWidth(UMM_M_MS_COD_PRICES, 0, 12));
+  M.Button(UMMModernMassView, f, x, y, w, h, { text = UMM_M_MS_COD_PRICES, size = 12, style = "choice",
+    tip = function()
+      if (priceView) then return { UMM_M_MS_COD_BACK, UMM_M_MS_COD_BACK_TIP }; end
+      return { UMM_M_MS_COD_PRICES, UMM_M_MS_COD_PRICES_TIP };
+    end, click = function() showView(not priceView); end });
+  UMMModernMassView:Hide();
+  -- the two Send buttons end where the bags do
+  x = GRID_X + GRID_W;
+  w = M.FitWidth(string.format(UMM_M_MS_SAFE, 180), 0, 12, 16);
+  M.Button(UMMModernMassSend, f, x - w, y, w, h, { text = string.format(UMM_M_MS_SAFE, 0), icon = "Mail", iconSize = 16, size = 12, style = "save",
+    tip = TIP_SAFE, click = function() send("safe"); end });
+  x = x - w - gap;
+  w = M.FitWidth(UMM_M_MS_FAST, 0, 12, 14);
+  M.Button(UMMModernMassFast, f, x - w, y, w, h, { text = UMM_M_MS_FAST, icon = "Run", iconSize = 14, size = 12, style = "action",
+    tip = { UMM_MSI_BUTTON_SENDFAST, UMM_MSI_TIP_SENDFAST }, click = function() send("fast"); end });
 end
 
 function Page.Build()
@@ -703,6 +903,7 @@ function Page.Build()
   buildTop();
   buildSide();
   buildCats();
+  buildPrices();
   buildBottom();
 end
 
@@ -733,14 +934,16 @@ function Page.Tick()
 end
 
 function Page.UseName(name)
-  UMMModernMassTo:SetText(name);
   K.Close();
+  K.Put(UMMModernMassTo, name);
   return true;
 end
 
 function Page.Closed()
   running = false;
   UMMModernMassHover:Hide();
+  for key in pairs(prices) do prices[key] = nil; end
+  M.SetEditText(UMMModernMassPriceAll, "");
   if (codOn) then setCOD(false); end
 end
 

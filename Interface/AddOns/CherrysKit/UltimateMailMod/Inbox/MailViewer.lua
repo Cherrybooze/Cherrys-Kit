@@ -205,9 +205,18 @@ end;
       UMMMailManager:ReplyToMail(self.priv_ViewIndex);
       self:Hide();
     elseif (string.lower(action) == "return") then
-      if (UMMMailManager:ReturnMail(self.priv_ViewIndex)) then
-        self:Hide();
-      end
+      -- Cherry's Kit: asks first; only the mail that was asked about goes back
+      local index = self.priv_ViewIndex;
+      local mail = UMMMailManager.Mails[index];
+      if (not mail) then return; end
+      local author, subject = mail.Author, mail.Subject;
+      UMMClassicReturn(1, function()
+        local now = UMMMailManager.Mails[index];
+        if (now and self:IsVisible() and self.priv_ViewIndex == index and now.Author == author
+            and now.Subject == subject and UMMMailManager:ReturnMail(index)) then
+          self:Hide();
+        end
+      end);
     elseif (string.lower(action) == "delete") then
       if (UMMMailManager:DeleteMail(self.priv_ViewIndex)) then
         self:Hide();
@@ -238,5 +247,6 @@ end;
 end
 
 function UMMMailViewerTemplate_OnHide(this)
+  UMMReturnConfirm:Clear();
   this:SignalViewerClosed();
 end

@@ -1,16 +1,18 @@
 -- Cherry's Kit: the modern mail window of Ultimate Mail Mod, read the first time a mailbox opens it.
 --
--- Loading the game reads only this file and Modern.xml (bare frames). The window's Lua (the files in
--- FILES, about 150 KB) is read with dofile the first time a mailbox opens the modern window, so
--- players who never open a mailbox, or chose the classic window, pay nothing for it. If any part
--- fails to load, the classic window opens instead and /umm x says why.
+-- Loading the game reads only this file and Modern.xml (bare frames). The window's Lua (Skin.lua and
+-- the files in FILES, about 220 KB) is read with dofile the first time a mailbox opens the modern
+-- window, so players who never open a mailbox, or chose the classic window, pay nothing for it. If any
+-- part fails to load, the classic window opens instead and /umm x says why. The settings window
+-- (Menu/Settings.lua) reads Skin.lua on its own when it opens first.
 
 -- Reload UI runs this file again in the same Lua state while the game builds new frames, so the
 -- old window's tables must go: the next mailbox builds the window again.
 UMMModern = nil;
 UMMQueue = nil;
 
-local FILES = { "Core", "Plan", "Queue", "Picker", "Inbox", "Compose", "Mass", "Activity" };
+local FILES = { "Core", "Plan", "Queue", "Picker", "Review", "Inbox", "Compose", "Gold", "Mass", "Activity" };
+local skin = nil;     -- what Skin.lua made: the table the window is then built on
 local failed = nil;
 local reported, reports = {}, 0;
 
@@ -30,8 +32,21 @@ local function fail(where, err)
   UMMModern = nil;
   UMMQueue = nil;
   UMMMailView = nil;
+  -- the settings window keeps the skin, without the parts of the mail window that were read already
+  if (skin) then skin.OnDown, skin.OnFocus, skin.Status = nil, nil, function() end; end
   report(string.format(UMM_MODERN_FAILED or "the modern mail window could not load (%s). The classic window opens instead; /umm ui classic keeps it.", failed));
   return false;
+end
+
+-- The look both windows share (Skin.lua), read once. Nil and the reason when it can't be read.
+function UMMModern_Skin()
+  if (skin) then return skin; end
+  local before = UMMModern;
+  UMMModern = {};   -- Skin.lua fills this global
+  local ok, err = pcall(dofile, UMMPath.."Modern/Skin.lua");
+  if (ok) then skin = UMMModern; end
+  UMMModern = before;
+  return skin, err;
 end
 
 -- Reads the window's Lua and builds it once. True when it is ready to open.
@@ -39,7 +54,9 @@ function UMMModern_Load()
   if (UMMModern and UMMModern.ready) then return true; end
   if (failed) then return false; end
   if (not UMMModernFrame) then return fail("Modern.xml", "missing frames"); end
-  UMMModern = { files = FILES };
+  local look, wrong = UMMModern_Skin();
+  if (not look) then return fail("Skin.lua", wrong); end
+  UMMModern = look;
   for _, name in ipairs(FILES) do
     local ok, err = pcall(dofile, UMMPath.."Modern/"..name..".lua");
     if (not ok) then return fail(name..".lua", err); end
@@ -69,8 +86,8 @@ function UMMModern_Status()
   return "not loaded yet";
 end
 
--- Every handler in Modern.xml calls this. frame.ummOn is set by Modern/Core.lua; before the window
--- is built it is nil and the call does nothing.
+-- Every handler in Modern.xml and Menu/Settings.xml calls this. frame.ummOn is set by Modern/Skin.lua
+-- and the window's files; before a window is built it is nil and the call does nothing.
 function UMMModern_On(event, frame, a1, a2)
   local on = frame and frame.ummOn;
   local fn = on and on[event];

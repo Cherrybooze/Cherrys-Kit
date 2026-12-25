@@ -5,16 +5,21 @@ UMMConfig = nil;
 
 -- These belong to the account-wide UMMConfig, not a character's save file.
 UMM_GOLD_PRESET_MAX = 999999999;
-UMM_GOLD_PRESET_DEFAULTS = {100000, 1000000};
+-- Ten gold presets for the modern window; the classic one has buttons for the first two.
+UMM_GOLD_PRESET_DEFAULTS = {100000, 1000000, 10000000, 50000000, 100000000,
+  200000000, 250000000, 500000000, 750000000, 999999999};
+UMM_GOLD_PRESETS = 10;
 UMM_RECIPIENT_HISTORY_MAX = 20;
 
-function UMMGoldAmount(value)
+-- value as a whole gold amount from 1 to max (999,999,999 unless given), else nil.
+function UMMGoldAmount(value, max)
   if (type(value) == "string") then
-    value = string.gsub(value, ",", "");   -- typed or shown as 1,234,567
+    value = string.gsub(value, ",", "");                   -- typed or shown as 1,234,567
+    value = string.gsub(value, "%.(%d%d%d)%f[%D]", "%1");   -- or typed as 1.234.567
     if (not string.match(value, "^%s*%d+%s*$")) then return nil; end
   end
   local amount = tonumber(value);
-  if (amount and amount == amount and amount >= 1 and amount <= UMM_GOLD_PRESET_MAX and amount == math.floor(amount)) then
+  if (amount and amount == amount and amount >= 1 and amount <= (max or UMM_GOLD_PRESET_MAX) and amount == math.floor(amount)) then
     return amount;
   end
 end
@@ -108,7 +113,7 @@ UMMSettings = {
     end
     UMMConfig.Settings[entry] = value;
     self:Save();
-    if (entry == "MailShortcuts" or entry == "GoldPreset1" or entry == "GoldPreset2") then RefreshShortcuts(); end
+    if (entry == "MailShortcuts" or entry == "UseInboxGold" or string.find(entry, "^GoldPreset")) then RefreshShortcuts(); end
   end;
   
   Get = function(self, entry)
@@ -129,9 +134,13 @@ UMMSettings = {
       self:Set("CheckTakeDeleteEmpty", true);
     end
     if (type(UMMConfig.Settings.MailShortcuts) ~= "boolean") then UMMConfig.Settings.MailShortcuts = true; end
-    for i = 1, 2 do
+    -- only presets changed by the player are saved: an amount, or false for one without a button
+    for i = 1, UMM_GOLD_PRESETS do
       local key = "GoldPreset"..i;
-      UMMConfig.Settings[key] = UMMGoldAmount(UMMConfig.Settings[key]) or UMM_GOLD_PRESET_DEFAULTS[i];
+      if (UMMConfig.Settings[key] ~= false) then
+        local amount = UMMGoldAmount(UMMConfig.Settings[key]);
+        UMMConfig.Settings[key] = amount ~= UMM_GOLD_PRESET_DEFAULTS[i] and amount or nil;
+      end
     end
     -- names you mailed, one list per server (RecentByServer[server] = names, newest first)
     local byServer = {};
@@ -166,16 +175,32 @@ UMMSettings = {
     return self:Get("MailShortcuts") ~= false;
   end;
 
+  -- A preset's amount, or nil for one the player emptied (it has no button).
   GoldPreset = function(self, index)
-    if (index ~= 1 and index ~= 2) then return nil; end
-    return UMMGoldAmount(self:Get("GoldPreset"..index)) or UMM_GOLD_PRESET_DEFAULTS[index];
+    if (not UMM_GOLD_PRESET_DEFAULTS[index]) then return nil; end
+    local value = self:Get("GoldPreset"..index);
+    if (value == false) then return nil; end
+    return UMMGoldAmount(value) or UMM_GOLD_PRESET_DEFAULTS[index];
   end;
 
-  SetGoldPresets = function(self, first, second)
-    first, second = UMMGoldAmount(first), UMMGoldAmount(second);
-    if (not first or not second) then return false; end
+  -- Saves the presets given: amounts by number, "" empties one, one that is not given stays. Nothing
+  -- is saved when one is not a whole amount: false and its number then.
+  SetGoldPresets = function(self, values)
+    local amounts = {};
+    for i = 1, UMM_GOLD_PRESETS do
+      local value = values[i];
+      if (value == "" or value == false) then
+        amounts[i] = false;
+      elseif (value ~= nil) then
+        amounts[i] = UMMGoldAmount(value);
+        if (not amounts[i]) then return false, i; end
+      end
+    end
     if (type(UMMConfig) ~= "table" or type(UMMConfig.Settings) ~= "table") then self:Init(); end
-    UMMConfig.Settings.GoldPreset1, UMMConfig.Settings.GoldPreset2 = first, second;
+    for i, amount in pairs(amounts) do
+      if (amount == UMM_GOLD_PRESET_DEFAULTS[i]) then amount = nil; end   -- the default needs no saving
+      UMMConfig.Settings["GoldPreset"..i] = amount;
+    end
     self:Save();
     RefreshShortcuts();
     return true;

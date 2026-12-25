@@ -1,239 +1,181 @@
 <Ui xmlns="http://www.runewaker.com/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.runewaker.com/UI.xsd">
-  <!-- Cherry's Kit: Ultimate Mail Mod settings window (/umm). All handlers live here in XML:
-       RoM ignores script handlers set from Lua. Two columns of sections (7.0.1-ck17): Sending speed
-       and Gold presets on the left; Mail window, Options and Tools on the right. Every row, box and
-       button has a tooltip (UMMSettingsUI_Tip, texts in Menu/Settings.lua). -->
-
-  <CheckButton name="UMMSettingsCheckTemplate" inherits="CommonOptionsCheckButtonTemplate" virtual="true">
-    <Size><AbsDimension x="25" y="25"/></Size>
+  <!-- Written by tools/gen_umm_modern_xml.py: change that file, not this one.
+       The templates of both windows, the label that measures texts, and Ultimate Mail Mod's settings
+       window (/umm). Menu/Settings.lua sizes, places and skins its frames the first time it opens. -->
+  <Button name="UMMModernButtonTemplate" virtual="true" enableMouse="true" text="">
+    <Size><AbsDimension x="1" y="1"/></Size>
     <Scripts>
-      <OnClick>UMMSettingsUI_Check(this:GetID(), this:IsChecked());</OnClick>
-      <OnEnter>UMMSettingsUI_Tip(this);</OnEnter>
-      <OnLeave>GameTooltip:Hide();</OnLeave>
-    </Scripts>
-  </CheckButton>
-
-  <Button name="UMMSettingsButtonTemplate" inherits="UIPanelButtonTemplate" virtual="true" text="">
-    <Size><AbsDimension x="140" y="24"/></Size>
-    <Scripts>
-      <OnEnter>UMMSettingsUI_Tip(this);</OnEnter>
-      <OnLeave>GameTooltip:Hide();</OnLeave>
+      <OnClick>UMMModern_On(&quot;click&quot;, this, key);</OnClick>
+      <OnEnter>UMMModern_On(&quot;enter&quot;, this);</OnEnter>
+      <OnLeave>UMMModern_On(&quot;leave&quot;, this);</OnLeave>
+      <OnMouseDown>UMMModern_On(&quot;down&quot;, this, key);</OnMouseDown>
+      <OnMouseUp>UMMModern_On(&quot;up&quot;, this, key);</OnMouseUp>
+      <OnMouseWheel>UMMModern_On(&quot;wheel&quot;, this, delta or arg1);</OnMouseWheel>
     </Scripts>
   </Button>
-
-  <Frame name="UMMSettingsNumberRowTemplate" virtual="true" enableMouse="true">
-    <Size><AbsDimension x="300" y="28"/></Size>
-    <Layers>
-      <Layer level="BACKGROUND">
-        <Texture name="$parentHover" file="Interface\Common\Bar\Smooth" alphaMode="ADD" hidden="true">
-          <Anchors><Anchor point="TOPLEFT"/><Anchor point="BOTTOMRIGHT"/></Anchors>
-          <Color r="0.18" g="0.18" b="0.18"/>
-        </Texture>
-      </Layer>
-      <Layer level="ARTWORK">
-        <FontString name="$parentLabel" inherits="GameFontHighlight" justifyH="LEFT" text="">
-          <Size><AbsDimension x="186" y="28"/></Size>
-          <Anchors><Anchor point="LEFT"><Offset><AbsDimension x="4" y="0"/></Offset></Anchor></Anchors>
-        </FontString>
-        <FontString name="$parentValue" inherits="GameFontNormal" justifyH="CENTER" text="">
-          <Size><AbsDimension x="50" y="28"/></Size>
-          <Anchors><Anchor point="LEFT"><Offset><AbsDimension x="219" y="0"/></Offset></Anchor></Anchors>
-        </FontString>
-      </Layer>
-    </Layers>
-    <Frames>
-      <Button name="$parentMinus" inherits="UIPanelButtonTemplate" text="-">
-        <Size><AbsDimension x="24" y="22"/></Size>
-        <Anchors><Anchor point="LEFT"><Offset><AbsDimension x="194" y="0"/></Offset></Anchor></Anchors>
-        <Scripts>
-          <OnClick>UMMSettingsUI_Step(this:GetParent():GetID(), -1);</OnClick>
-          <OnEnter>UMMSettingsUI_Tip(this:GetParent());</OnEnter>
-          <OnLeave>UMMSettingsUI_Leave(this:GetParent());</OnLeave>
-        </Scripts>
-      </Button>
-      <Button name="$parentPlus" inherits="UIPanelButtonTemplate" text="+">
-        <Size><AbsDimension x="24" y="22"/></Size>
-        <Anchors><Anchor point="LEFT"><Offset><AbsDimension x="270" y="0"/></Offset></Anchor></Anchors>
-        <Scripts>
-          <OnClick>UMMSettingsUI_Step(this:GetParent():GetID(), 1);</OnClick>
-          <OnEnter>UMMSettingsUI_Tip(this:GetParent());</OnEnter>
-          <OnLeave>UMMSettingsUI_Leave(this:GetParent());</OnLeave>
-        </Scripts>
-      </Button>
-    </Frames>
+  <Button name="UMMModernSlotTemplate" virtual="true" enableMouse="true" text="">
+    <Size><AbsDimension x="1" y="1"/></Size>
     <Scripts>
-      <OnEnter>UMMSettingsUI_Tip(this);</OnEnter>
-      <OnLeave>UMMSettingsUI_Leave(this);</OnLeave>
+      <OnClick>UMMModern_On(&quot;click&quot;, this, key);</OnClick>
+      <OnEnter>UMMModern_On(&quot;enter&quot;, this);</OnEnter>
+      <OnLeave>UMMModern_On(&quot;leave&quot;, this);</OnLeave>
+      <OnMouseDown>UMMModern_On(&quot;down&quot;, this, key);</OnMouseDown>
+      <OnMouseUp>UMMModern_On(&quot;up&quot;, this, key);</OnMouseUp>
+      <OnMouseWheel>UMMModern_On(&quot;wheel&quot;, this, delta or arg1);</OnMouseWheel>
+      <OnReceiveDrag>UMMModern_On(&quot;drop&quot;, this);</OnReceiveDrag>
+    </Scripts>
+  </Button>
+  <Frame name="UMMModernHitTemplate" virtual="true" enableMouse="true">
+    <Size><AbsDimension x="1" y="1"/></Size>
+    <Scripts>
+      <OnEnter>UMMModern_On(&quot;enter&quot;, this);</OnEnter>
+      <OnLeave>UMMModern_On(&quot;leave&quot;, this);</OnLeave>
+      <OnMouseDown>UMMModern_On(&quot;down&quot;, this, key);</OnMouseDown>
+      <OnMouseUp>UMMModern_On(&quot;up&quot;, this, key);</OnMouseUp>
+      <OnMouseWheel>UMMModern_On(&quot;wheel&quot;, this, delta or arg1);</OnMouseWheel>
     </Scripts>
   </Frame>
-
-  <!-- numeric only filters typing: the commas come from UMMSettingsUI_FormatPresets.
-       11 letters = 999,999,999. -->
-  <EditBox name="UMMSettingsGoldPresetTemplate" inherits="UIPanelEditBoxTemplate" virtual="true" numeric="true" letters="11" historylines="0">
-    <Size><AbsDimension x="142" y="26"/></Size>
+  <Frame name="UMMModernUpdateTemplate" virtual="true" hidden="true">
+    <Size><AbsDimension x="1" y="1"/></Size>
     <Scripts>
-      <OnTextChanged>UMMSettingsUI_PresetEdited();</OnTextChanged>
-      <OnEnterPressed>UMMSettingsUI_SavePresets(); this:ClearFocus();</OnEnterPressed>
-      <OnEscapePressed>this:ClearFocus(); UMMSettingsUI_Refresh(true);</OnEscapePressed>
-      <OnEnter>UMMSettingsUI_ShortcutTip(this);</OnEnter>
-      <OnLeave>GameTooltip:Hide();</OnLeave>
+      <OnUpdate>UMMModern_On(&quot;update&quot;, this, elapsedTime);</OnUpdate>
     </Scripts>
+  </Frame>
+  <EditBox name="UMMModernEditTemplate" virtual="true" enableMouse="true" letters="255" historyLines="0" autoFocus="false">
+    <Size><AbsDimension x="1" y="1"/></Size>
+    <Scripts>
+      <OnMouseDown>UMMModern_On(&quot;down&quot;, this, key);</OnMouseDown>
+      <OnTextChanged>UMMModern_On(&quot;text&quot;, this);</OnTextChanged>
+      <OnEnterPressed>UMMModern_On(&quot;enterkey&quot;, this);</OnEnterPressed>
+      <OnEscapePressed>UMMModern_On(&quot;esc&quot;, this);</OnEscapePressed>
+      <OnTabPressed>UMMModern_On(&quot;tab&quot;, this);</OnTabPressed>
+      <OnEditFocusGained>UMMModern_On(&quot;focus&quot;, this);</OnEditFocusGained>
+      <OnEditFocusLost>UMMModern_On(&quot;unfocus&quot;, this);</OnEditFocusLost>
+      <OnEnter>UMMModern_On(&quot;enter&quot;, this);</OnEnter>
+      <OnLeave>UMMModern_On(&quot;leave&quot;, this);</OnLeave>
+      <OnKeyDown>UMMModern_On(&quot;keydown&quot;, this, key);</OnKeyDown>
+      <OnCursorChanged>UMMModern_On(&quot;cursor&quot;, this, arg1, arg2);</OnCursorChanged>
+    </Scripts>
+    <FontString inherits="GameEditFont"><FontHeight><AbsValue val="13"/></FontHeight></FontString>
+    <TextInsets><AbsInset left="7" right="5" top="5" bottom="0"/></TextInsets>
+    <HighlightColor r="0.10" g="0.42" b="0.52" a="0.9"/>
   </EditBox>
-
-  <Frame name="UMMSettingsFrame" parent="UIParent" inherits="UICommonFrameTemplate" enableMouse="true" frameStrata="DIALOG" hidden="true">
-    <Size><AbsDimension x="660" y="420"/></Size>
-    <Anchors><Anchor point="CENTER"/></Anchors>
+  <EditBox name="UMMModernGoldTemplate" virtual="true" enableMouse="true" numeric="true" letters="11" historyLines="0" autoFocus="false">
+    <Size><AbsDimension x="1" y="1"/></Size>
+    <Scripts>
+      <OnMouseDown>UMMModern_On(&quot;down&quot;, this, key);</OnMouseDown>
+      <OnTextChanged>UMMModern_On(&quot;text&quot;, this);</OnTextChanged>
+      <OnEnterPressed>UMMModern_On(&quot;enterkey&quot;, this);</OnEnterPressed>
+      <OnEscapePressed>UMMModern_On(&quot;esc&quot;, this);</OnEscapePressed>
+      <OnTabPressed>UMMModern_On(&quot;tab&quot;, this);</OnTabPressed>
+      <OnEditFocusGained>UMMModern_On(&quot;focus&quot;, this);</OnEditFocusGained>
+      <OnEditFocusLost>UMMModern_On(&quot;unfocus&quot;, this);</OnEditFocusLost>
+      <OnEnter>UMMModern_On(&quot;enter&quot;, this);</OnEnter>
+      <OnLeave>UMMModern_On(&quot;leave&quot;, this);</OnLeave>
+      <OnKeyDown>UMMModern_On(&quot;keydown&quot;, this, key);</OnKeyDown>
+      <OnCursorChanged>UMMModern_On(&quot;cursor&quot;, this, arg1, arg2);</OnCursorChanged>
+    </Scripts>
+    <FontString inherits="GameEditFont"><FontHeight><AbsValue val="13"/></FontHeight></FontString>
+    <TextInsets><AbsInset left="7" right="5" top="5" bottom="0"/></TextInsets>
+    <HighlightColor r="0.10" g="0.42" b="0.52" a="0.9"/>
+  </EditBox>
+  <EditBox name="UMMModernBodyTemplate" virtual="true" inherits="UIMultiEditBoxTemplate" enableMouse="true" multiLine="true" letters="8000" historyLines="0" autoFocus="false">
+    <Size><AbsDimension x="1" y="1"/></Size>
+    <Scripts>
+      <OnMouseDown>UMMModern_On(&quot;down&quot;, this, key);</OnMouseDown>
+      <OnTextChanged>UMMModern_On(&quot;text&quot;, this);</OnTextChanged>
+      <OnEscapePressed>UMMModern_On(&quot;esc&quot;, this);</OnEscapePressed>
+      <OnEditFocusGained>UMMModern_On(&quot;focus&quot;, this);</OnEditFocusGained>
+      <OnEditFocusLost>UMMModern_On(&quot;unfocus&quot;, this);</OnEditFocusLost>
+      <OnEnter>UMMModern_On(&quot;enter&quot;, this);</OnEnter>
+      <OnLeave>UMMModern_On(&quot;leave&quot;, this);</OnLeave>
+      <OnKeyDown>UMMModern_On(&quot;keydown&quot;, this, key);</OnKeyDown>
+    </Scripts>
+    <FontString inherits="GameEditFont" spacing="1"/>
+    <TextInsets><AbsInset left="8" right="8" top="6" bottom="6"/></TextInsets>
+    <HighlightColor r="0.10" g="0.42" b="0.52" a="0.9"/>
+  </EditBox>
+  <Frame name="UMMModernMeasure" parent="UIParent">
+    <Size><AbsDimension x="1" y="1"/></Size>
     <Layers><Layer level="ARTWORK">
-      <FontString name="$parentHeadSpeed" inherits="GameFontNormal" justifyH="LEFT" text="">
-        <Size><AbsDimension x="200" y="20"/></Size>
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="20" y="38"/></Offset></Anchor></Anchors>
-      </FontString>
-      <Texture name="$parentLineSpeed" file="Interface\Common\Bar\Smooth">
-        <Size><AbsDimension x="300" y="1"/></Size>
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="20" y="59"/></Offset></Anchor></Anchors>
-        <Color r="0.85" g="0.7" b="0.35" a="0.6"/>
-      </Texture>
-      <FontString name="$parentHeadGold" inherits="GameFontNormal" justifyH="LEFT" text="">
-        <Size><AbsDimension x="200" y="20"/></Size>
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="20" y="232"/></Offset></Anchor></Anchors>
-      </FontString>
-      <Texture name="$parentLineGold" file="Interface\Common\Bar\Smooth">
-        <Size><AbsDimension x="300" y="1"/></Size>
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="20" y="253"/></Offset></Anchor></Anchors>
-        <Color r="0.85" g="0.7" b="0.35" a="0.6"/>
-      </Texture>
-      <FontString name="$parentHeadWindow" inherits="GameFontNormal" justifyH="LEFT" text="">
-        <Size><AbsDimension x="200" y="20"/></Size>
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="340" y="38"/></Offset></Anchor></Anchors>
-      </FontString>
-      <Texture name="$parentLineWindow" file="Interface\Common\Bar\Smooth">
-        <Size><AbsDimension x="300" y="1"/></Size>
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="340" y="59"/></Offset></Anchor></Anchors>
-        <Color r="0.85" g="0.7" b="0.35" a="0.6"/>
-      </Texture>
-      <FontString name="$parentHeadOptions" inherits="GameFontNormal" justifyH="LEFT" text="">
-        <Size><AbsDimension x="200" y="20"/></Size>
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="340" y="150"/></Offset></Anchor></Anchors>
-      </FontString>
-      <Texture name="$parentLineOptions" file="Interface\Common\Bar\Smooth">
-        <Size><AbsDimension x="300" y="1"/></Size>
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="340" y="171"/></Offset></Anchor></Anchors>
-        <Color r="0.85" g="0.7" b="0.35" a="0.6"/>
-      </Texture>
-      <FontString name="$parentHeadTools" inherits="GameFontNormal" justifyH="LEFT" text="">
-        <Size><AbsDimension x="200" y="20"/></Size>
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="340" y="292"/></Offset></Anchor></Anchors>
-      </FontString>
-      <Texture name="$parentLineTools" file="Interface\Common\Bar\Smooth">
-        <Size><AbsDimension x="300" y="1"/></Size>
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="340" y="313"/></Offset></Anchor></Anchors>
-        <Color r="0.85" g="0.7" b="0.35" a="0.6"/>
-      </Texture>
-      <FontString name="$parentPreset1Label" inherits="GameFontHighlight" justifyH="LEFT" text="">
-        <Size><AbsDimension x="150" y="24"/></Size>
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="24" y="264"/></Offset></Anchor></Anchors>
-      </FontString>
-      <FontString name="$parentPreset2Label" inherits="GameFontHighlight" justifyH="LEFT" text="">
-        <Size><AbsDimension x="150" y="24"/></Size>
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="24" y="296"/></Offset></Anchor></Anchors>
-      </FontString>
-      <FontString name="$parentPresetStatus" inherits="GameFontNormal" justifyH="LEFT" text="">
-        <Size><AbsDimension x="300" y="40"/></Size>
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="24" y="360"/></Offset></Anchor></Anchors>
-      </FontString>
-      <FontString name="$parentConfirmText" inherits="GameFontHighlight" justifyH="LEFT" text="" hidden="true">
-        <Size><AbsDimension x="300" y="24"/></Size>
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="340" y="322"/></Offset></Anchor></Anchors>
+      <FontString name="UMMModernRuler" inherits="GameFontNormal" justifyH="LEFT" text="">
+        <Anchors><Anchor point="TOPLEFT" relativeTo="$parent" relativePoint="TOPLEFT"/></Anchors>
       </FontString>
     </Layer></Layers>
-    <Frames>
-      <Button name="$parentSpeedDefaults" inherits="UMMSettingsButtonTemplate">
-        <Size><AbsDimension x="110" y="20"/></Size>
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="210" y="36"/></Offset></Anchor></Anchors>
-        <Scripts><OnClick>UMMSettingsUI_Button("speeds");</OnClick></Scripts>
-      </Button>
-      <Frame name="$parentRow1" inherits="UMMSettingsNumberRowTemplate" id="1">
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="20" y="66"/></Offset></Anchor></Anchors>
-      </Frame>
-      <Frame name="$parentRow2" inherits="UMMSettingsNumberRowTemplate" id="2">
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="20" y="96"/></Offset></Anchor></Anchors>
-      </Frame>
-      <Frame name="$parentRow3" inherits="UMMSettingsNumberRowTemplate" id="3">
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="20" y="126"/></Offset></Anchor></Anchors>
-      </Frame>
-      <Frame name="$parentRow4" inherits="UMMSettingsNumberRowTemplate" id="4">
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="20" y="156"/></Offset></Anchor></Anchors>
-      </Frame>
-      <Frame name="$parentRow5" inherits="UMMSettingsNumberRowTemplate" id="5">
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="20" y="186"/></Offset></Anchor></Anchors>
-      </Frame>
-      <Frame name="$parentRow6" inherits="UMMSettingsNumberRowTemplate" id="6">
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="340" y="66"/></Offset></Anchor></Anchors>
-      </Frame>
-      <CheckButton name="$parentCheck1" inherits="UMMSettingsCheckTemplate" id="1">
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="340" y="178"/></Offset></Anchor></Anchors>
-      </CheckButton>
-      <CheckButton name="$parentCheck2" inherits="UMMSettingsCheckTemplate" id="2">
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="340" y="204"/></Offset></Anchor></Anchors>
-      </CheckButton>
-      <CheckButton name="$parentCheck3" inherits="UMMSettingsCheckTemplate" id="3">
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="340" y="230"/></Offset></Anchor></Anchors>
-      </CheckButton>
-      <CheckButton name="$parentCheck4" inherits="UMMSettingsCheckTemplate" id="4">
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="340" y="256"/></Offset></Anchor></Anchors>
-      </CheckButton>
-      <CheckButton name="$parentCheck5" inherits="UMMSettingsCheckTemplate" id="5">
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="340" y="96"/></Offset></Anchor></Anchors>
-      </CheckButton>
-      <CheckButton name="$parentCheck6" inherits="UMMSettingsCheckTemplate" id="6">
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="340" y="122"/></Offset></Anchor></Anchors>
-      </CheckButton>
-      <EditBox name="$parentPreset1" inherits="UMMSettingsGoldPresetTemplate">
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="178" y="263"/></Offset></Anchor></Anchors>
-      </EditBox>
-      <EditBox name="$parentPreset2" inherits="UMMSettingsGoldPresetTemplate">
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="178" y="295"/></Offset></Anchor></Anchors>
-      </EditBox>
-      <Button name="$parentSavePresets" inherits="UMMSettingsButtonTemplate">
-        <Size><AbsDimension x="130" y="24"/></Size>
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="190" y="328"/></Offset></Anchor></Anchors>
-        <Scripts><OnClick>UMMSettingsUI_SavePresets();</OnClick></Scripts>
-      </Button>
-      <Button name="$parentCheck" inherits="UMMSettingsButtonTemplate">
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="340" y="322"/></Offset></Anchor></Anchors>
-        <Scripts><OnClick>UMMSettingsUI_Button("check");</OnClick></Scripts>
-      </Button>
-      <Button name="$parentTrace" inherits="UMMSettingsButtonTemplate">
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="500" y="322"/></Offset></Anchor></Anchors>
-        <Scripts><OnClick>UMMSettingsUI_Button("trace");</OnClick></Scripts>
-      </Button>
-      <Button name="$parentDefaults" inherits="UMMSettingsButtonTemplate">
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="340" y="354"/></Offset></Anchor></Anchors>
-        <Scripts><OnClick>UMMSettingsUI_Button("defaults");</OnClick></Scripts>
-      </Button>
-      <Button name="$parentReset" inherits="UMMSettingsButtonTemplate">
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="500" y="354"/></Offset></Anchor></Anchors>
-        <Scripts><OnClick>UMMSettingsUI_Button("resetchars");</OnClick></Scripts>
-      </Button>
-      <Button name="$parentConfirmYes" inherits="UMMSettingsButtonTemplate" hidden="true">
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="340" y="354"/></Offset></Anchor></Anchors>
-        <Scripts><OnClick>UMMSettingsUI_ConfirmReset(true);</OnClick></Scripts>
-      </Button>
-      <Button name="$parentConfirmNo" inherits="UMMSettingsButtonTemplate" hidden="true">
-        <Anchors><Anchor point="TOPLEFT"><Offset><AbsDimension x="500" y="354"/></Offset></Anchor></Anchors>
-        <Scripts><OnClick>UMMSettingsUI_ConfirmReset(false);</OnClick></Scripts>
-      </Button>
-      <!-- Shown for one frame after a gold preset edit to put the commas back. -->
-      <Frame name="$parentPresetFormat" hidden="true">
-        <Size><AbsDimension x="0" y="0"/></Size>
-        <Anchors><Anchor point="TOPLEFT"/></Anchors>
-        <Scripts><OnUpdate>this:Hide(); UMMSettingsUI_FormatPresets();</OnUpdate></Scripts>
-      </Frame>
-    </Frames>
+  </Frame>
+  <Frame name="UMMSettingsFrame" parent="UIParent" frameStrata="DIALOG" enableMouse="true" hidden="true">
+    <Size><AbsDimension x="1" y="1"/></Size>
     <Scripts>
-      <OnLoad>UMMSettingsUI_OnLoad(this);</OnLoad>
-      <OnShow>UMMSettingsUI_Refresh(true);</OnShow>
-      <OnHide>UMMSettingsUI_ConfirmReset(false);</OnHide>
+      <OnShow>UMMSettingsUI_Show();</OnShow>
+      <OnHide>UMMSettingsUI_Hide();</OnHide>
     </Scripts>
+    <Frames>
+      <Frame name="UMMSettingsFrameTitle" inherits="UMMModernHitTemplate"/>
+      <Frame name="UMMSettingsFrameMover" inherits="UMMModernUpdateTemplate"/>
+      <Frame name="UMMSettingsFrameLater" inherits="UMMModernUpdateTemplate"/>
+      <Button name="UMMSettingsFrameClose" inherits="UMMModernButtonTemplate" frameLevel="2"/>
+      <Frame name="UMMSettingsFrameRow1" inherits="UMMModernHitTemplate">
+        <Frames>
+          <Button name="UMMSettingsFrameRow1Minus" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMSettingsFrameRow1Plus" inherits="UMMModernButtonTemplate"/>
+        </Frames>
+      </Frame>
+      <Frame name="UMMSettingsFrameRow2" inherits="UMMModernHitTemplate">
+        <Frames>
+          <Button name="UMMSettingsFrameRow2Minus" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMSettingsFrameRow2Plus" inherits="UMMModernButtonTemplate"/>
+        </Frames>
+      </Frame>
+      <Frame name="UMMSettingsFrameRow3" inherits="UMMModernHitTemplate">
+        <Frames>
+          <Button name="UMMSettingsFrameRow3Minus" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMSettingsFrameRow3Plus" inherits="UMMModernButtonTemplate"/>
+        </Frames>
+      </Frame>
+      <Frame name="UMMSettingsFrameRow4" inherits="UMMModernHitTemplate">
+        <Frames>
+          <Button name="UMMSettingsFrameRow4Minus" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMSettingsFrameRow4Plus" inherits="UMMModernButtonTemplate"/>
+        </Frames>
+      </Frame>
+      <Frame name="UMMSettingsFrameRow5" inherits="UMMModernHitTemplate">
+        <Frames>
+          <Button name="UMMSettingsFrameRow5Minus" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMSettingsFrameRow5Plus" inherits="UMMModernButtonTemplate"/>
+        </Frames>
+      </Frame>
+      <Frame name="UMMSettingsFrameRow6" inherits="UMMModernHitTemplate">
+        <Frames>
+          <Button name="UMMSettingsFrameRow6Minus" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMSettingsFrameRow6Plus" inherits="UMMModernButtonTemplate"/>
+        </Frames>
+      </Frame>
+      <Button name="UMMSettingsFrameSpeedDefaults" inherits="UMMModernButtonTemplate"/>
+      <Button name="UMMSettingsFrameCheck1" inherits="UMMModernButtonTemplate"/>
+      <Button name="UMMSettingsFrameCheck2" inherits="UMMModernButtonTemplate"/>
+      <Button name="UMMSettingsFrameCheck3" inherits="UMMModernButtonTemplate"/>
+      <Button name="UMMSettingsFrameCheck4" inherits="UMMModernButtonTemplate"/>
+      <Button name="UMMSettingsFrameCheck5" inherits="UMMModernButtonTemplate"/>
+      <Button name="UMMSettingsFrameCheck6" inherits="UMMModernButtonTemplate"/>
+      <Button name="UMMSettingsFrameCheck7" inherits="UMMModernButtonTemplate"/>
+      <Button name="UMMSettingsFrameCheck8" inherits="UMMModernButtonTemplate"/>
+      <EditBox name="UMMSettingsFramePreset1" inherits="UMMModernGoldTemplate"/>
+      <EditBox name="UMMSettingsFramePreset2" inherits="UMMModernGoldTemplate"/>
+      <EditBox name="UMMSettingsFramePreset3" inherits="UMMModernGoldTemplate"/>
+      <EditBox name="UMMSettingsFramePreset4" inherits="UMMModernGoldTemplate"/>
+      <EditBox name="UMMSettingsFramePreset5" inherits="UMMModernGoldTemplate"/>
+      <EditBox name="UMMSettingsFramePreset6" inherits="UMMModernGoldTemplate"/>
+      <EditBox name="UMMSettingsFramePreset7" inherits="UMMModernGoldTemplate"/>
+      <EditBox name="UMMSettingsFramePreset8" inherits="UMMModernGoldTemplate"/>
+      <EditBox name="UMMSettingsFramePreset9" inherits="UMMModernGoldTemplate"/>
+      <EditBox name="UMMSettingsFramePreset10" inherits="UMMModernGoldTemplate"/>
+      <Button name="UMMSettingsFrameSavePresets" inherits="UMMModernButtonTemplate"/>
+      <Button name="UMMSettingsFrameCheck" inherits="UMMModernButtonTemplate"/>
+      <Button name="UMMSettingsFrameTrace" inherits="UMMModernButtonTemplate"/>
+      <Button name="UMMSettingsFrameDefaults" inherits="UMMModernButtonTemplate"/>
+      <Button name="UMMSettingsFrameReset" inherits="UMMModernButtonTemplate"/>
+      <Button name="UMMSettingsFrameConfirmNo" inherits="UMMModernButtonTemplate"/>
+      <Button name="UMMSettingsFrameConfirmYes" inherits="UMMModernButtonTemplate"/>
+    </Frames>
   </Frame>
 </Ui>

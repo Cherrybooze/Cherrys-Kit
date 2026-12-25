@@ -12,13 +12,15 @@ M.Default("UMM_M_AC_TOTALS", "This session: %d sent");
 M.Default("UMM_M_AC_FAILED", "%d failed");
 M.Default("UMM_M_AC_SKIPPED", "%d skipped");
 M.Default("UMM_M_AC_GOLD", "%s gold sent");
-M.Default("UMM_M_AC_TAKES", "%d gold mails taken");
+M.Default("UMM_M_AC_TAKES", "gold taken from %d mails");
+M.Default("UMM_M_AC_TAKES1", "gold taken from %d mail");
 M.Default("UMM_M_AC_LOG", "What went out (newest first)");
 M.Default("UMM_M_AC_EMPTY", "Nothing sent from this window yet.");
 M.Default("UMM_M_AC_CLEAR", "Clear");
 M.Default("UMM_M_AC_CLEAR_TIP", "Empties this list and the totals. Your recent names stay.");
 M.Default("UMM_M_AC_NAMES", "Recent names");
-M.Default("UMM_M_AC_NAMES_HELP", "Click a name to write to them. The number: mails this session.");
+M.Default("UMM_M_AC_NAMES_HELP", "Click a name to write to them.");
+M.Default("UMM_M_AC_NAME_TIP", "Mails this session: %d");
 M.Default("UMM_M_AC_NONAMES", "No mail sent yet.");
 M.Default("UMM_M_AC_TOOK", "Took %s gold from %s's mail");
 M.Default("UMM_M_AC_NOTTAKEN", "Gold from %s's mail did not arrive (%s)");
@@ -43,14 +45,6 @@ local function now()
   return (GetTime and GetTime()) or UMMClock or 0;
 end
 
-local function reasonText(reason)
-  if (type(reason) == "string" and type(_G[reason]) == "string") then return _G[reason]; end
-  if (reason == 1) then return UMM_M_REASON_SELF; end
-  if (reason == 2) then return UMM_M_REASON_SUBJECT; end
-  if (reason == 3) then return UMM_M_REASON_BOUND; end
-  return tostring(reason or "?");
-end
-
 local function what(step)
   local src = step.src or {};
   if (step.item) then return P.ItemSubject(step.item), C.text; end
@@ -66,7 +60,7 @@ function M.Log(step, status, reason)
       totals.takes = totals.takes + 1;
       text, rgb = string.format(UMM_M_AC_TOOK, M.Gold(step.money), step.sender or "?"), C.dim;
     else
-      text, rgb = string.format(UMM_M_AC_NOTTAKEN, step.sender or "?", reasonText(reason)), C.bad;
+      text, rgb = string.format(UMM_M_AC_NOTTAKEN, step.sender or "?", M.ReasonText(reason)), C.bad;
     end
   else
     local thing, color = what(step);
@@ -79,10 +73,10 @@ function M.Log(step, status, reason)
       perName[key] = (perName[key] or 0) + 1;
     elseif (status == "skipped") then
       totals.skipped = totals.skipped + 1;
-      text, rgb = text..string.format(UMM_M_AC_SKIP, reasonText(reason)), C.warn;
+      text, rgb = text..string.format(UMM_M_AC_SKIP, M.ReasonText(reason)), C.warn;
     else
       totals.failed = totals.failed + 1;
-      text, rgb = text..string.format(UMM_M_AC_FAIL, reasonText(reason)), C.bad;
+      text, rgb = text..string.format(UMM_M_AC_FAIL, M.ReasonText(reason)), C.bad;
     end
   end
   table.insert(entries, { t = now(), text = text, rgb = rgb });
@@ -102,7 +96,7 @@ local function drawTotals()
   if (totals.failed > 0) then table.insert(parts, string.format(UMM_M_AC_FAILED, totals.failed)); end
   if (totals.skipped > 0) then table.insert(parts, string.format(UMM_M_AC_SKIPPED, totals.skipped)); end
   if (totals.gold > 0) then table.insert(parts, string.format(UMM_M_AC_GOLD, M.Gold(totals.gold))); end
-  if (totals.takes > 0) then table.insert(parts, string.format(UMM_M_AC_TAKES, totals.takes)); end
+  if (totals.takes > 0) then table.insert(parts, UMMCount(totals.takes, "UMM_M_AC_TAKES", totals.takes)); end
   ui.totals:SetText(table.concat(parts, "  ·  "));
 end
 
@@ -148,8 +142,9 @@ end
 function A.Build()
   local f = A.frame;
   ui.totals = M.Label(f, 12, C.text, "LEFT");
-  M.Place(ui.totals, f, 8, 4, 400, 22);
-  M.Button(UMMModernActivityClear, f, 412, 4, 80, 22, { text = UMM_M_AC_CLEAR, icon = "Broom", iconSize = 14, size = 12,
+  local clearW = M.FitWidth(UMM_M_AC_CLEAR, 80, 12, 14);
+  M.Place(ui.totals, f, 8, 2, 476 - clearW, 26);   -- two lines when every total has something to say
+  M.Button(UMMModernActivityClear, f, 492 - clearW, 4, clearW, 22, { text = UMM_M_AC_CLEAR, icon = "Broom", iconSize = 14, size = 12,
     style = "quiet", tip = { UMM_M_AC_CLEAR, UMM_M_AC_CLEAR_TIP }, click = function()
       entries, offset, perName = {}, 0, {};
       totals = { sent = 0, failed = 0, skipped = 0, gold = 0, takes = 0 };
@@ -191,10 +186,12 @@ function A.Build()
     local col, row = math.floor((i - 1) / 10), (i - 1) % 10;
     local b = getglobal("UMMModernActivityName"..i);
     M.Button(b, f, x + col * 124, 46 + row * 26, 120, 22, { text = "", size = 12, style = "quiet", justify = "LEFT",
-      click = function(btn)
+      tip = function(btn)
+        return btn.ummName and { btn.ummName, string.format(UMM_M_AC_NAME_TIP, perName[btn.ummName] or 0) };
+      end, click = function(btn)
         if (btn.ummName) then
           M.ShowPage("compose");
-          M.pages.compose.UseName(btn.ummName);
+          M.UseName(btn.ummName);
         end
       end });
     M.Place(b.umm.label, b, 6, 0, 80, 22);

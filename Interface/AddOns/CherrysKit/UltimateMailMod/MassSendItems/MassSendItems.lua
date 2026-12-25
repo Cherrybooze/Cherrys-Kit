@@ -260,12 +260,12 @@ function UMMMassSendItemsStatusTemplate_OnLoad(this)
       if (self.priv_StopAsked) then
         self:Finish();
       elseif (self.priv_Fast or self.priv_Tries > UMMSendSetting("MaxRetries")) then
-        UMMPrompt("|r|cff"..UMMColor.Red..string.format(UMM_MSI_GAVEUP, mail.Name or "?", self.priv_Tries, tostring(reason)));
+        UMMPrompt("|r|cff"..UMMColor.Red..string.format(UMM_MSI_GAVEUP, mail.Name or "?", self.priv_Tries, UMMReasonText(reason)));
         self:Finish();
       else
         -- 2, 4, 8 ... seconds: a busy server gets time to catch up
         local wait = 2 * math.pow(2, self.priv_Tries - 1);
-        self:SetStatusText(string.format(UMM_MSI_RETRY, self.priv_SendCount, self.priv_SendTotal, tostring(reason), wait));
+        self:SetStatusText(string.format(UMM_MSI_RETRY, self.priv_SendCount, self.priv_SendTotal, UMMReasonText(reason), wait));
         self.priv_Wait = wait;
       end
     end
