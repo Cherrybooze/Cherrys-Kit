@@ -2,7 +2,7 @@ local me = {   -- Create local namespace
 
 	Strings ={
 		AddonName = "TooltipIds",
-		Version = "1.0b3-ck3",
+		Version = "1.0b3-ck4",
 		Author = "Rock5",
 		IconPath = "Interface\ItemMall\IM_Help-Normal",
 	},
@@ -38,6 +38,7 @@ local me = {   -- Create local namespace
 		},
 	},
 }
+local previous = _G[me.Strings.AddonName] -- this addon before Reload UI
 _G[me.Strings.AddonName] = me  -- Expose to global namespace
 
 -- Cherry's Kit: true when the /ck hub has this addon switched off (applies after Reload UI).
@@ -69,15 +70,15 @@ function me.GetSettings()
 	return settings
 end
 
-local Orig_TooltipAddonUpdate_orig
-
 --=====  HELPER FUNCTIONS  =====--
 
-local IdTable -- Holds final table, listed by Id
-local NameTable -- Holds the final table, listed by name
+-- [unit name] = its Id, or the list of its Ids when several units share the name. The game only tells an addon the name
+-- of the unit under the mouse, so all names are read once. Reload UI runs this file again in the same Lua state: names
+-- that are already there are kept.
+local NameTable = type(previous) == "table" and previous.UnitNames or nil
+me.UnitNames = NameTable -- only set once the scan is done
 
-local scanTable -- Holds range of Ids it will scan
-local scanIndex -- The index of scanTable that the scan is up to.
+local scanId, scanRange -- The Id the scan is up to and the range it is in; nil while no scan runs.
 local ranges = {
 	-- {from = 100000, to = 899999}, -- Full range
 	{from = 100000, to = 130000}, -- Regular NPCs
@@ -86,20 +87,13 @@ local ranges = {
 local numberUpdatedAtATime = 500 -- How many Ids are collected per update tick.
 local StartTime = 0 -- Holds the start time for the update timer
 
-local function startIdScan()
-	if not IdTable then
-		StartTime = GetTime()
-		scanTable = {}
-		for _,range in pairs(ranges) do
-			for id = range.from, range.to do
-				table.insert(scanTable,id)
-			end
-		end
-
-		scanIndex = 1
-		IdTable = {}
-		NameTable = {}
-	end
+-- Starts reading the names, unless that is running or done.
+function me.StartScan()
+	if NameTable or not me.UpdateFrame then return end
+	StartTime = GetTime()
+	scanRange, scanId = 1, ranges[1].from
+	NameTable = {}
+	me.UpdateFrame:Show() -- Starts the updates for scanning.
 end
 
 -- Gets the id from a link, if in a link
@@ -130,7 +124,7 @@ local function addLine(line)
 			break
 		else
 			text = lineobj:GetText();
-			if string.find(text, firstLine) then
+			if text and string.find(text, firstLine, 1, true) then
 				lineAlreadyAdded = true
 				break
 			end
@@ -139,7 +133,7 @@ local function addLine(line)
 
 	-- Add if not already added
 	if not lineAlreadyAdded then
-		local color = string.format("%2x%2x%2x",settings.TextColor.r*0xff, settings.TextColor.g*0xff, settings.TextColor.b*0xff)
+		local color = string.format("%02x%02x%02x",settings.TextColor.r*0xff, settings.TextColor.g*0xff, settings.TextColor.b*0xff)
 		GameTooltip:AddLine("|cff"..color..tostring(line))
 	end
 end
@@ -255,7 +249,7 @@ local function setHooks()
 
 		if settings.Options[4] then
 			local name, icon, count, ID = UnitBuff(unit , num )
-			addId(ID) -- Doesn't work
+			addId(ID)
 		end
 	end
 
@@ -265,7 +259,7 @@ local function setHooks()
 
 		if settings.Options[4] then
 			local name, icon, count, ID = UnitDebuff(unit , num )
-			-- addId(ID) -- Doesn't work
+			addId(ID)
 		end
 	end
 
@@ -293,8 +287,8 @@ local function setHooks()
 		Orig_GameTooltipSetItemMall(self, id)
 
 		if settings.Options[6] then
-			local link = GetItemMallLink(id)
-			addLine("ID: "..getLinkId(link).."  GUID: "..id)
+			local item = getLinkId(GetItemMallLink(id))
+			addLine((item and "ID: "..item.."  " or "").."GUID: "..tostring(id))
 		end
 	end
 
@@ -348,21 +342,27 @@ end
 
 -- Returns a table of ids that match a given name
 function GetNameIds(_name)
-	if NameTable and NameTable[_name] then
-		return NameTable[_name]
-	elseif scanIndex then
-		return {"Still scanning..."}
+	me.StartScan() -- "Unit" Ids can be switched off
+	local ids = NameTable and NameTable[_name]
+	if type(ids) == "number" then
+		ids = {ids}
+		NameTable[_name] = ids
 	end
+	if not ids and scanId then
+		ids = {"Still scanning..."}
+	end
+	return ids
 end
 
 -- Returns the name of a given id
-function GetIdName(_id)
-	if IdTable and IdTable[_id] then
-		return IdTable[_id]
-	elseif scanIndex then
-		return {"Still scanning..."}
+local function idName(_id)
+	local key = "Sys"..tostring(_id).."_name"
+	local name = TEXT(key)
+	if name ~= key then
+		return name
 	end
 end
+GetIdName = idName
 
 --=====  'ME' TRIGGERED FUNCTIONS  =====--
 
@@ -385,26 +385,24 @@ function me.ToggleVisible()
 end
 
 -- Unit mouseover function. Called by pbinfo or local mouseover event handler.
+local lastName, lastLines -- the unit shown last and its lines, so they aren't put together again for every refresh
 function me:MouseOverUnit()
 	if settings.Options[1] then
 		local name = UnitName("mouseover");
-		if name then
+		if name and (name ~= lastName or scanId) then
+			lastName, lastLines = name, nil
 			local ids = GetNameIds(name)
 			if ids then
 				local cols = math.min(4,math.ceil(#ids/20))
 				local tmpIds = {}
 				for k= 1,#ids,cols do
-					local tmp = ids[k]
-					for i = k+1, k + cols-1 do
-						if ids[i] then
-							tmp = tmp .. " " .. ids[i]
-						end
-					end
-					table.insert(tmpIds,tmp)
+					table.insert(tmpIds,table.concat(ids," ",k,math.min(k+cols-1,#ids)))
 				end
-				tmpIds = table.concat(tmpIds,"\n")
-				addId(tmpIds)
+				lastLines = "ID: "..table.concat(tmpIds,"\n")
 			end
+		end
+		if name and lastLines then
+			addLine(lastLines)
 		end
 	end
 end
@@ -415,69 +413,46 @@ function me:OnLoad(this)
 	this:RegisterEvent("VARIABLES_LOADED");
 end
 
--- OnUpdate handler
+-- OnUpdate handler, only while a scan runs
 function me.OnUpdate(this)
 	-- Scans 'numberUpdatedAtATime' ids at a time so it doesn't freeze the screen.
-	if scanIndex and scanTable then
-		local scanTo = scanIndex + numberUpdatedAtATime
-		if scanTo > #scanTable then
-			scanTo = #scanTable
-		end
-		local id, t1, t2
-		for i = scanIndex, scanTo do
-			id = scanTable[i]
-			t1 = "Sys"..id.."_name"
-			t2 = TEXT(t1)
-			if t1~=t2 then
-				IdTable[id] = t2
-				if NameTable[t2] == nil then
-					NameTable[t2] = {id}
-				else
-					table.insert(NameTable[t2],id)
-				end
+	for _ = 1, numberUpdatedAtATime do
+		local name = idName(scanId)
+		if name then
+			local known = NameTable[name]
+			if known == nil then
+				NameTable[name] = scanId
+			elseif type(known) == "table" then
+				table.insert(known,scanId)
+			else
+				NameTable[name] = {known,scanId}
 			end
 		end
-		if scanTo == #scanTable then -- Scan finished
-			-- Print message
-			local msg = string.format("TooltipIds Id update complete in %.1fs",GetTime() - StartTime)
-			SendSystemChat(msg)
-			-- Reset values
-			scanIndex = nil
-			scanTable = nil
-			me.UpdateFrame:Hide() -- Stops the scanning
-			-- Check that that id range hasn't gone out of bounds
-			for k,v in pairs(ranges) do
-				if IdTable[v.to] then
-					local msg = string.format("TooltipIds: Id range ending in %d needs to be updated.",v.to)
-					SendSystemChat(msg)
-				end
+		if scanId < ranges[scanRange].to then
+			scanId = scanId + 1
+		else
+			if name then -- The last id of a range isn't expected to be in use
+				local msg = string.format("TooltipIds: Id range ending in %d needs to be updated.",scanId)
+				SendSystemChat(msg)
 			end
-			return
+			scanRange = scanRange + 1
+			scanId = ranges[scanRange] and ranges[scanRange].from
+			if not scanId then -- Scan finished
+				local msg = string.format("TooltipIds Id update complete in %.1fs",GetTime() - StartTime)
+				SendSystemChat(msg)
+				me.UnitNames = NameTable
+				lastName = nil -- "Still scanning..." may be shown for it
+				me.UpdateFrame:Hide() -- Stops the scanning
+				return
+			end
 		end
-		scanIndex = scanIndex + numberUpdatedAtATime + 1
 	end
 end
 
 -- Event handler
 function me:OnEvent(frame, event, arg1, arg2)
 	if event == "VARIABLES_LOADED" then
-		-- Check variables
-		if _G[me.Strings.AddonName.."_Settings"] == nil then
-			_G[me.Strings.AddonName.."_Settings"] = {}
-		end
-		settings = _G[me.Strings.AddonName.."_Settings"]
-		--local checksettings
-		local function checksettings(_settings,_defaults)
-			for k,v in pairs(_defaults) do
-				if _settings[k] == nil then
-					_settings[k] = v
-				elseif type(v) == "table" then
-					checksettings(_settings[k],v)
-				end
-			end
-		end
-		checksettings(settings,me.DefaultSettings)
-
+		me.GetSettings()
 		SaveVariables(me.Strings.AddonName.."_Settings")
 
 		-- Turned off in Cherry's Kit: no hooks, no scanning.
@@ -521,19 +496,21 @@ function me:OnEvent(frame, event, arg1, arg2)
 				me.MouseOverUnit();
 			end
 			remember(pbInfo.Tooltip.Scripts, "OnUpdate", "pbInfo.OnUpdate")
-		else
-			frame:RegisterEvent("UPDATE_MOUSEOVER_UNIT");
 		end
+		frame:RegisterEvent("UPDATE_MOUSEOVER_UNIT");
 
 		setupAddonManagerMiniButton()
 
-	elseif event == "UPDATE_MOUSEOVER_UNIT" then
-		me.MouseOverUnit()
-	end
+		if settings.Options[1] then
+			me.StartScan()
+		end
 
-	-- Uses the update event to collect the ids and names
-	startIdScan()
-	me.UpdateFrame:Show() -- Starts the updates for scanning.
+	elseif event == "UPDATE_MOUSEOVER_UNIT" then
+		-- pbInfo rebuilds the tooltip on the same event and then calls MouseOverUnit itself, unless it is switched off.
+		if not (pbInfo and type(pbInfoSettings) == "table" and pbInfoSettings["ENABLE"]) then
+			me.MouseOverUnit()
+		end
+	end
 end
 
 -- Option OnClick handler

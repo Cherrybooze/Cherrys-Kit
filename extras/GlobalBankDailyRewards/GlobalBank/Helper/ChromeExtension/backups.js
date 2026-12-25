@@ -87,7 +87,8 @@ const GBBackups = (() => {
     function who() { return overview?.characters.find(entry => entry.name === character) || (character ? {name: character, macros: []} : null); }
     function slotMacro(index) { return who()?.macros.find(macro => macro.slot === index) || null; }
 
-    // Icons. A macro keeps a number. The bridge works out the game's own numbers from its files, and the higher ones come from Cherry's Info's lists.
+    // Icons. A macro keeps a number. The game's own icons are numbered from 0, in the order the bridge finds them in its files; the higher
+    // numbers come from Cherry's Info's lists, which count from 1.
     let iconInfo = null;
     const iconLists = new Map();
     const iconUrls = new Map();
@@ -103,7 +104,7 @@ const GBBackups = (() => {
     }
     async function iconPath(number) {
       const info = await askIconInfo();
-      if (number >= 1 && number <= info.stock.length) return info.stock[number - 1] || null;
+      if (number >= 0 && number < info.stock.length) return info.stock[number] || null;
       const text = String(number);
       if (text.length < 6 || !info.categories.some(category => category.code === text.slice(0, 5)) || Number(text.slice(0, 5)) >= 90000) return null;
       const list = await askIconList(text.slice(0, 5));
@@ -140,9 +141,9 @@ const GBBackups = (() => {
     // A square with the macro's picture, or its number until the picture is known
     function iconNode(number) {
       const image = el('img', {alt: '', hidden: true});
-      const label = el('span', {textContent: number > 0 ? String(number) : ''});
-      const node = el('span', {className: 'macro-icon', title: number > 0 ? `Icon ${number}` : ''}, image, label);
-      if (number > 0) iconPath(number).then(path => pictureForPath(image, label, path));
+      const label = el('span', {textContent: number >= 0 ? String(number) : ''});
+      const node = el('span', {className: 'macro-icon', title: number >= 0 ? `Icon ${number}` : ''}, image, label);
+      if (number >= 0) iconPath(number).then(path => pictureForPath(image, label, path));
       return node;
     }
 
@@ -377,7 +378,7 @@ const GBBackups = (() => {
       byId('macro-edit-name').value = macro?.name || '';
       byId('macro-edit-text').maxLength = Math.max(MAX_TEXT, macro?.text.length || 0);
       byId('macro-edit-text').value = macro?.text || '';
-      editIcon = macro && macro.icon > 0 ? macro.icon : 1;
+      editIcon = macro && macro.icon >= 0 ? macro.icon : 1;
       editGroups = [...(entry?.groups || [])];
       byId('macro-edit-new-group').value = '';
       const others = what.entry ? (holders.get(what.entry.id) || []) : [];
@@ -424,7 +425,7 @@ const GBBackups = (() => {
     async function pickerList() {
       if (!pickerCategory) {
         const info = await askIconInfo();
-        return info.stock.map((path, i) => ({number: i + 1, path}));
+        return info.stock.map((path, i) => ({number: i, path}));
       }
       const paths = await askIconList(pickerCategory);
       return paths.map((path, i) => ({number: Number(pickerCategory + (i + 1)), path: 'Interface/' + path}));
@@ -455,7 +456,7 @@ const GBBackups = (() => {
       const text = String(editIcon);
       const code = text.length >= 6 && info.categories.some(category => category.code === text.slice(0, 5)) ? text.slice(0, 5) : '';
       pick.value = pickerCategory = code;
-      pickerPage = Math.floor(((code ? Number(text.slice(5)) : editIcon) - 1) / ICONS_PER_PAGE);
+      pickerPage = Math.floor((code ? Number(text.slice(5)) - 1 : editIcon) / ICONS_PER_PAGE);
       byId('macro-icon-picker').hidden = false;
       await drawPicker();
     }
@@ -650,7 +651,7 @@ const GBBackups = (() => {
     }, {passive: false});
     byId('macro-icon-number').addEventListener('change', () => {
       const number = Number(byId('macro-icon-number').value);
-      if (Number.isInteger(number) && number > 0) { pickerIcon = number; drawPicker(); }
+      if (byId('macro-icon-number').value !== '' && Number.isInteger(number) && number >= 0) { pickerIcon = number; drawPicker(); }
     });
     byId('macro-icon-ok').addEventListener('click', () => {
       editIcon = pickerIcon;

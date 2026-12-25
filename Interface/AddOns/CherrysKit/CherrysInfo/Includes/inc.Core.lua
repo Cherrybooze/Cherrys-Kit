@@ -21,12 +21,13 @@ pbInfo = {
 	CharacterFrame = {},
 	Chat = {Scripts = {}},
 	ChatFrame = {Scripts = {}},
-	ChatLog = {Data = {Whispers = {}}, DB = {}, Scripts = {}},
+	ChatLog = {Data = {}, DB = {}, Timer = {}, Scripts = {}},
 	Tooltip = {Border = {}, Scripts = {}},
 	QuestTracker = {Scripts = {}}
 };
 pbInfo.ours = (previous and previous.ours) or setmetatable({}, {__mode = "k"});
 pbInfo.real = (previous and previous.real) or {};
+pbInfo.startedAt = (previous and previous.startedAt) or GetTime(); -- when the first character entered the world
 -- The game's own function for key: current, unless current is one of our old wrappers.
 function pbInfo.Original(key, current)
 	if (current ~= nil and pbInfo.ours[current]) then

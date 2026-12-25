@@ -100,7 +100,6 @@
 		</Frames>
 		<Scripts>
 			<OnLoad>zBagItem_OnLoad(this);</OnLoad>
-			<OnEvent>zBagItem_OnEvent(this,event);</OnEvent>
 			<OnClick>zBagItem_OnClick(this,key);</OnClick>
 			<OnDragStart>zBagItem_OnClick(this,"LBUTTON",1);</OnDragStart>
 			<OnReceiveDrag>zBagItem_OnClick(this,"LBUTTON",1);</OnReceiveDrag>
@@ -131,7 +130,6 @@
 		</Layers>	
 		<Scripts>
 			<OnLoad>zBagItem_OnLoad(this);</OnLoad>
-			<OnEvent>zBagItem_OnEvent(this,event);</OnEvent>
 			<OnClick>zBagItem_OnClick(this,key);</OnClick>
 			<OnDragStart>zBagItem_OnClick(this,"LBUTTON",1);</OnDragStart>
 			<OnReceiveDrag>zBagItem_OnClick(this,"LBUTTON",1);</OnReceiveDrag>

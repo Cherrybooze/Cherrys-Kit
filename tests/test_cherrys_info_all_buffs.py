@@ -202,8 +202,10 @@ class AllBuffsTests(unittest.TestCase):
         self.lua.execute('shift = true; CherrysQuests.AllBuffs.MouseDown("LBUTTON"); CherrysQuests.AllBuffs.MouseUp("LBUTTON")')
         self.assertEqual(self.eval("CherrysQuests.S().allBuffsX"), 700)
         self.assertEqual(self.eval("CInfoBuffs.anchor[1]"), "TOPLEFT")
-        self.lua.execute('CherrysQuests.AllBuffs.Click(5, "RBUTTON")')  # the release after a drag is not a click
-        self.assertEqual(len(self.lua.globals().calls.cancel), 1)
+        # a right-click after that cancels again (the client runs OnClick before OnMouseUp)
+        self.lua.execute('CherrysQuests.AllBuffs.MouseDown("RBUTTON"); CherrysQuests.AllBuffs.Click(5, "RBUTTON"); '
+                         'CherrysQuests.AllBuffs.MouseUp("RBUTTON")')
+        self.assertEqual(self.eval("calls.cancel[2]"), 5)
 
     def test_turning_off_brings_the_game_frame_back(self):
         self.turn_on()

@@ -26,29 +26,6 @@ else
 end
 end
 
---yecho("zBagItem_Update");
-function zBagItem_Update(this)
-		local index,file,name,itemCount,locked,invalid = GetBagItemInfo(this:GetID());
-		this.index = index;
-		SetItemButtonTexture(this,file);
-		SetItemButtonCount(this,itemCount);
-		SetItemButtonLuminance(this,locked);
-end
-
---yecho("zBagItem_OnEvent");
-function zBagItem_OnEvent(this, event)
-	if (event=="BAG_ITEM_UPDATE") then
-		if (this:IsVisible() and this.index==arg1) then
-			zBagItem_Update(this);
-		end
-	elseif (event=="BAG_UPDATE_COOLDOWN") then
-		if (this:IsVisible()) then
-			local duration,remaining = GetBagItemCooldown(this.index);
-			CooldownFrame_SetTime(getglobal(this:GetName().."Cooldown"),duration,remaining);
-		end
-	end
-end
-
 --yecho("zBagItem_OnClick");
 function zBagItem_OnClick(this, button, ignoreShift)
 	if ( GarbageFrame:IsVisible() ) then
@@ -106,11 +83,14 @@ function zBagItem_OnClick(this, button, ignoreShift)
 		--yecho("rbutton");
 
 		if( IsAltKeyDown() ) then
-            if (zBag_VAR["allowaltrightclickdelete"] == 0) then
+            if (zBag_VAR["allowaltrightclickdelete"] ~= 1) then
 				yecho("Alt+Right click quick delete disabled in setup");
 			else
-				PickupBagItem(this.index);
-				DeleteCursorItem();
+				-- Cherry's Kit: never something that was on the cursor before the click
+				if (not CursorHasItem()) then
+					PickupBagItem(this.index);
+					DeleteCursorItem();
+				end
 				return;
 			end
         end
@@ -141,8 +121,7 @@ end
 
 --yecho("zBagItem_OnLoad");
 function zBagItem_OnLoad(this)
-	this:RegisterEvent("BAG_ITEM_UPDATE");
-	this:RegisterEvent("BAG_UPDATE_COOLDOWN");
+	-- Cherry's Kit: no events here, zBagKitUI.lua keeps the open windows up to date (K.OnEvent)
 	this:RegisterForClicks("LeftButton", "RightButton");
 	this.display=true;
 end
@@ -202,7 +181,7 @@ function zEqItem_OnEvent(this,event,arg1,arg2)
 			zEqItem_Update(this);
 		end
 	elseif (event=="EQUIPMENT_UPDATE_COOLDOWN") then
-		if (this:IsVisible()) then
+		if (zBag:IsVisible() and this:IsVisible()) then -- a slot of the closed window counts as visible, too
 			local duration,remaining = GetEquipItemCooldown(this:GetID());
 			local cooldown = getglobal(this:GetName().."Cooldown");
 			if (cooldown) then

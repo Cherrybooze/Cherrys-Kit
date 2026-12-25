@@ -72,7 +72,7 @@ class StackSplitTests(unittest.TestCase):
           function DrawBankItem() end
           function ItemPreviewFrame_SetItemLink(_,link) previewed[#previewed+1]=link end
           function HideUIPanel(w) w:Hide() end
-          zBagKit={version="fixture",Label=function() end,IsOneBag=function() return true end}
+          zBagKit={version="fixture",Label=function() end,IsOneBag=function() return true end,BagsChanged=function() zBag_Update() end}
         ''')
         for filename in ("zBagTmpl.lua", "zBagB.lua", "zBag.lua"):
             self.lua.execute((SOURCE / filename).read_text(encoding="utf-8-sig"), name=filename)

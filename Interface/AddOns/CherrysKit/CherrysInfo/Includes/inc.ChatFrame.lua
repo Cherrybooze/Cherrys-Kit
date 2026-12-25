@@ -4,8 +4,27 @@ pbInfo - Includes/inc.ChatFrame.lua
 	by p.b. a.k.a. novayuna
 	released under the Creative Commons License By-Nc-Sa: http://creativecommons.org/licenses/by-nc-sa/3.0/-
 ]]
+-- Cherry's Kit: "[12:34:56] " for lines printed now, made once per second. nil while the time is unknown (pbDate).
+local stamp, stampSecond, stampFormat;
+function pbInfo.ChatFrame.TimeStamp()
+	local utc = type(CherrysClock) == "table" and type(CherrysClock.UTC) == "function" and CherrysClock.UTC();
+	if (not utc) then
+		return nil;
+	end;
+	local second, format = math.floor(utc), pbInfoSettings["TimeStampFormat"];
+	if (second ~= stampSecond or format ~= stampFormat) then
+		stampSecond, stampFormat = second, format;
+		stamp = pbDate("[|cffffffff" .. string.gsub(format, ":", "|r:|cffffffff") .. "|r] ");
+		stamp = stamp and stamp:lower();
+	end;
+	return stamp;
+end;
+
 function pbInfo.ChatFrame.AddMessage(this, message, r, g, b)
 -- Info: maybe use AskPlayerInfo() for player information
+	if (pbInfoSettings["ENABLE"] == false) then
+		return this:pbInfoChatFrame_OriginalAddMessage(message, r, g, b);
+	end;
 	if (not pbIsEmpty(message) and type(message) ~= "nil") then
 		message = tostring(message);
 		if (pbInfoSettings["CHATFRAMEHIDEXPTP"] and
@@ -46,7 +65,7 @@ function pbInfo.ChatFrame.AddMessage(this, message, r, g, b)
 		end;
 		if (pbInfoSettings["CHATFRAMESHOWPLAYERINFO"]) then
 			local main, sub = "|cffffffff--|r", "|cffffffff--|r";
-			name = message:match("|Hplayer:.-|h%[(.-)%]|h");
+			local name = message:match("|Hplayer:.-|h%[(.-)%]|h");
 			if (not pbIsEmpty(name)) then
 				if (type(pbInfo.PlayerDB.Players[pbInfo.RealmName][name]) == "table") then
 					local player = pbInfo.PlayerDB.Players[pbInfo.RealmName][name];
@@ -65,9 +84,8 @@ function pbInfo.ChatFrame.AddMessage(this, message, r, g, b)
 			and not (pbInfoSettings["TIMESTAMPNOTINCOMBATLOG"]
 				and this:GetID() == 2
 			)
-			and os and os.date
 		) then
-			message = os.date("[|cffffffff" .. pbInfoSettings["TimeStampFormat"]:gsub(":", "|r:|cffffffff") .. "|r] "):lower() .. message;
+			message = (pbInfo.ChatFrame.TimeStamp() or "") .. message;
 		end;
 		this:pbInfoChatFrame_OriginalAddMessage(message, r, g, b);
 	end;

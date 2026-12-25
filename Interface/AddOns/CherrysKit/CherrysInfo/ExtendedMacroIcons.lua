@@ -2,7 +2,7 @@
 -- Original addon by Amurilon (2.15, 2018). Cleaned up for Cherry's Kit by Cherry.
 --
 -- How it works: a macro stores its icon as a number, and the game only knows its own icons
--- (1 to GetNumMacroIcons()). Extra icons get numbers no stock icon uses: a category code from
+-- (0 to GetNumMacroIcons() - 1). Extra icons get numbers no stock icon uses: a category code from
 -- Categories.lua followed by the icon's place in that category's list (10000 and 12 make 1000012).
 -- GetMacroIconInfo and GetActionInfo are wrapped so those numbers become pictures again, in this
 -- window, on the action bars and in any other addon that asks.
@@ -10,7 +10,7 @@
 CherrysEMI = CherrysEMI or {}
 local EMI = CherrysEMI
 
-EMI.version = "3.1.1"
+EMI.version = "3.1.2"
 EMI.MAX_MACROS = 56
 EMI.MACRO_COLUMNS = 7
 EMI.ICON_COLUMNS = 9
@@ -71,6 +71,7 @@ end
 
 -- A category's list file is read the first time something asks for category.paths (the icon
 -- picker, or a macro using one of its icons), not at login: the lists are 500 KB together.
+-- ReleaseLists lets go of them again.
 local lazyPaths = {
   __index = function(category, key)
     if key ~= "paths" then
@@ -101,6 +102,16 @@ function EMI.LoadIcons()
   end
 end
 
+-- Lets go of the icon lists, unless the macro window still uses them.
+function EMI.ReleaseLists()
+  if CEMI_MacroFrame and CEMI_MacroFrame:IsVisible() then
+    return
+  end
+  for _, category in ipairs(EMI.categories) do
+    category.paths = nil
+  end
+end
+
 -- Number of the game's own icons. Never wrapped, so other addons always get the real count.
 function EMI.StockCount()
   return tonumber(GetNumMacroIcons and GetNumMacroIcons()) or 0
@@ -117,7 +128,7 @@ end
 function EMI.IconNumber(cat, index)
   local category = EMI.categories[cat]
   if not category or not category.code then
-    return index
+    return index - 1 -- the game counts its own from 0
   end
   return tonumber(category.code .. index)
 end
@@ -165,41 +176,52 @@ function EMI.ExtendedTexture(icon)
   return EMI.BasePath() .. path
 end
 
--- Icon number of the macro called name, if it uses an extended icon.
--- The name-to-icon map is rebuilt when the macro list changes, not on every lookup.
-local macroIconCache = nil
-function EMI.MacroIconByName(name)
-  if macroIconCache == nil then
-    macroIconCache = {}
+-- Picture of the macro called name, if it uses an extended icon.
+-- The pictures are looked up when the macro list changes, not every time an action bar asks. In the first minute they
+-- are looked up again every few seconds while there are none: the game may still be loading the macros.
+local macroPictures, lookAgain = nil, nil
+function EMI.MacroPicture(name)
+  if macroPictures == nil or (lookAgain and GetTime() >= lookAgain) then
+    macroPictures, lookAgain = {}, nil
     for i = 1, EMI.MAX_MACROS do
       local icon, macroName = GetMacroInfo(i)
       if macroName and macroName ~= "" and EMI.IsExtended(icon) then
-        macroIconCache[macroName] = icon
+        macroPictures[macroName] = EMI.ExtendedTexture(icon)
       end
     end
+    if next(macroPictures) then
+      EMI.ReleaseLists()
+    elseif EMI.startedAt and GetTime() - EMI.startedAt < 60 then
+      lookAgain = GetTime() + 5
+    end
   end
-  return macroIconCache[name]
+  return macroPictures[name]
 end
 
 -- A macro with an extended icon comes back from the game with the default icon; swap in ours.
+local isDefaultIcon = {} -- [path, as the game writes it] = whether it is the default icon
 local function fixActionIcon(path, name, ...)
-  if name and name ~= "" and type(path) == "string"
-      and string.lower(string.gsub(path, "\\", "/")) == EMI.DEFAULT_ICON_PATH then
-    local icon = EMI.MacroIconByName(name)
-    if icon then
-      path = EMI.ExtendedTexture(icon)
+  if name and name ~= "" and type(path) == "string" then
+    if isDefaultIcon[path] == nil then
+      isDefaultIcon[path] = string.lower(string.gsub(path, "\\", "/")) == EMI.DEFAULT_ICON_PATH
+    end
+    if isDefaultIcon[path] then
+      path = EMI.MacroPicture(name) or path
     end
   end
   return path, name, ...
 end
 
 -- Replaces the global function name with make(original). Does nothing when the function is
--- missing, and keeps the existing wrapper when it is already ours (files run again on Reload UI).
+-- missing. Our own wrapper from before Reload UI makes way for a new one, so an updated file is used at once.
 local function hook(name, make)
   local current = _G[name]
   local entry = CherrysEMI_Hooks[name]
-  if type(current) ~= "function" or (entry and entry.wrapper == current) then
+  if type(current) ~= "function" then
     return
+  end
+  if entry and entry.wrapper == current then
+    current = entry.original
   end
   entry = { original = current }
   entry.wrapper = make(current)
@@ -238,7 +260,7 @@ function EMI.RestoreHooks()
     end
   end
   CherrysEMI_Hooks = {}
-  macroIconCache = nil
+  macroPictures = nil
   if MacroFrame == CEMI_MacroFrame and EMI.originalMacroFrame then
     MacroFrame = EMI.originalMacroFrame
     EMI.originalMacroFrame = nil
@@ -276,7 +298,7 @@ function EMI.SelectedMacro()
 end
 
 function EMI.UpdateMacros()
-  macroIconCache = nil
+  macroPictures = nil
   for i = 1, EMI.MAX_MACROS do
     local button = child("CEMI_MacroButton" .. i)
     local label = child("CEMI_MacroButton" .. i .. "Name")
@@ -300,6 +322,7 @@ function EMI.UpdateMacros()
     CEMI_MacroEditButton:SetText(TEXT("MACRO_CREATE"))
     CEMI_MacroResetButton:Disable()
   end
+  EMI.ReleaseLists()
 end
 
 function EMI.MacroButton_OnClick(this)
@@ -331,19 +354,34 @@ function EMI.Toggle()
   end
 end
 
+-- A macro's own text, shown as it's written instead of as the colours and links it may hold.
+local function shownText(text)
+  return (string.gsub(text, "|", "||"))
+end
+
+-- What the open questions are about: another macro may be selected by the time one is answered. %s is filled in by the
+-- game from what StaticPopup_Show gets, so a % in a macro's name does no harm.
+local asked = { reset = nil, slot = nil, macro = nil }
+
 StaticPopupDialogs = StaticPopupDialogs or {}
 StaticPopupDialogs["CEMI_MACRO_RESET_CONFIRM"] = {
-  text = TEXT and TEXT("MACRO_RESET_CONFIRM") or "Delete this macro?",
+  text = (TEXT and TEXT("MACRO_RESET_CONFIRM") or "Delete this macro?") .. "\n%s",
   button1 = TEXT and TEXT("OKAY") or "OK",
   button2 = TEXT and TEXT("CANCEL") or "Cancel",
   OnAccept = function()
-    EditMacro(EMI.SelectedMacro())
+    EditMacro(asked.reset)
     EMI.UpdateMacros()
   end,
   timeout = 0,
   whileDead = 1,
   hideOnEscape = 1,
 }
+
+function EMI.AskReset()
+  asked.reset = EMI.SelectedMacro()
+  local _, name = GetMacroInfo(asked.reset)
+  StaticPopup_Show("CEMI_MACRO_RESET_CONFIRM", asked.reset .. ((name and name ~= "") and ": " .. shownText(name) or ""))
+end
 
 ---------------------------------------------------------------------------
 -- Edit window (name, icon, text)
@@ -452,7 +490,7 @@ function EMI.Picker_OnShow()
   if cat then
     EMI.ShowCategory(cat, index)
   else
-    EMI.ShowCategory(1, tonumber(picker.icon))
+    EMI.ShowCategory(1, tonumber(picker.icon) + 1)
   end
 end
 
@@ -528,11 +566,6 @@ local import = { macros = {}, groups = {}, shown = {}, group = 0, search = "", o
 
 local function importLower(text)
   return string.lower(tostring(text or ""))
-end
-
--- A macro's own text, shown as it's written instead of as the colours and links it may hold.
-local function shownText(text)
-  return (string.gsub(text, "|", "||"))
 end
 
 local function macroLabel(macro)
@@ -773,13 +806,11 @@ function EMI.ImportInto(slot, macro)
 end
 
 StaticPopupDialogs["CEMI_MACRO_IMPORT_CONFIRM"] = {
-  text = "Replace this macro?",
+  text = "Replace macro %s?",
   button1 = TEXT and TEXT("OKAY") or "OK",
   button2 = TEXT and TEXT("CANCEL") or "Cancel",
   OnAccept = function()
-    if import.selected then
-      EMI.ImportInto(EMI.SelectedMacro(), import.selected)
-    end
+    EMI.ImportInto(asked.slot, asked.macro)
   end,
   timeout = 0,
   whileDead = 1,
@@ -793,8 +824,8 @@ function EMI.ImportSelected()
   end
   local slot = EMI.SelectedMacro()
   if HasMacro(slot) then
-    StaticPopupDialogs["CEMI_MACRO_IMPORT_CONFIRM"].text = "Replace macro " .. slot .. " with " .. shownText(macroLabel(macro)) .. "?"
-    StaticPopup_Show("CEMI_MACRO_IMPORT_CONFIRM")
+    asked.slot, asked.macro = slot, macro
+    StaticPopup_Show("CEMI_MACRO_IMPORT_CONFIRM", slot .. " with " .. shownText(macroLabel(macro)))
   else
     EMI.ImportInto(slot, macro)
   end
@@ -821,6 +852,8 @@ function EMI.Start()
     return
   end
   EMI.active = true
+  EMI.startedAt = GetTime()
+  macroPictures = nil
   EMI.LoadIcons()
   EMI.InstallHooks()
   -- The game's macro button and key open this window instead of the stock one.
@@ -864,11 +897,13 @@ function EMI.Probe()
   local loaded, icons, empty = 0, 0, {}
   for _, c in ipairs(EMI.categories) do
     if c.code then
+      local kept = rawget(c, "paths")
       loaded = loaded + 1
       icons = icons + #c.paths
       if #c.paths == 0 then
         empty[#empty + 1] = c.name
       end
+      c.paths = kept
     end
   end
   add("categories loaded " .. loaded .. " of " .. #(EMI.CATEGORIES or {}) .. ", extra icons " .. icons
@@ -913,6 +948,7 @@ function EMI.Probe()
   local ok, slot = pcall(GetBagItemInfo, 1)
   add("GetBagItemInfo(1) = " .. tostring(ok and slot or ("error " .. tostring(slot))))
   add("arrow pictures: " .. EMI.BasePath() .. "gfx/arrowleft.png (look: are the < > arrows above the icons visible?)")
+  EMI.ReleaseLists()
   return lines
 end
 

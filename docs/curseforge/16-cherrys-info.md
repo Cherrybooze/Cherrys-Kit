@@ -7,7 +7,7 @@
 > **Alone or in the full kit:** installed alone, with just the hub, everything on this page works except the parts below. Each needs the addon named, and is missing until you install that addon too, or the full kit:
 > - **rom weakauras:** rom weakauras' fonts for the quest tracker; its triggers and icon picker can use the mob information and macro icon categories from here
 > - **Cherry's Chat:** class colours in chat from its player list
-> - **Global Bank:** the macro window's Import button lists its macro library
+> - **Global Bank:** the macro window's Import button lists its macro library, and chat timestamps and the clock tooltip get the real time from its Chrome extension
 >
 > **Original addons:** pbInfo v0.60 by p.b. a.k.a. novayuna, later odie2, PortraitHP v2019.07.14 by Nonante@Nuada, TooltipIds 1.0b3 by Rock5 and ExtendedMacroIcons 2.15 by Amurilon. If any of `Interface\AddOns\pbInfo`, `Interface\AddOns\PortraitHP`, `Interface\AddOns\TooltipIds`, `Interface\AddOns\ExtendedMacroIcons`, `Interface\AddOns\CherrysQuests` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
 
@@ -17,7 +17,7 @@ Cherry's Info brings together five addons that used to be separate downloads: Ch
 
 ## Recent changes
 
-- **1.0.5**: `/mobinfo` works (its file didn't load), a material's count in tooltips follows your bags, the quest tracker's map pin has its picture, and the Portuguese texts load.
+- **1.0.5**: whisper windows bring back the whole talk, in order and with your own lines. Chat timestamps and the clock tooltip work, with the time from the Global Bank for RoM Chrome extension. Health bars over heads show real numbers (`1234 / 5678`). Tooltips are put together only when something changes, and their quest lines work for (Group) and (Raid) quests too. Debuffs show their ID, a right click cancels the right buff, `/cq track` finds a name however you write its capitals, `/mobinfo` works, and the macro window shows all of the game's icons.
 - **1.0.4**: **Show all client buffs and debuffs** on the Target & World tab hides the game's buff icons, which stop at a fixed number, and shows every buff and debuff the game holds on you, up to 96, with times, stacks, tooltips and right-click to cancel. Shift+drag moves them; hidden effects can be shown too.
 - **1.0.3**: it no longer saves the names of the game's macro icons, because the Global Bank page works them out itself.
 - **1.0.2**: the macro window has an Import button, which lists Global Bank's macro library with a search bar for names and groups.
@@ -40,10 +40,10 @@ Changes apply at once, except the Extended Macro Icons tick, which applies after
 - **ID numbers** on units, items, skills, buffs and debuffs, titles, the item shop, stores, guild items and quests. Handy for tracking a buff by its ID in rom weakauras, and nothing gets printed to chat.
 - **Target health**: your target's health percent right on its portrait, and nothing when you have no target.
 - **Cast bar**: show the cast time, move it, or hide the game's bar so rom weakauras' "My cast" aura takes its place. Hidden by default.
-- **Health bars over heads**: real numbers and colour.
-- **Chat**: take out channel titles, XP and TP, debt and progress messages, add timestamps and players' class and level, and keep a number of lines per chat to look back on.
+- **Health bars over heads**: `1234 / 5678` instead of a percentage, for every kind of monster you have hovered or targeted once at full health, and in green to red if you like.
+- **Chat**: take out channel titles, XP and TP, debt and progress messages, add timestamps and players' class and level, and get back what was said before when you open a whisper window.
 - **About 10,500 more macro icons** in 58 categories. Edit a macro and click its icon, then switch category with the < > arrows. Your existing macros keep their icons, and the icon lists load on first use, for a faster loading screen.
-- **Auto repair** when you open a store, and a clock tooltip on the daylight icon.
+- **Auto repair** when you open a store, and a clock tooltip on the daylight icon. The game gives addons no clock, so this and the chat timestamps need the time from the Global Bank for RoM Chrome extension (starting Chrome once is enough).
 - Safe with Reload UI.
 
 Want the threat meter? Install **rom weakauras** and turn on its "Threat meter" aura.
@@ -56,7 +56,7 @@ Want the threat meter? Install **rom weakauras** and turn on its "Threat meter" 
 - `/cq`: the same window, on Quests
 - `/cq show`, `/cq hide`, `/cq lock`, `/cq unlock`, `/cq reset`: the quest tracker
 - `/cq npcs`: the NPCs Ctrl+click cycles through for each tracked quest
-- `/cq track <name>`: find an NPC by its exact name and track it
+- `/cq track <name>`: find an NPC by its name and track it
 - `/cq text 1`: the raw texts of the first tracked quest (for bug reports)
 - `/cq forget`: forget this character's NPC picks
 - `/emi`: open or close the macro window (the game's own macro button and key open it too)

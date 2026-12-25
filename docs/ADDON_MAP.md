@@ -63,7 +63,7 @@ One folder, loaded and controlled by the hub, keeps the kit simple to develop an
 - **ZShop:** ZShop's daily reminder gets the real time from the Chrome extension or helper
 - **Cherry's Bar:** Cherry's Bar's Clock gets the real time from the Chrome extension
 - **LogNextChar:** the character screen shows each character's gold and last save, the server screen shows the helper's status, and its list of your account's characters boxes them together on the page and fills in their servers
-- **Cherry's Info:** the macro window's Import button brings in macros from the page's library, and the page shows its extra macro icons
+- **Cherry's Info:** the macro window's Import button brings in macros from the page's library, the page shows its extra macro icons, and its chat timestamps get the real time from the Chrome extension
 
 ### Ultimate Mail Mod
 
@@ -91,7 +91,7 @@ One folder, loaded and controlled by the hub, keeps the kit simple to develop an
 
 - **rom weakauras:** rom weakauras' fonts for the quest tracker; its triggers and icon picker can use the mob information and macro icon categories from here
 - **Cherry's Chat:** class colours in chat from its player list
-- **Global Bank:** the macro window's Import button lists its macro library
+- **Global Bank:** the macro window's Import button lists its macro library, and chat timestamps and the clock tooltip get the real time from its Chrome extension
 
 ### Cherry's Grid
 

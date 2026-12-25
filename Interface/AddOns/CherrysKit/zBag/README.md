@@ -24,9 +24,21 @@ zBag 5.07 by adisadicul, updated for Cherry's Kit.
 
 ## Updated in 5.07-ck23
 
-**The Always/Never Sell list stays.** The game kept the list only in sessions where the quick sell window was opened, so it was gone after most logouts. It is saved every time now, and each character has its own: after a character change, a character without a list no longer starts with the last one's. When an item matches both an *Always Sell* and a *Never Sell* entry, it is not sold, whichever stands first. Simulated-client coverage only so far; it still needs an in-game check.
+**The Always/Never Sell list stays.** The game kept the list only in sessions where the quick sell window was opened, so it was gone after most logouts. It is saved every time now, and each character has its own: after a character change, a character without a list no longer starts with the last one's. When an item matches both an *Always Sell* and a *Never Sell* entry, it is not sold, whichever stands first.
+
+**Quick sell keeps what you told it to keep.** The *Don't sell if* options could miss an item with an extra line above its type, such as *Protected*, *Skill locked*, uses left or a time limit: its durability, level and type stayed unknown, so it was sold. zBag now reads tooltips with the game's own words, in every language. The *Legendary Rarity* box holds for everything rarer, too. *Ignore Don't Sell Options* no longer sells what is on your *Never Sell* list. Bags that the window doesn't show are left alone, and quick sell waits until a sort is done. Opening the quick sell window no longer changes the numbers in it, and names with a *%* work in the list.
+
+**Quick delete stays off until you tick it.** With *Share bag settings across characters* turned off, a character without settings of its own had no value for some of them, and Alt + right click deleted items although its box was empty. Every setting has a value from the start now, and quick delete never takes what hung on your cursor before the click.
+
+**Sorting leaves no gap.** In full bags, a sort could put two single pieces of the same item together on the way, which left an empty slot between the sorted items. Saving the sort options while a sort runs no longer starts a second one next to it, and the option lists show what you chose.
+
+**Lighter in combat and while looting.** Every skill you used made up to 540 item slots look up their cooldown, even with all bags closed, and every looted item drew the open bags once or twice. Now only open bags follow cooldowns, and changes that come together are drawn once.
+
+**`/zb` opens the settings**, as this page says; it did nothing before. All three settings windows show the version.
 
 **Polish, Russian and Traditional Chinese.** The Polish and Chinese texts didn't load at all because of misplaced quotation marks, and the Russian ones missed two stat lines of the game's tooltips. All eight languages load with all their texts.
+
+All of this ran only in a simulated client so far. The in-game checks are SD3 to SD5 and Z8 to Z18 in [TESTING.md](https://github.com/Cherrybooze/Cherrys-Kit/blob/main/docs/TESTING.md).
 
 ## Updated in 5.07-ck22
 
@@ -100,7 +112,7 @@ Sorting retains the earlier pass-level rebuild reduction, the necessary rebuilds
 - **All bags window**: all six bags in one window that you can drag anywhere. "Reset bag positions" puts it, the Cherry's bags and the money box back.
 - **Hide default backpack** (optional, individual bags): B opens All bags instead.
 - **Money box** (optional): gold, diamonds and rubies in a small box of its own that stays on screen and can be dragged anywhere.
-- **Bag sorting** (BagSort) and the **quick-sell item filter** (based on Lootomatic).
+- **Bag sorting** by up to five rules (BagSort) and **quick sell** at a merchant, with *Always Sell* and *Never Sell* lists (based on Lootomatic): two buttons on the one-bag window (classic zBag). Shift + click on either opens its options.
 - Fixes zBag's old bug that left an empty row above the equipment when the last bag row was full.
 - Hover help on every option. Safe with Reload UI.
 - Works with **Global Bank**: its button sits just above the top right of zBag's one-bag window.
@@ -133,7 +145,7 @@ Write to **cherry** on the Runes of Magic Discord. Add the output of `/zb probe`
 
 - **zBag 5.07 by adisadicul** (also credited as jrmstuff), from rom.curseforge.com/projects/zbag. The zBag code has no licence statement, so its copyright stays with its authors and is not covered by the GPL.
 - **BagSearch 1.21 by Doc Saintly**, under **Creative Commons Attribution-NonCommercial-NoDerivs 3.0**. Included unchanged.
-- **Quick-sell item filter**, based on **Lootomatic by PetraAreon**, under **Creative Commons Attribution-NonCommercial-ShareAlike 3.0**. Cherry's changes to it (texture paths only) are under the same licence.
+- **Quick-sell item filter**, based on **Lootomatic by PetraAreon**, under **Creative Commons Attribution-NonCommercial-ShareAlike 3.0**. Cherry's changes to it are under the same licence.
 - **BagSort 1.05b and the Sol 1.34 library by Alleris** (no licence statement; copyright Alleris). **PocketMaid** (author not named in the files).
 - Cherry's additions (layouts, Cherry's bags, Auto pages, slot numbers, All bags window, money box, kit integration) are offered under the **GNU GPL v2**.
 - **Because of the NonCommercial licences above, zBag and Cherry's Kit must never be sold.**

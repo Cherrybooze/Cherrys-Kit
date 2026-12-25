@@ -86,26 +86,20 @@ function Bid.SortList(index)
 	if i == 6 or i == 7 then
 		table.sort(Bid.List.Items, AAH.Tools[Bid.SortFunc[i..Bid.SortMode]])
 	else
-		AAH.Tools.CurrentSortItem = Bid.SortItem[i]
-
-		if index > 0 then
-			table.sort(Bid.List.Items, AAH.Tools.SortLess)
-		else
-			table.sort(Bid.List.Items, AAH.Tools.SortMore)
-		end
+		AAH.Tools.SortList(Bid.List.Items, Bid.SortItem[i], index < 0)
 	end
 	Bid.DrawList()
 end
 
 function Bid.BidSelection(this)
 	if Bid.Selection then
-		AAH.Pay.PayAuction(Bid.List.Items[Bid.Selection], AAH.MoneyFrame.GetMoney(AAH_BidListBidMoneyInput), false, AAH.Pay.AuctionType.Bid)
+		AAH.Pay.PayAuction(Bid.Selection, AAH.MoneyFrame.GetMoney(AAH_BidListBidMoneyInput), false, AAH.Pay.AuctionType.Bid)
 	end
 end
 
 function Bid.BuySelection(this)
 	if Bid.Selection then
-		AAH.Pay.PayAuction(Bid.List.Items[Bid.Selection], 0, true, AAH.Pay.AuctionType.Bid)
+		AAH.Pay.PayAuction(Bid.Selection, 0, true, AAH.Pay.AuctionType.Bid)
 	end
 end
 
@@ -113,48 +107,28 @@ function AAH.Events.AUCTION_BUY_UPDATE(this)
 	AAH.Bid.ReadList()
 end
 
+local function readBid(i)
+	local row = {}
+	row.name, row.count, row.rarity, row.texture, row.level, row.leftTime, row.seller, row.status, row.moneyMode,
+		row.bidPrice, row.buyoutPrice = GetAuctionBidItemInfo(i)
+	if not row.name then
+		return nil
+	end
+	local itemid, amount = AAH.Tools.MoneyAuction(row.name)
+	if itemid then
+		row.itemid, row.count = itemid, amount
+	end
+	AAH.Browse.Cache_CalculatePPU(row)
+	return row
+end
+
 function Bid.ReadList()
-	Bid.List.maxNums = GetAuctionNumBidItems()
+	Bid.Rows = AAH.Tools.UpdateRows(Bid.Rows or {}, GetAuctionNumBidItems(), readBid) -- in the game's order
 	Bid.List.Items = {}
-	for i = 1, Bid.List.maxNums do
-		local name, count, rarity, texture, level, leftTime, seller, status, moneyMode, bidPrice, buyoutPrice = GetAuctionBidItemInfo(i)
-		local itemid
-		for _, id in pairs({200000, 200003}) do
-			local moneycount = name:gsub("%"..COMMA, ""):match("(%d*) "..TEXT("Sys"..id.."_name_plural").."$")
-			if moneycount then
-				count = tonumber(moneycount)
-				itemid = id
-			end
-		end
-
-		Bid.List.Items[i] = {
-			auctionid = i,
-			name = name,
-			rarity = rarity,
-			count = count,
-			texture = texture,
-			level = level,
-			leftTime = leftTime,
-			seller = seller,
-			status = status,
-			moneyMode = moneyMode,
-			bidPrice = bidPrice,
-			buyoutPrice = buyoutPrice,
-		}
-
-		if itemid == 200000 then
-			Bid.List.Items[i].bidppu = (count / bidPrice)
-			Bid.List.Items[i].buyppu = (count / buyoutPrice)
-		else
-			local white = AAH.Tools.GetWhiteValue(itemid)
-			Bid.List.Items[i].bidppu = (bidPrice / count) / white
-			Bid.List.Items[i].buyppu = (buyoutPrice / count) / white
-		end
+	for i, row in ipairs(Bid.Rows) do
+		Bid.List.Items[i] = row
 	end
-	if Bid.List.sortIndex then
-		Bid.SortList(Bid.List.sortIndex)
-	end
-	local maxValue = Bid.List.maxNums - Bid.DisplayedItems
+	local maxValue = #Bid.List.Items - Bid.DisplayedItems
 	if maxValue > 0 then
 		AAH_BidListScrollBar:SetMinMaxValues(0, maxValue)
 		AAH_BidListScrollBar:Show()
@@ -162,7 +136,11 @@ function Bid.ReadList()
 		AAH_BidListScrollBar:SetMinMaxValues(0, 0)
 		AAH_BidListScrollBar:Hide()
 	end
-	Bid.DrawList()
+	if Bid.List.sortIndex then
+		Bid.SortList(Bid.List.sortIndex)
+	else
+		Bid.DrawList()
+	end
 end
 
 function Bid.DrawList()
@@ -172,43 +150,22 @@ function Bid.DrawList()
 	for i = 1, Bid.DisplayedItems do
 		button = getglobal("AAH_BidListItem"..i)
 		info = Bid.List.Items[value + i]
+		button.index = value + i
 		if info then
-			button.index = value + i
 			buttonName = button:GetName()
-
-			local inversecoloring = false
-			local count = info.count
-			if info.name:gsub("%"..COMMA, ""):match("%d* "..TEXT("Sys200000_name_plural").."$") then
-				inversecoloring = true
-				count = 0
-			elseif info.name:gsub("%"..COMMA, ""):match("%d* "..TEXT("Sys200003_name_plural").."$") then
-				count = 0
-			end
 
 			getglobal(buttonName.."Name"):SetText(info.name)
 			getglobal(buttonName.."Name"):SetColor(GetItemQualityColor(info.rarity))
-			SetItemButtonCount(getglobal(buttonName.."Icon"), count)
+			SetItemButtonCount(getglobal(buttonName.."Icon"), info.itemid and 0 or info.count) -- a money auction's count is its amount
 			SetItemButtonTexture(getglobal(buttonName.."Icon"), info.texture)
 
 			getglobal(buttonName.."Level"):SetText(info.level)
 			getglobal(buttonName.."LeftTime"):SetText(AAH.Tools.LocalTimeString(info.leftTime))
 			getglobal(buttonName.."Seller"):SetText(info.seller)
 
-			if info.count > 0 and info.bidPrice > 0 then
-				getglobal(buttonName.."PPUBid"):SetText(AAH.Tools.FormatThousands(math.floor(info.bidppu)), 1, 1, 1)
-				if info.buyoutPrice > 0 then
-					getglobal(buttonName.."PPUBuy"):SetText(AAH.Tools.FormatThousands(math.floor(info.buyppu)), 1, 1, 1)
-				else
-					getglobal(buttonName.."PPUBuy"):SetText("", 1, 1, 1)
-				end
-			end
-
-            -- TODO: fix it
---~             local fixedName=info.name
---~ 			if AAH_SavedHistoryTable[fixedName] and AAH_SavedHistoryTable[fixedName].avg then
---~ 				AAH.Tools.GetAvgPriceColor(info.bidPrice / info.count, AAH_SavedHistoryTable[fixedName].avg, buttonName.."PPUBid", inversecoloring)
---~ 				AAH.Tools.GetAvgPriceColor(info.buyoutPrice / info.count, AAH_SavedHistoryTable[fixedName].avg, buttonName.."PPUBuy", inversecoloring)
---~ 			end
+			local priced = info.count > 0 and info.bidPrice > 0
+			getglobal(buttonName.."PPUBid"):SetText(priced and AAH.Tools.FormatThousands(math.floor(info.bidppu)) or "")
+			getglobal(buttonName.."PPUBuy"):SetText(priced and info.buyoutPrice > 0 and AAH.Tools.FormatThousands(math.floor(info.buyppu)) or "")
 
 			if info.status then
 				getglobal(buttonName.."Status"):SetText(AUCTION_HIGHEST_PRICE, 0, 1, 0)
@@ -233,8 +190,10 @@ function Bid.DrawList()
 end
 
 function Bid.List_IconClick(this,key)
+	local info = Bid.List.Items[this:GetParent().index]
+	if not info then return end
     if IsShiftKeyDown() and key == "LBUTTON" then
-        GameTooltip:SetAuctionBidItem(Bid.List.Items[this:GetParent().index].auctionid)
+        GameTooltip:SetAuctionBidItem(info.auctionid)
         local item = AAH.ItemLink.GetItemDataFromTooltip()
         if item then
             local itemLink = AAH.ItemLink.GenerateLink(item)
@@ -242,36 +201,43 @@ function Bid.List_IconClick(this,key)
         end
     end
 
-    Bid.Select(this:GetParent().index)
+    Bid.Select(info)
 end
 
-function Bid.Select(auctionid)
-	AAH_BidListBidButton:Disable()
-	AAH_BidListBuyoutButton:Disable()
-	AAH_BidListHistoryButton:Disable()
-	Bid.Selection = auctionid
+function Bid.ListItem_OnClick(this)
+	AAH_BidListBidMoneyInput.suggestFor = nil
+	Bid.Select(Bid.List.Items[this.index])
+end
 
+-- info is a row of Bid.List.Items; it stays selected until its auction is over. The buttons work
+-- only while the row can be seen.
+function Bid.Select(info)
+	if info and not info.auctionid then
+		info = nil
+	end
+	Bid.Selection = info
+	local visible
 	for i = 1, Bid.DisplayedItems do
-		getglobal("AAH_BidListItem"..i):UnlockHighlight()
+		local button = getglobal("AAH_BidListItem"..i)
+		if info and Bid.List.Items[button.index] == info then
+			button:LockHighlight()
+			visible = true
+		else
+			button:UnlockHighlight()
+		end
 	end
 
-	if auctionid then
-		local button = getglobal("AAH_BidListItem"..auctionid)
-		local info = Bid.List.Items[button.index]
+	AAH_BidListBidButton:Disable()
+	AAH_BidListBuyoutButton:Disable()
+	if visible then
+		AAH.MoneyFrame.SetMode(AAH_BidListBidMoneyInput, info.moneyMode)
+		AAH.MoneyFrame.Suggest(AAH_BidListBidMoneyInput, info, AAH.Tools.CalcBidPrice(info.bidPrice))
 
-		if info then
-			AAH.MoneyFrame.SetMode(AAH_BidListBidMoneyInput, info.moneyMode)
-			AAH.MoneyFrame.SetMoney(AAH_BidListBidMoneyInput, AAH.Tools.CalcBidPrice(info.bidPrice))
-
-			if not info.status then
-				AAH_BidListBidButton:Enable()
-			end
-			if info.buyoutPrice > 0 then
-				AAH_BidListBuyoutButton:Enable()
-			end
-			AAH_BidListHistoryButton:Enable()
-			button:LockHighlight()
+		if not info.status then
+			AAH_BidListBidButton:Enable()
+		end
+		if info.buyoutPrice > 0 then
+			AAH_BidListBuyoutButton:Enable()
 		end
 	end
 end
-

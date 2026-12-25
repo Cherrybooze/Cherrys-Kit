@@ -21,7 +21,7 @@ local K = zBagKit
 K.onebag, K.unhooked, K.remembered, K.loadedMode, K.events = nil, nil, nil, nil, nil
 K.cherryOpen, K.resizing, K.dragging = nil, nil, nil
 K.storageInitialized, K.storageShared = nil, nil
-K.hoverOwner, K.hoverButton = nil, nil
+K.hoverOwner, K.hoverButton, K.bagsDirty, K.cooldownsDirty = nil, nil, nil, nil
 
 K.version = "5.07-ck23"
 K.DEFAULT_SLOT_FONT_SIZE, K.MIN_SLOT_FONT_SIZE, K.MAX_SLOT_FONT_SIZE = 8, 6, 20
@@ -74,6 +74,27 @@ function K.OwnSellList()
   zBagQSItemFilter.owner = name
 end
 
+-- What each of zBag's settings is until the player changes it. Filled in whenever a copy comes into use: a character's
+-- own copy can be empty, and without these Alt + right click deleted items although its tick was off.
+K.DEFAULTS = {
+  bag3 = 1, bag4 = 0, bag5 = 0, bag6 = 0, alwaysshow = 0, showeq = 1, showback = 1, scale = 1,
+  highlighteven = 1, highlightitemquality = 1, bankreplace = 1, showitemshop = 1,
+  bank2 = 1, bank3 = 1, bank4 = 1, bank5 = 1, bank6 = 1, -- 6 is the item shop bank
+  bankrowitems = 10, bankshowback = 1, bankscale = 0.99, bankhighlighteven = 1, bankhighlightinspecting = 1,
+  bankopenwithbag = 0, allowaltrightclickdelete = 0, usebagsearch = 1,
+  quicksellstartslotnumber = 0, quicksellendslotnumber = 180, quickSellIgnoreOptions = 0,
+  dontQuickSellDurability = 0, dontQuickSellLevel = 0,
+  dontQuickSellRarity0 = 0, dontQuickSellRarity1 = 0, dontQuickSellRarity2 = 0,
+  dontQuickSellRarity3 = 0, dontQuickSellRarity4 = 0, dontQuickSellRarity5 = 0,
+  displayWackyBagIndex = 0, displayDebugMessages = 0,
+}
+
+function K.FillDefaults()
+  for key, value in pairs(K.DEFAULTS) do
+    if zBag_VAR[key] == nil then zBag_VAR[key] = value end
+  end
+end
+
 function K.SaveSettings()
   SaveVariables("zBag_SHARE")
   SaveVariables("zBag_SHARED")
@@ -99,6 +120,9 @@ function K.SetSharing(enabled)
     zBagBScaleSlider:SetValue(zBag_VAR["bankscale"] or 0.99)
     for i, slider in ipairs(sliders) do slider.loading = previous[i] end
   end
+  if zBagQuickSellConfigFrame and zBagQuickSellConfigFrame:IsVisible() then zBagQuickSellConfig_Load() end
+  if zBagDeveloperConfigFrame and zBagDeveloperConfigFrame:IsVisible() then zBagDeveloperConfig_Load() end
+  if K.ReloadStatColors then K.ReloadStatColors() end
   if zBag_SetItemShop then zBag_SetItemShop() end
   K.ApplyBankLayout()
   if K.ApplyMoney then K.ApplyMoney() end
@@ -117,6 +141,7 @@ function K.Freeze(event)
   if type(zBag_VAR) ~= "table" then
     zBag_VAR = {}
   end
+  K.FillDefaults()
   local var = zBag_VAR
   if K.onebag == nil then
     K.loadedMode = tostring(var["bagmode"]) .. " at " .. tostring(event or "load")

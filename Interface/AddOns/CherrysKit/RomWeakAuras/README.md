@@ -33,6 +33,7 @@ rom weakauras brings the idea of WoW's WeakAuras to Runes of Magic: build "auras
 - The four single bars (Mana, Rage, Focus, Energy) of older versions are replaced by the Upper and Lower bar when you update, as intended, if you left them as they were or only moved them.
 - The name filter of a *last cast* check works in the preview as you type it, not only after a save.
 - An aura without a colour of its own is no longer coloured again on every frame.
+- The icon picker's **Game icons** start with the game's first one; until now that one was missing and the last square showed the default icon. Cherry's Info's icon lists leave memory when you close the picker.
 
 ## Updated in 0.9.34
 

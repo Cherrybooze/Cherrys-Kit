@@ -15,7 +15,7 @@ function P.Categories()
   local list = {
     { name = "Game icons",
       count = function() return tonumber(safe(GetNumMacroIcons)) or 0 end,
-      icon = function(i) return safe(GetMacroIconInfo, i) end },
+      icon = function(i) return safe(GetMacroIconInfo, i - 1) end }, -- the game counts from 0
   }
   local emi = CherrysEMI
   if emi and emi.active and emi.Count and emi.ExtendedTexture and emi.IconNumber then
@@ -107,6 +107,7 @@ function P.Close(quiet)
   local wasOpen = P.open
   P.open = false
   if P.frame then RWA.Try(P.frame, "Hide") end
+  if wasOpen and CherrysEMI and CherrysEMI.ReleaseLists then CherrysEMI.ReleaseLists() end
   if wasOpen and not quiet and P.context and P.context.closed then
     P.context.closed()
   end

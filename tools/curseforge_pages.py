@@ -272,7 +272,8 @@ def main() -> None:
             print(f"Out of date: {path.relative_to(ROOT)}")
         sys.exit(1 if stale else 0)
     for path, text in updated_files().items():
-        crlf = path.exists() and b"\r\n" in path.read_bytes()
+        data = path.read_bytes() if path.exists() else b""
+        crlf = data.count(b"\r\n") * 2 > data.count(b"\n")  # one stray line must not turn the whole file
         path.write_text(text, encoding="utf-8", newline="\r\n" if crlf else "\n")
     print(f"Rewrote {len(stale)} files.")
 

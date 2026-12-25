@@ -152,7 +152,7 @@
 			<Button name="CEMI_MacroResetButton" inherits="UIPanelButtonTemplate" text="MACRO_RESET">
 				<Size><AbsDimension x="64" y="20"/></Size>
 				<Anchors><Anchor point="TOPLEFT" relativeTo="CEMI_MacroEditButton" relativePoint="TOPRIGHT"><Offset><AbsDimension x="4" y="0"/></Offset></Anchor></Anchors>
-				<Scripts><OnClick>StaticPopup_Show("CEMI_MACRO_RESET_CONFIRM")</OnClick></Scripts>
+				<Scripts><OnClick>CherrysEMI.AskReset()</OnClick></Scripts>
 			</Button>
 			<Button name="CEMI_MacroImportButton" inherits="UIPanelButtonTemplate" text="Import">
 				<Size><AbsDimension x="64" y="20"/></Size>
@@ -177,7 +177,7 @@
 			<OnLoad>CherrysEMI.MacroFrame_OnLoad(this)</OnLoad>
 			<OnEvent>if event == "MACROFRAME_UPDATE" then CherrysEMI.UpdateMacros() end</OnEvent>
 			<OnShow>CherrysEMI.UpdateMacros()</OnShow>
-			<OnHide>CEMI_MacroPopupFrame:Hide() CEMI_MacroImportFrame:Hide()</OnHide>
+			<OnHide>CEMI_MacroPopupFrame:Hide() CEMI_MacroImportFrame:Hide() CherrysEMI.ReleaseLists()</OnHide>
 		</Scripts>
 	</Frame>
 

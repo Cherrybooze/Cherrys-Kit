@@ -141,7 +141,7 @@
 		</Frames>
 		<Scripts>
 			<OnClick>
-				AAH.Bid.Select(this.index)
+				AAH.Bid.ListItem_OnClick(this)
 			</OnClick>
 			<OnMouseWheel>
 				UIPanelScrollBar_OnMouseWheel(AAH_BidListScrollBar, delta)

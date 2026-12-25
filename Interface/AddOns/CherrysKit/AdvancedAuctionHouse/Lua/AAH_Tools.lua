@@ -1,6 +1,4 @@
-local Tools={
-	CurrentSortItem = nil,
-}
+local Tools={}
 AAH.Tools=Tools
 
 function AAHDebug(msg)
@@ -17,7 +15,7 @@ function Tools.SortBidLess(item1, item2)
 end
 
 function Tools.SortBidMore(item1, item2)
-	return not Tools.SortBidLess(item1, item2)
+	return Tools.SortBidLess(item2, item1)
 end
 
 function Tools.SortBuyoutLess(item1, item2)
@@ -42,13 +40,8 @@ function Tools.SortBuyoutMore(item1, item2)
 end
 
 function Tools.SortBidPPULess(item1, item2)
-	local white1 = Tools.GetWhiteValue(item1.name)
-	local white2 = Tools.GetWhiteValue(item2.name)
-	local PPU1 = item1.bidppu or (item1.bidPrice / item1.count)
-	local PPU2 = item2.bidppu or (item2.bidPrice / item2.count)
-
-    local v1 = PPU1/white1
-    local v2 = PPU2/white2
+    local v1 = item1.bidppu or (item1.bidPrice / item1.count)
+    local v2 = item2.bidppu or (item2.bidPrice / item2.count)
     if v1==v2 then
         return item1.auctionid < item2.auctionid
     end
@@ -57,7 +50,7 @@ function Tools.SortBidPPULess(item1, item2)
 end
 
 function Tools.SortBidPPUMore(item1, item2)
-    return not Tools.SortBidPPULess(item1, item2)
+    return Tools.SortBidPPULess(item2, item1)
 end
 
 function Tools.SortBuyoutPPULess(item1, item2)
@@ -69,13 +62,8 @@ function Tools.SortBuyoutPPULess(item1, item2)
 	elseif item2.buyoutPrice == 0 then
 		return true
 	else
-		local white1 = Tools.GetWhiteValue(item1.name)
-		local white2 = Tools.GetWhiteValue(item2.name)
-		local PPU1 = item1.buyppu or (item1.buyoutPrice / item1.count)
-		local PPU2 = item2.buyppu or (item2.buyoutPrice / item2.count)
-
-        local v1 = PPU1/white1
-        local v2 = PPU2/white2
+        local v1 = item1.buyppu or (item1.buyoutPrice / item1.count)
+        local v2 = item2.buyppu or (item2.buyoutPrice / item2.count)
         if v1==v2 then
             return item1.auctionid < item2.auctionid
         end
@@ -88,56 +76,122 @@ function Tools.SortBuyoutPPUMore(item1, item2)
 	return Tools.SortBuyoutPPULess(item2, item1)
 end
 
-function Tools.SortLess(item1, item2)
-	if Tools.CurrentSortItem == "status" then
-		if item1[Tools.CurrentSortItem] == false and item2[Tools.CurrentSortItem] == true then
-			return true
-		else
-			return false
-		end
-	elseif Tools.CurrentSortItem == "seller" or Tools.CurrentSortItem == "bidder" then
-		return Tools.StringLower(item1[Tools.CurrentSortItem]) < Tools.StringLower(item2[Tools.CurrentSortItem])
-	elseif Tools.CurrentSortItem == "name" then
-		for _, id in pairs({200000, 200003}) do
-			local count1, name1 = item1[Tools.CurrentSortItem]:gsub("%"..COMMA, ""):match("(%d*) "..TEXT("Sys"..id.."_name_plural").."$")
-			local count2, name2 = item2[Tools.CurrentSortItem]:gsub("%"..COMMA, ""):match("(%d*) "..TEXT("Sys"..id.."_name_plural").."$")
-			if count1 and count2 then
-				return tonumber(count1) < tonumber(count2)
+-- Gold and diamond auctions are named after their amount ("1,500 gold"). Returns the item id
+-- (200000 gold, 200003 diamonds), the amount and the currency's name; nil for any other auction.
+local MONEY_NAMES = { -- item id, the game's text for these auctions, the item's own name
+	{ 200000, "SYS_GOLD", "Sys200000_name_plural" },
+	{ 200003, "SYS_MONEY_RUNE", "Sys200003_name_plural" },
+}
+function Tools.MoneyAuction(name)
+	name = string.gsub(name or "", "%"..COMMA, "")
+	for _, money in ipairs(MONEY_NAMES) do
+		for i = 2, 3 do
+			local currency = TEXT(money[i])
+			local length = string.len(currency) + 1
+			if string.sub(name, -length) == " "..currency then
+				local amount = string.match(string.sub(name, 1, -length - 1), "(%d+)$")
+				if amount then
+					return money[1], tonumber(amount), currency
+				end
 			end
 		end
-		return item1[Tools.CurrentSortItem]:gsub("%"..COMMA, "") < item2[Tools.CurrentSortItem]:gsub("%"..COMMA, "")
-	else
-		return item1[Tools.CurrentSortItem] < item2[Tools.CurrentSortItem]
 	end
+	return nil
 end
 
-function Tools.SortMore(item1, item2)
-	if Tools.CurrentSortItem == "status" then
-		if item1[Tools.CurrentSortItem] == true and item2[Tools.CurrentSortItem] == false then
-			return true
-		else
+-- The game's lists of the player's own bids and sales have no ids: an entry is its place. When one
+-- is sold or cancelled the later ones move up, and new ones come last. So the list just read is
+-- matched, in order, with the rows from before. Each auction keeps its row, and with that the
+-- selection and a question still open about it; a row whose auction is gone loses its auctionid.
+-- read(i) returns the i-th entry as a table (nil: nothing there).
+local IDENTITY = { "name", "count", "rarity", "level", "seller", "moneyMode", "buyoutPrice" }
+local function sameAuction(row1, row2)
+	for _, field in ipairs(IDENTITY) do
+		if row1[field] ~= row2[field] then
 			return false
 		end
-	elseif Tools.CurrentSortItem == "seller" or Tools.CurrentSortItem == "bidder" then
-		return Tools.StringLower(item1[Tools.CurrentSortItem]) > Tools.StringLower(item2[Tools.CurrentSortItem])
-	elseif Tools.CurrentSortItem == "name" then
-		for _, id in pairs({200000, 200003}) do
-			local count1, name1 = item1[Tools.CurrentSortItem]:gsub("%"..COMMA, ""):match("(%d*) "..TEXT("Sys"..id.."_name_plural").."$")
-			local count2, name2 = item2[Tools.CurrentSortItem]:gsub("%"..COMMA, ""):match("(%d*) "..TEXT("Sys"..id.."_name_plural").."$")
-			if count1 and count2 then
-				return tonumber(count1) > tonumber(count2)
-			end
-		end
-		return item1[Tools.CurrentSortItem]:gsub("%"..COMMA, "") > item2[Tools.CurrentSortItem]:gsub("%"..COMMA, "")
-	else
-		return item1[Tools.CurrentSortItem] > item2[Tools.CurrentSortItem]
 	end
+	return true
+end
+function Tools.UpdateRows(old, num, read)
+	for _, row in ipairs(old) do
+		row.auctionid = nil
+	end
+	local rows, from = {}, 1
+	for i = 1, num do
+		local row = read(i)
+		if row then
+			for k = from, #old do
+				local kept = old[k]
+				if sameAuction(kept, row) then
+					for field in pairs(kept) do kept[field] = nil end
+					for field, value in pairs(row) do kept[field] = value end
+					row, from = kept, k + 1
+					break
+				end
+			end
+			row.auctionid = i
+			table.insert(rows, row)
+		end
+	end
+	return rows
 end
 
+-- An auction the player wanted to pay for, look at or cancel is no longer there.
+function Tools.AuctionOver()
+	SendWarningMsg("This auction is over: sold or cancelled.")
+end
+
+-- What a row is sorted by: a text, then a number. Money auctions sort by currency, then amount.
+local function sortKey(row, field)
+	local value = row[field]
+	if type(value) == "string" then
+		if field == "name" then
+			local _, amount, currency = Tools.MoneyAuction(value)
+			if amount then
+				return Tools.StringLower(currency), amount
+			end
+			value = string.gsub(value, "%"..COMMA, "")
+		end
+		return Tools.StringLower(value), 0
+	elseif type(value) == "boolean" then
+		return "", value and 1 or 0
+	end
+	value = tonumber(value) or 0
+	return "", value == value and value or 0
+end
+
+-- Sorts a list by one field of its rows (down = highest first). The value of each row is worked out
+-- once, not once per comparison, and equal rows stay in the order they were in, so they do not
+-- change places each time the list is sorted again.
+function Tools.SortList(list, field, down)
+	local text, number, place = {}, {}, {}
+	for i, row in ipairs(list) do
+		text[row], number[row] = sortKey(row, field)
+		place[row] = i
+	end
+	table.sort(list, function(row1, row2)
+		local a, b = row1, row2
+		if down then a, b = row2, row1 end
+		if text[a] ~= text[b] then
+			return text[a] < text[b]
+		elseif number[a] ~= number[b] then
+			return number[a] < number[b]
+		end
+		return place[row1] < place[row2]
+	end)
+end
+
+-- The lowest bid the game takes on top of a price: 5 % more. It works that limit out with less
+-- precise numbers than Lua, so for large prices the limit can lie above the real 5 %; the part
+-- added here covers the difference (at most 1 in 8 million).
 function Tools.CalcBidPrice(money)
 	local price = math.floor(money * 1.05)
 	if price == money then
 		price = price + 1
+	end
+	if price >= 100000 then
+		price = price + math.ceil(price / 8388608)
 	end
 	return price
 end
@@ -234,9 +288,8 @@ function Tools.SetDropDown(frame, id, name, color)
 end
 
 function Tools.ParseLink(link)
-	local data, name
 	if link and link ~= "" then
-		_, data, name = ParseHyperlink(link)
+		local _, data, name = ParseHyperlink(link)
 		if data then
 			return tonumber(string.sub(data, 1, 5), 16), name
 		else
@@ -306,17 +359,19 @@ function Tools.ParseMoney(t)
         return tonumber(t)
     end
 
+    local factor = 1
     local _,_,v,k = string.find(t,"^(.-)([kK]+)$")
     if k then
-        t=v * math.pow(10, k:len()*3)
+        t, factor = v, math.pow(10, k:len()*3)
     end
 
     local _,_,v,k = string.find(t,"^(.-)([mM]+)$")
     if k then
-        t=v * math.pow(10, k:len()*6)
+        t, factor = v, math.pow(10, k:len()*6)
     end
 
-    return tonumber(t)
+    local number = tonumber(t) -- nil for a lone "k", "1..5k" and the like
+    return number and number * factor
 end
 
 function Tools.IsValidMoneyFormat(t)
@@ -431,39 +486,35 @@ end
 function Tools.ColFromGradient(val, gradient)
 	--Return white on missing parameter
 	if not val or not gradient then return 1, 1, 1, 1 end
-	--Sort gradient table
-	table.sort(gradient, function(a,b) return a[1] < b[1] end)
+	--Sort gradient table (once: this runs for every row each time the list is drawn)
+	if not gradient.sorted then
+		table.sort(gradient, function(a,b) return a[1] < b[1] end)
+		gradient.sorted = true
+	end
 	--Return color on gradients border if value exceeds one
 	if val <= gradient[1][1] then return gradient[1][2], gradient[1][3], gradient[1][4], gradient[1][5] end
 	if val >= gradient[#gradient][1] then return gradient[#gradient][2], gradient[#gradient][3], gradient[#gradient][4], gradient[#gradient][5] end
 
 	for i = 1, #gradient-1 do
 		--find nearest gradient points
-		if val >= gradient[i][1] and val <= gradient[i+1][1] then
-			--load differences
-			local temp = {}
-			for j = 1, 5 do
-				temp[j] = gradient[i+1][j] - gradient[i][j]
-			end
+		local low, high = gradient[i], gradient[i+1]
+		if val >= low[1] and val <= high[1] then
 			--calculate relative position
-			local pct = (val - gradient[i][1]) / temp[1]
-			--calculate new color
-			for j = 2, 5 do
-				temp[j] = gradient[i][j] + (temp[j] * pct)
-			end
+			local pct = (val - low[1]) / (high[1] - low[1])
 			--return color
-			return temp[2], temp[3], temp[4], temp[5]
+			return low[2] + (high[2] - low[2]) * pct, low[3] + (high[3] - low[3]) * pct,
+				low[4] + (high[4] - low[4]) * pct, low[5] + (high[5] - low[5]) * pct
 		end
 	end
 end
 
 
+local convert = {
+	["Ä"] = "ä",
+	["Ö"] = "ö",
+	["Ü"] = "ü",
+}
 function Tools.StringLower(text)
-	local convert = {
-		["Ä"] = "ä",
-		["Ö"] = "ö",
-		["Ü"] = "ü",
-	}
 	text = string.lower(text)
 	for u, l in pairs(convert) do
 		text = string.gsub(text, u, l)

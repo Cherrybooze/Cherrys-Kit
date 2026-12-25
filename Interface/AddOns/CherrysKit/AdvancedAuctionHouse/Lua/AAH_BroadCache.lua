@@ -16,7 +16,7 @@ local detailFields = { "details", "dura", "tier", "plus", "statNames", "statsum"
     "raw_pdam", "raw_mdam", "raw_pdef", "raw_mdef", "raw_hp", "raw_mp", "raw_pcrit",
     "raw_mcrit", "raw_pacc", "raw_macc", "raw_pdod", "raw_parry", "raw_heal" }
 local scopeFields = { "name", "minlvl", "maxlvl", "rarity", "rune", "usable", "cat1", "cat2", "cat3" }
-local initialized, data, session
+local initialized, data, session = false, { version = 1, entries = {} }, Cache.SessionGeneration
 local lastPoll, candidateBeat, trustedBeat, trustedAt, helperProtocol
 local pendingRuns, dirty, transferId, sequence, charName, serverName = {}, false, nil, 0, "", ""
 local submittedRunCount, pendingKeys = 0, {}
@@ -405,15 +405,16 @@ end
 
 function Cache.Init()
     if initialized then return end
-    initialized = true
-    session = Cache.SessionGeneration
-    data = { version = 1, entries = {} }
-    charName = characterName()
-    serverName = realmName()
     if type(SaveVariablesPerCharacter) == "function" then SaveVariablesPerCharacter("AAH_BroadOutbox") end
+    charName = characterName()
+    if charName == "" then return end -- not known yet at login; the next call tries again
+    initialized = true
+    serverName = realmName()
     if type(AAH_BroadOutbox) == "string" and string.sub(AAH_BroadOutbox, 1, 6) == "AAHB1:" then
         local ok, pending = pcall(function() return jsonDecode(base64Decode(string.sub(AAH_BroadOutbox, 7))) end)
-        if ok and type(pending) == "table" and pending.schemaVersion == 1 and pending.charName == charName and pending.serverName == serverName
+        if ok and type(pending) == "table" and pending.charName ~= charName then
+            AAH_BroadOutbox = nil -- left over from the character played before this one, and in that one's file already
+        elseif ok and type(pending) == "table" and pending.schemaVersion == 1 and pending.serverName == serverName
             and type(pending.transferId) == "string" then
             transferId = pending.transferId
             pendingKeys = mergeEntries(pending.entries)

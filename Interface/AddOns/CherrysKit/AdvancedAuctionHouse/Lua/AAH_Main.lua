@@ -54,7 +54,7 @@ local DEFAULT_SETTINGS = { -- NB: all settings without default value will be del
     LayoutVersion = 2,     -- AAH.Layout.Init migrations (2 = kit 0.11.8 layout)
     StatsDisplay = "values", -- names or normalized values in the Stats column
     StatsColumn = true,    -- compact Stats column in Browse
-    PageDelay = 0,         -- seconds between result pages; 0 = learn the pace (AAH.Browse.PageDelay)
+    PageDelay = 0,         -- seconds between result pages; 0 = auto (AAH.Browse.PageDelay)
 }
 
 AdvancedAuctionHouse = true
@@ -122,6 +122,11 @@ AAH.Main = Main
 -- If another addon wrapped on top of ours and we install again, the call can come back into our
 -- wrapper; that inner call goes straight to the function we first replaced, so impl runs once.
 AAH_KitHooks = type(rawget(_G, "AAH_KitHooks")) == "table" and rawget(_G, "AAH_KitHooks") or {}
+-- Until its file sets it again, a hook only passes calls on: after an update and Reload UI, one that
+-- this version no longer has must not run the last version's code.
+for _, h in pairs(AAH_KitHooks) do
+	h.impl = function(orig, ...) return orig(...) end
+end
 
 local function hookDone(h, ok, ...)
 	h.busy = nil
@@ -210,6 +215,9 @@ end
 function AAH.Events.AUCTION_OPEN(this)
 	local retained=Main.sessionOpen==false and this:IsVisible()
 	Main.sessionOpen=true
+	-- what was asked before the auction house was closed is not answered any more
+	AAH.Browse.AskedAt=nil
+	AAH.History.Forget()
 	if retained then
 		if AAH.Browse.ResumeSession then AAH.Browse.ResumeSession() end
 		AAH.Browse.List_UpdateItems()

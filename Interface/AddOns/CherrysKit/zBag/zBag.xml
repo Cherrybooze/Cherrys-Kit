@@ -74,8 +74,7 @@
 				zBag_VAR["by"] = zBag_VAR["by"] - yy;
 				this:ClearAllAnchors();
 				this:SetAnchor("TOPLEFT","TOPLEFT","zBag",zBag_VAR["bx"]/GetUIScale(),zBag_VAR["by"]/GetUIScale());
-				SaveVariablesPerCharacter("zBag_VAR");
-				SaveVariables("zBag_VAR");
+				zBagKit.SaveSettings();
 				</OnMouseUp>
 				</Scripts>
 			</Frame>

@@ -11,7 +11,7 @@ Version **1.0.5** · Kit release **0.11.121** · [All addons / hub](../README.md
 > **Alone or in the full kit:** installed alone, with just the hub, everything on this page works except the parts below. Each needs the addon named, and is missing until you install that addon too, or the full kit:
 > - **rom weakauras:** rom weakauras' fonts for the quest tracker; its triggers and icon picker can use the mob information and macro icon categories from here
 > - **Cherry's Chat:** class colours in chat from its player list
-> - **Global Bank:** the macro window's Import button lists its macro library
+> - **Global Bank:** the macro window's Import button lists its macro library, and chat timestamps and the clock tooltip get the real time from its Chrome extension
 >
 > **Original addons:** pbInfo v0.60 by p.b. a.k.a. novayuna, later odie2, PortraitHP v2019.07.14 by Nonante@Nuada, TooltipIds 1.0b3 by Rock5 and ExtendedMacroIcons 2.15 by Amurilon. If any of `Interface\AddOns\pbInfo`, `Interface\AddOns\PortraitHP`, `Interface\AddOns\TooltipIds`, `Interface\AddOns\ExtendedMacroIcons`, `Interface\AddOns\CherrysQuests` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
 
@@ -23,9 +23,28 @@ Cherry's Info brings together five addons that used to be separate downloads: **
 
 ## Updated in 1.0.5
 
+**Whisper windows show the whole talk.** Opening a whisper brings back what you both said since you logged in or last reloaded the UI, your own lines too, in order and each line once. Until now your side was missing, lines could come twice, and any change in the settings emptied the history.
+
+**The time in chat and on the daylight icon works.** The game gives addons no clock, so **Show timestamps in chat** and the clock tooltip never showed anything. Both use the time that the Global Bank for RoM Chrome extension notes now: starting Chrome once after Windows starts is enough, and without it nothing is added. Timestamps start switched off; tick them on the **Chat & Macros** tab.
+
+**Real health over heads.** **HP numbers on overhead health bars** shows `1234 / 5678` for every kind of monster you have hovered or targeted once at full health, with big numbers as `123k` or `1.23M`. The game writes its percentage into the bar in every frame, so the addon's number was never seen; it has a place of its own now. **Overhead numbers fade green to red** colours it by the health that is left.
+
+**Tooltips do less and say more.** A unit's tooltip is put together again when something on it changes, not ten times a second. The quest lines on a monster are coloured for every quest, also for those marked (Group) or (Raid) and those with parentheses in their name. A player's guild and title stay, debuffs show their ID, and the names for **Show Unit IDs in tooltips** are read once per game start, only while that option is on.
+
 **`/mobinfo` works.** A typing mistake in its file kept the whole command from loading. It prints your target's health and class, or sends them to `party`, `guild` or a name.
 
-**Counts and pictures.** A material's count in tooltips is right after your bags change; before, the old count could stay. The quest tracker's map pin shows its picture, and the Portuguese texts load. Simulated-client coverage only so far; it still needs an in-game check.
+**Counts and pictures.** A material's count in tooltips is right after your bags change; before, the old count could stay. The quest tracker's map pin shows its picture, and the Portuguese texts load.
+
+**Also fixed**
+
+- A right click in **Show all client buffs and debuffs** cancels the buff you clicked, also when another one ended a moment before, and the tooltip follows the icon under the mouse.
+- `/cq track` finds an NPC whichever way you write its capitals, and a **Tracking list slot** above 5 works.
+- The macro window shows the game's own icons from the first to the last one. **Delete** and **Import** name the macro they are about and act on that one, whatever you select in the meantime. The icon lists leave memory when the window closes.
+- **Font outline** for the quest tracker's extra fonts does what it says. *None* used to draw a thin outline and *Outline* none; your tracker keeps the look it has.
+- pbInfo's own window keeps the old value when a number box is empty, and its **Reset** works.
+- pbInfo's older quest tracker: a click on a quest that isn't read yet, and Ctrl+click on one without an NPC, no longer raise an error.
+
+Simulated-client coverage only so far; it still needs an in-game check.
 
 ## Updated in 1.0.4
 
@@ -67,7 +86,7 @@ Cherry's Info brings together five addons that used to be separate downloads: **
 | `/cq lock \| unlock` | Stops or allows dragging the quest tracker by its title |
 | `/cq reset` | Puts the quest tracker back at the top right |
 | `/cq npcs` | Lists the NPCs Ctrl+click cycles through for each tracked quest |
-| `/cq track <name>` | Finds an NPC by name and tracks it (like the world map search) |
+| `/cq track <name>` | Finds an NPC by name, in capitals or not, and tracks it (like the world map search) |
 | `/cq text [n]` | Prints the raw summary text of tracked quest `n` (for bug reports) |
 | `/cq forget` | Forgets every NPC you picked with Ctrl+click on this character |
 | `/emi` | Opens or closes the macro window |

@@ -95,6 +95,49 @@ function K.UpdateOverlaysNow()
   wait = 0
 end
 
+-- Every changed slot brings two events, the game's own refresh one for each of its slots, and every skill used a
+-- BAG_UPDATE_COOLDOWN. So the item buttons (up to 540) take no events themselves: the open windows are brought up to
+-- date once for all of them, at the next of the 20 looks a second below.
+function K.BagsChanged()
+  K.bagsDirty = true
+end
+
+local function redrawBags()
+  K.bagsDirty, K.cooldownsDirty = false, false -- a redrawn slot shows its cooldown, too
+  if zBag and zBag:IsVisible() then zBag_Update() end
+  K.UpdateAll()
+  K.UpdateCherry()
+end
+
+local cooldownItems = {}
+local function updateCooldowns(prefix)
+  local items = cooldownItems[prefix]
+  if not items then
+    items = {}
+    for slot = 1, K.BAG_SLOTS do
+      local item = _G[prefix .. slot]
+      if item then
+        item.kitCooldown = _G[prefix .. slot .. "Cooldown"]
+        items[#items + 1] = item
+      end
+    end
+    cooldownItems[prefix] = items
+  end
+  for i = 1, #items do
+    local item = items[i]
+    if item.index and item:IsVisible() then
+      CooldownFrame_SetTime(item.kitCooldown, GetBagItemCooldown(item.index))
+    end
+  end
+end
+
+local function redrawCooldowns()
+  K.cooldownsDirty = false
+  if zBag and zBag:IsVisible() then updateCooldowns("zBagItem") end
+  if zBagKitAll and zBagKitAll:IsVisible() then updateCooldowns("zBagKitAllItem") end
+  if K.cherryOpen then updateCooldowns("zBagKitCBItem") end
+end
+
 -- Resizing follows the mouse every frame; the backpack watch runs 20 times a second
 -- and the slot numbers five times a second.
 function K.OnUpdate(elapsed)
@@ -102,6 +145,7 @@ function K.OnUpdate(elapsed)
   watchWait = watchWait - (elapsed or 0.05)
   if watchWait <= 0 then
     watchWait = 0.05
+    if K.bagsDirty then redrawBags() elseif K.cooldownsDirty then redrawCooldowns() end
     K.WatchBackpack()
     if K.StatsTick then K.StatsTick(0.05) end
     K.WatchHover()
@@ -140,9 +184,11 @@ function K.OnEvent(event)
   elseif event == "BANK_OPEN" or event == "BANK_UPDATE" then
     -- bank slots changed: the "Stats" labels look their items up again
     if K.StatPrefixRefresh then K.StatPrefixRefresh() end
-  elseif event == "PLAYER_BAG_CHANGED" or event == "BAG_ITEM_UPDATE" or event == "BAG_UPDATE_COOLDOWN" then
-    if event ~= "BAG_UPDATE_COOLDOWN" and K.StatPrefixRefresh then K.StatPrefixRefresh() end
-    K.UpdateCherry()
+  elseif event == "PLAYER_BAG_CHANGED" or event == "BAG_ITEM_UPDATE" then
+    if K.StatPrefixRefresh then K.StatPrefixRefresh() end
+    K.BagsChanged()
+  elseif event == "BAG_UPDATE_COOLDOWN" then
+    K.cooldownsDirty = true
   end
 end
 
@@ -237,16 +283,13 @@ function K.UpdateAll()
   local numbers = var()["slotnumbers"] == 1
   for page = 1, 6 do
     local isRented, rentTime = GetBagPageLetTime(page)
-    local usable = 0
     for n = 1, K.BAG_PAGE do
       local slot = (page - 1) * K.BAG_PAGE + n
-      if K.FillItem(_G["zBagKitAllItem" .. slot], slot, search, numbers, isRented, rentTime) then
-        usable = usable + 1
-      end
+      K.FillItem(_G["zBagKitAllItem" .. slot], slot, search, numbers, isRented, rentTime)
     end
     local title = _G["zBagKitAllPage" .. page .. "Title"]
     if title then
-      title:SetText(K.PAGE_NAMES[page] .. (usable == 0 and "  |cff888888(not open)|r" or ""))
+      title:SetText(K.PAGE_NAMES[page] .. (isRented and rentTime == -1 and "  |cff888888(not open)|r" or ""))
     end
   end
 end
@@ -537,8 +580,8 @@ function K.OpenAllBags(fromBackpack)
 end
 
 function K.OnAllEvent(event)
-  if event == "PLAYER_BAG_CHANGED" or event == "BAG_ITEM_UPDATE" then
-    K.UpdateAll()
+  if event == "PLAYER_BAG_CHANGED" then
+    K.BagsChanged()
   end
 end
 

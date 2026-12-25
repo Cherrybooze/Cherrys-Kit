@@ -124,9 +124,9 @@ end;
 Kitty.Macro.randomIcon = function()
 	local count = tonumber(GetNumMacroIcons()) or 0;
 	if(count < 1) then
-		return 1;
+		return 0;
 	end
-	return math.random(1, count);
+	return math.random(0, count - 1);	-- The game counts its icons from 0
 end;
 
 -- Returns slot, macroName, created on success; nil, errorMessage on failure.

@@ -59,7 +59,7 @@ Cherry's Kit is the base package that every Cherry's Kit addon needs. On its own
 - **Resizable**: the - and + buttons next to the close button, or drag the bottom right corner (right for bigger, left for smaller). The size is saved.
 - **Your own chat commands**: every command is listed in `Interface\AddOns\CherrysKit\Commands.lua`. Open it in Notepad, change the text between the quotes, save and Reload UI. Commands an addon already owns keep working with extra words (`/kc <class>`, `/rwa unlock`).
 - **Install only what you want**: every addon is its own download and runs with just the hub. Whatever it would do with another addon is simply missing until you install that one, with no errors and no lit bug button on the minimap. **Single addons or the full kit**, below, lists what that is.
-- **A real clock for other addons**: the game gives addons no clock. Once the Global Bank for RoM Chrome extension has told the hub the time (Chrome starting is enough), Cherry's Bar's Clock and ZShop's daily reminder use it until Windows restarts. Nothing keeps running for it.
+- **A real clock for other addons**: the game gives addons no clock. Once the Global Bank for RoM Chrome extension has told the hub the time (Chrome starting is enough), Cherry's Bar's Clock, ZShop's daily reminder and Cherry's Info's chat timestamps use it until Windows restarts. Nothing keeps running for it.
 - **Why everything lives under `CherrysKit`**: One folder, loaded and controlled by the hub, keeps the kit simple to develop and lets the hub's switches cover every addon in it. It also keeps the kit out of the way of anyone who'd rather run their own version of an addon. Compatibility with addons managed separately can't be guaranteed, so when one is there, the kit's version stays off instead of clashing with it.
 - **Original addons**: if the addon a kit addon came from, or an older separate copy, is still in its own folder (for example `Interface\AddOns\zBag` next to `Interface\AddOns\CherrysKit`), it takes precedence. The kit's version stays off, and the hub says so for each one, in chat and in its window. `!setup_cherryskit.bat` moves such folders to `Interface\offloaded_addons`, but only when the kit's own copy is installed. Then Reload UI to use the kit's version.
 - Only lists the kit addons you actually have installed.
@@ -78,7 +78,7 @@ Every addon runs with just this hub. The full kit adds nothing an addon needs, o
 - **zBag + Global Bank**: a Global Bank button on the one-bag window.
 - **zBag + Advanced AuctionHouse**: clicks in the bag work in the auction window.
 - **Global Bank + Advanced AuctionHouse**: a searchable cache of your auction searches.
-- **Global Bank + Cherry's Bar or ZShop**: the real time, for the Clock and the daily reminder.
+- **Global Bank + Cherry's Bar, ZShop or Cherry's Info**: the real time, for the Clock, the daily reminder and chat timestamps.
 - **Global Bank + LogNextChar**: each character's gold and last save on the character screen, and whole accounts recorded at once.
 - **Global Bank + Cherry's Info**: an Import button in the macro window, and the extra macro icons on the Global Bank page.
 - **Ultimate Mail Mod + LogNextChar**: the mail window closes before switching characters.
@@ -417,7 +417,7 @@ zBag 5.07 by adisadicul, updated for Cherry's Kit.
 
 ## Recent changes
 
-- **5.07-ck23**: the quick sell window's *Always Sell* and *Never Sell* list is kept after every logout, each character has its own, and *Never Sell* wins when an item matches both. The Polish and Traditional Chinese texts load again.
+- **5.07-ck23**: the *Always Sell* and *Never Sell* list is kept after every logout, each character has its own, and *Never Sell* always wins. Quick sell's *Don't sell if* options hold for every item and in every language, and bags that the window doesn't show are left alone. Alt + right click never deletes while its box is empty. Sorting full bags leaves no gap. Closed bags no longer look up cooldowns at every skill you use. `/zb` opens the settings. The Polish and Traditional Chinese texts load again.
 - **5.07-ck22**: *Stats* labels also show on gear and on the bank's slots; a single stat's name has its own colour (changeable under **Stat colours...** in **/zb**) and its icon an outline in the tooltip line's colour; a stat that adds two tooltip lines counts as one.
 - **5.07-ck21**: a *Stats* tick beside the bag search writes a single-stat mana stone's stat on its icon (*str*, *stam*, *patt*), or *2x* to *6x* for stones with more stats. *Item shop next to bank (zBag)* in **/zb** puts the one bank's item shop bank in its own box on the right side of the bank, with the bank search under it; *Next to bag (zBag)* does the same for the equipment slots.
 - **5.07-ck20**: *Numbers on mouseover only* sits next to *Show bag slot numbers* in **/zb**, with a new *Slot number font size* setting (- and +) right under it.
@@ -438,7 +438,7 @@ zBag 5.07 by adisadicul, updated for Cherry's Kit.
 - **All bags window**: all six bags in one window that you can drag anywhere. "Reset bag positions" puts it, the Cherry's bags and the money box back.
 - **Hide default backpack** (optional, individual bags): B opens All bags instead.
 - **Money box** (optional): gold, diamonds and rubies in a small box of its own that stays on screen and can be dragged anywhere.
-- **Bag sorting** (BagSort), for bags and bank, and the **quick-sell item filter** (based on Lootomatic).
+- **Bag sorting** by up to five rules (BagSort) and **quick sell** at a merchant, with *Always Sell* and *Never Sell* lists (based on Lootomatic): two buttons on the one-bag window (classic zBag). Shift + click on either opens its options. zBag's bank has a sort button, too.
 - Fixes zBag's old bug that left an empty row above the equipment when the last bag row was full.
 - Hover help on every option. Light while you play. Safe with Reload UI.
 - Works with **Global Bank**: its button sits just above the top right of zBag's one-bag window.
@@ -466,7 +466,7 @@ Write to **cherry** on the Runes of Magic Discord. Add the output of `/zb probe`
 
 - **zBag 5.07 by adisadicul** (also credited as jrmstuff), from rom.curseforge.com/projects/zbag. The zBag code has no licence statement, so its copyright stays with its authors and is not covered by the GPL.
 - **BagSearch 1.21 by Doc Saintly**, under **Creative Commons Attribution-NonCommercial-NoDerivs 3.0**. Included unchanged.
-- **Quick-sell item filter**, based on **Lootomatic by PetraAreon**, under **Creative Commons Attribution-NonCommercial-ShareAlike 3.0**. Cherry's changes to it (texture paths only) are under the same licence.
+- **Quick-sell item filter**, based on **Lootomatic by PetraAreon**, under **Creative Commons Attribution-NonCommercial-ShareAlike 3.0**. Cherry's changes to it are under the same licence.
 - **BagSort 1.05b and the Sol 1.34 library by Alleris** (no licence statement; copyright Alleris). **PocketMaid** (author not named in the files).
 - Cherry's additions (layouts, Cherry's bags, Auto pages, slot numbers, All bags window, money box, kit integration) are offered under the **GNU GPL v2**.
 - **Because of the NonCommercial licences above, zBag and Cherry's Kit must never be sold.**
@@ -488,7 +488,7 @@ Write to **cherry** on the Runes of Magic Discord. Add the output of `/zb probe`
 > - **ZShop:** ZShop's daily reminder gets the real time from the Chrome extension or helper
 > - **Cherry's Bar:** Cherry's Bar's Clock gets the real time from the Chrome extension
 > - **LogNextChar:** the character screen shows each character's gold and last save, the server screen shows the helper's status, and its list of your account's characters boxes them together on the page and fills in their servers
-> - **Cherry's Info:** the macro window's Import button brings in macros from the page's library, and the page shows its extra macro icons
+> - **Cherry's Info:** the macro window's Import button brings in macros from the page's library, the page shows its extra macro icons, and its chat timestamps get the real time from the Chrome extension
 >
 > **Older copy:** this addon has no original to give way to, but if `Interface\AddOns\GlobalBank` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
 
@@ -498,7 +498,7 @@ Built for players with many characters and bank alts. Each character saves a sma
 
 ## Recent changes
 
-- **1.6.16**: the Chrome page keeps working after F5, and **Open Global Bank** goes to the page already open instead of opening another. Large Gameforge account lists reach the helper, not only Chrome. Saved times no longer follow the Windows region (08.12), which the transfer log couldn't read. The cascade task asks for permission once more, because it now ignores your own Python settings.
+- **1.6.16**: the Chrome page keeps working after F5, and **Open Global Bank** goes to the page already open instead of opening another. Large Gameforge account lists reach the helper, not only Chrome. Saved times no longer follow the Windows region (08.12), which the transfer log couldn't read. Macros on the page have the same picture as in game. The cascade task asks for permission once more, because it now ignores your own Python settings.
 - **1.6.15**: the Chrome page groups characters by account with one heading for each Gameforge account and its RoM accounts under it (a RoM account's only character sits on one line with the account's name), copies a Gameforge account's name with a click and says in red when its password is missing, links characters the site showed with the same e-mail address to one Gameforge account, follows a character renamed in a transfer under its new name, and shows each server's gold on the Gold overview.
 - **1.6.14**: the Chrome page's Mail page puts the mails sent together on one line, with their items as pictures (hover for stats), its own search and a Compact switch; sent mail keeps its real time.
 - **1.6.12**: the Chrome page has a *Transfer log* page listing every character with a transfer still under way, with its route, maintenance and countdown. The Addons page no longer offers the older release as an update for an addon installed from a newer build; it says *Newer than the release*.
@@ -721,11 +721,11 @@ Write to **cherry** on the Runes of Magic Discord. Add the output of `/umm x` if
 
 **A bigger, smarter auction house: resizable window, an added-stats column, six filter dropdowns, stat ranges, and a Broad search for searches the server cuts short.**
 
-Advanced AuctionHouse 6.0.2 by Mavoc, TellTod, Noguai and Graves, updated to 6.2.6 for Cherry's Kit. Saved searches, price history and settings carry over from 6.0.2.
+Advanced AuctionHouse 6.0.2 by Mavoc, TellTod, Noguai and Graves, updated to 6.2.7 for Cherry's Kit. Saved searches, price history and settings carry over from 6.0.2.
 
 ## Recent changes
 
-- **6.2.7**: a session with the addon switched off in `/ck` no longer deletes its settings, price history and saved searches.
+- **6.2.7**: a search sent during the game's or the server's own pause was dropped without a word, and the old list came up as its result. Searches now wait for those pauses, and a minimum level alone finds items from that level on. A buyout question always pays for the auction it names, and says so when that one is over. Bids, cancels and price histories stay with the item you clicked while the lists change. Keywords are found as you type them. A session with the addon switched off in `/ck` no longer deletes its settings, price history and saved searches.
 - **6.2.6**: refreshed hub dependency, standalone compatibility and installation documentation; new patch version preserves the published 6.2.5 package.
 - **6.2.5**: the auction cache drops an item as soon as its auction ends, not only after two days.
 - **6.2.4**: items are read with the addon's own hidden tooltip instead of borrowing the game's skill-upgrade tooltip. This should end a brief black flash some players saw when raising a skill to its maximum, which still needs a check in game.
@@ -738,10 +738,10 @@ Advanced AuctionHouse 6.0.2 by Mavoc, TellTod, Noguai and Graves, updated to 6.2
 - **Six filters as dropdowns** (two columns): Keyword, 1-6 stats, green/yellow/orange stats, Tier/Plus/Durability at least, pet eggs, vendor profit, below average price, **Stat at least** and **Stat at most** for every stat (together they make a range). Each filter has a red X to clear it. Typed filters like `$str/30` or `$maxstr/425` still work.
 - **Rarity range**: two dropdowns, from Uncommon to Mythic and Item Shop (for example Epic to Legendary).
 - **Alt+click** an auction to search for every auction of that item.
-- **Broad search**, a second search button for searches the server cuts short. It splits your search, inside the keyword and category you picked, into smaller parts until each one fits, and gathers every auction it finds in one list, with a progress bar. Busy replies are retried; Stop, or closing the window, ends it. Stat, price and rarity filters narrow the list while it fills.
+- **Broad search**, a second search button for searches the server cuts short. It splits your search, inside the keyword and category you picked, into smaller parts until each one fits, and gathers every auction it finds in one list, with a progress bar. A part without an answer is asked for again; Stop, or closing the window, ends it. Stat, price and rarity filters narrow the list while it fills.
 - **Broad data**: what Broad search finds is kept as a list of last-seen prices, with how long ago each was seen, separate from your normal Search results. **Target search for this item** runs a fresh normal search for the one you picked, so you always bid and buy from live results.
 - The cache lives with the **Global Bank helper** (1.4.3 or later), which has to be running: it collects the results each time the game saves your character, keeps them in `Interface\GlobalBankHelper`, and drops an auction when it ends, or after two days. The shared SaveVariables.lua is never used. Without the helper the Broad search button stays grey, and its tooltip says why.
-- **Kinder to the server**: never asks for two things at once, paces pages automatically and slows down when the server says "Currently busy". Each tooltip is read once, so filter changes are about five times faster. Searches can go past the server's first 20 pages when it reports more.
+- **Kinder to the server**: never asks for two things at once, and waits for the game's and the server's own pauses before the next search or page, so none gets lost. Each tooltip is read once, so filter changes are about five times faster. Searches can go past the server's first 20 pages when it reports more.
 - If the server closes the auction connection, scanning pauses and goes on after you talk to the auctioneer again; the list stays open.
 - **Settings window** anywhere, no auctioneer needed: Stats column, filter speed, pause between pages, price per white, average price suggestion, bid confirmation limit, price history tooltip, reset window size, defaults.
 - Turn it off in Cherry's Kit to get the game's own auction window back. Safe with Reload UI.
@@ -756,7 +756,7 @@ From the original: browse with saved searches, bidding, selling with price sugge
 - `/aah help`: list of commands
 - `/aah size reset`, `/aah size 1150 600`: window size
 - `/aah stats off`: hide the Stats column
-- `/aah pagedelay 6`: fixed pause between pages (0 = automatic)
+- `/aah pagedelay 8`: a longer pause between pages (0 = automatic, 6 seconds)
 - `/aah probe`: what the addon sees in your client (send it with bug reports)
 
 ## Install
@@ -981,7 +981,7 @@ Write to **cherry** on the Runes of Magic Discord. Add the output of `/grid prob
 > **Alone or in the full kit:** installed alone, with just the hub, everything on this page works except the parts below. Each needs the addon named, and is missing until you install that addon too, or the full kit:
 > - **rom weakauras:** rom weakauras' fonts for the quest tracker; its triggers and icon picker can use the mob information and macro icon categories from here
 > - **Cherry's Chat:** class colours in chat from its player list
-> - **Global Bank:** the macro window's Import button lists its macro library
+> - **Global Bank:** the macro window's Import button lists its macro library, and chat timestamps and the clock tooltip get the real time from its Chrome extension
 >
 > **Original addons:** pbInfo v0.60 by p.b. a.k.a. novayuna, later odie2, PortraitHP v2019.07.14 by Nonante@Nuada, TooltipIds 1.0b3 by Rock5 and ExtendedMacroIcons 2.15 by Amurilon. If any of `Interface\AddOns\pbInfo`, `Interface\AddOns\PortraitHP`, `Interface\AddOns\TooltipIds`, `Interface\AddOns\ExtendedMacroIcons`, `Interface\AddOns\CherrysQuests` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
 
@@ -991,7 +991,7 @@ Cherry's Info brings together five addons that used to be separate downloads: Ch
 
 ## Recent changes
 
-- **1.0.5**: `/mobinfo` works (its file didn't load), a material's count in tooltips follows your bags, the quest tracker's map pin has its picture, and the Portuguese texts load.
+- **1.0.5**: whisper windows bring back the whole talk, in order and with your own lines. Chat timestamps and the clock tooltip work, with the time from the Global Bank for RoM Chrome extension. Health bars over heads show real numbers (`1234 / 5678`). Tooltips are put together only when something changes, and their quest lines work for (Group) and (Raid) quests too. Debuffs show their ID, a right click cancels the right buff, `/cq track` finds a name however you write its capitals, `/mobinfo` works, and the macro window shows all of the game's icons.
 - **1.0.3**: it no longer saves the names of the game's macro icons, because the Global Bank page works them out itself.
 - **1.0.2**: the macro window has an Import button, which lists Global Bank's macro library with a search bar for names and groups.
 - **1.0.1**: the overhead health bars option no longer builds about 100 frame names on every pass, and three tab labels are written the way the game's file format requires.
@@ -1013,10 +1013,10 @@ Changes apply at once, except the Extended Macro Icons tick, which applies after
 - **ID numbers** on units, items, skills, buffs and debuffs, titles, the item shop, stores, guild items and quests. Handy for tracking a buff by its ID in rom weakauras, and nothing gets printed to chat.
 - **Target health**: your target's health percent right on its portrait, and nothing when you have no target.
 - **Cast bar**: show the cast time, move it, or hide the game's bar so rom weakauras' "My cast" aura takes its place. Hidden by default.
-- **Health bars over heads**: real numbers and colour.
-- **Chat**: take out channel titles, XP and TP, debt and progress messages, add timestamps and players' class and level, and keep a number of lines per chat to look back on.
+- **Health bars over heads**: `1234 / 5678` instead of a percentage, for every kind of monster you have hovered or targeted once at full health, and in green to red if you like.
+- **Chat**: take out channel titles, XP and TP, debt and progress messages, add timestamps and players' class and level, and get back what was said before when you open a whisper window.
 - **About 10,500 more macro icons** in 58 categories. Edit a macro and click its icon, then switch category with the < > arrows. Your existing macros keep their icons, and the icon lists load on first use, for a faster loading screen.
-- **Auto repair** when you open a store, and a clock tooltip on the daylight icon.
+- **Auto repair** when you open a store, and a clock tooltip on the daylight icon. The game gives addons no clock, so this and the chat timestamps need the time from the Global Bank for RoM Chrome extension (starting Chrome once is enough).
 - Safe with Reload UI.
 
 Want the threat meter? Install **rom weakauras** and turn on its "Threat meter" aura.
@@ -1029,7 +1029,7 @@ Want the threat meter? Install **rom weakauras** and turn on its "Threat meter" 
 - `/cq`: the same window, on Quests
 - `/cq show`, `/cq hide`, `/cq lock`, `/cq unlock`, `/cq reset`: the quest tracker
 - `/cq npcs`: the NPCs Ctrl+click cycles through for each tracked quest
-- `/cq track <name>`: find an NPC by its exact name and track it
+- `/cq track <name>`: find an NPC by its name and track it
 - `/cq text 1`: the raw texts of the first tracked quest (for bug reports)
 - `/cq forget`: forget this character's NPC picks
 - `/emi`: open or close the macro window (the game's own macro button and key open it too)

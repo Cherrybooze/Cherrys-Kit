@@ -64,25 +64,32 @@ end
 -- pbInfoTooltipTimer (Xml/pbInfo.xml): pbInfo rebuilds the whole tooltip each time (dozens of new
 -- strings and tables), and it used to do that on every frame while any tooltip was showing, so
 -- hovering a monster in combat made garbage 30 to 60 times a second. Now: at once when a tooltip
--- opens or its first line changes, then 10 times a second for the live numbers. A new mouseover
--- unit is still handled at once by the UPDATE_MOUSEOVER_UNIT event in pbInfo_MainFrame.
-local TOOLTIP_EVERY = 0.1;
-local tooltipWait, tooltipOpen, tooltipTitle = 0, false, nil;
+-- opens or its first line changes, then when health, mana or the like are different (looked at 10
+-- times a second), and once a second for everything else. A new mouseover unit is still handled at
+-- once by the UPDATE_MOUSEOVER_UNIT event in pbInfo_MainFrame.
+local TOOLTIP_EVERY, TOOLTIP_REFRESH = 0.1, 1;
+local tooltipWait, tooltipAge, tooltipOpen, tooltipTitle = 0, 0, false, nil;
 function Kit.TooltipTick(elapsedTime)
 	if (not GameTooltip:IsVisible()) then
 		tooltipOpen, tooltipTitle = false, nil;
 		return;
 	end;
-	tooltipWait = tooltipWait - (elapsedTime or 0);
+	tooltipWait, tooltipAge = tooltipWait - (elapsedTime or 0), tooltipAge + (elapsedTime or 0);
 	-- Reading the same text back makes no new string, so this check costs no memory.
 	local line = GameTooltipTextLeft1;
 	local title = line and line:GetText();
-	if (tooltipOpen and tooltipWait > 0 and title == tooltipTitle) then
+	local opened = not tooltipOpen or title ~= tooltipTitle;
+	if (tooltipWait > 0 and not opened) then
 		return;
 	end;
 	tooltipOpen, tooltipWait, tooltipTitle = true, TOOLTIP_EVERY, title;
-	pbInfo.Tooltip.Scripts.OnUpdate();
-	tooltipTitle = line and line:GetText();
+	if (pbInfo.Tooltip.Changed() or opened or tooltipAge >= TOOLTIP_REFRESH) then
+		tooltipAge = 0;
+		pbInfo.Tooltip.Scripts.OnUpdate();
+		tooltipTitle = line and line:GetText();
+	else
+		pbInfo.Tooltip.Stick(UnitExists("mouseover"), UnitLevel("mouseover"));
+	end;
 end
 
 local function has(name)

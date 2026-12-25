@@ -10,24 +10,33 @@ AAH.Pay = Pay
 -- A broad quote's key and an old native generation are never auction IDs.
 -- Check again when a confirmation popup is accepted: another search may have
 -- replaced the native result table while the popup was open.
-local function canPayBrowse(item, auctionID)
+local function canPayBrowse(item)
     local browse = AAH.Browse
     if AAH.Main and AAH.Main.sessionOpen == false then return false end
-    if browse and browse.Scan and browse.Scan.broad then return false end
-    if item and (item.readonly or item.cacheEntry) then return false end
-    if browse and browse.NativeGeneration ~= nil then
-        local current = browse.Scan and browse.Scan.byId and browse.Scan.byId[auctionID or item and item.auctionid]
-        if not current or current.readonly or current.cacheEntry or
-            current._nativeGeneration ~= browse.NativeGeneration then return false end
-        if item and (item ~= current or item._nativeGeneration ~= browse.NativeGeneration) then return false end
-    end
-    return true
+    if item.readonly or item.cacheEntry or item.auctionid == nil then return false end
+    if browse.Scan.broad or browse.Scan.byId[item.auctionid] ~= item then return false end
+    return item._nativeGeneration == browse.NativeGeneration
 end
 
-local function canPayBrowseID(auctionID)
-    local item = Pay.Current.Type == Pay.AuctionType.Browse and Pay.Current.Item
-    if item and item.auctionid ~= auctionID then item = nil end
-    return canPayBrowse(item, auctionID)
+-- The game takes an auction that is over out of its lists without a word: paying for a search
+-- result would then do nothing, paying for an own bid would hit the auction that moved up.
+local function canPay(item, typeAuction)
+    if typeAuction == Pay.AuctionType.Browse then
+        if not canPayBrowse(item) then return false end
+        if AAH.Browse.IsLive(item) then return true end
+        AAH.Browse.RemoveAuction(item.auctionid)
+    else
+        AAH.Bid.ReadList()
+        if item.auctionid then return true end
+    end
+    AAH.Tools.AuctionOver()
+    return false
+end
+
+-- A question keeps its own payment: another one can be asked, or a small bid sent, before it is
+-- answered.
+local function keepPayment(this)
+    this.payment = Pay.Current
 end
 
 function Pay.InitPopups()
@@ -36,11 +45,11 @@ function Pay.InitPopups()
         button1 = TEXT("AUCTION_BID"),
         button2 = TEXT("CANCEL"),
         OnShow = function(this)
-            local money = Pay.Current.Bid
-            MoneyFrame_Update(this:GetName().."MoneyFrame", money, Pay.Current.Currency)
+            keepPayment(this)
+            MoneyFrame_Update(this:GetName().."MoneyFrame", Pay.Current.Bid, Pay.Current.Currency)
         end,
         OnAccept = function(this)
-            Pay.BidItem(Pay.Current.Type, Pay.Current.Item.auctionid, Pay.Current.Bid)
+            Pay.Send(this.payment)
         end,
 	    hasMoneyFrame = 1,
         hideOnEscape = 1,
@@ -49,9 +58,10 @@ function Pay.InitPopups()
         text = TEXT("BID_PASSWORD"),
         button1 = TEXT("ACCEPT"),
         button2 = TEXT("CANCEL"),
+        OnShow = keepPayment,
         OnAccept = function(this)
             local Pass = getglobal(this:GetName().."EditBox")
-            Pay.BidItem(Pay.Current.Type, Pay.Current.Item.auctionid, Pay.Current.Bid, Pass:GetText())
+            Pay.Send(this.payment, Pass:GetText())
             Pass:SetText("")
         end,
         OnHide = function(this)
@@ -66,10 +76,11 @@ function Pay.InitPopups()
         button1 = TEXT("ACCEPT"),
         button2 = TEXT("CANCEL"),
         OnShow = function(this)
+            keepPayment(this)
             MoneyFrame_Update(this:GetName().."MoneyFrame", Pay.Current.Buy, Pay.Current.Currency)
         end,
         OnAccept = function(this)
-            Pay.BuyItem(Pay.Current.Type, Pay.Current.Item.auctionid)
+            Pay.Send(this.payment)
         end,
         hasMoneyFrame = 1,
         hideOnEscape = 1,
@@ -79,11 +90,12 @@ function Pay.InitPopups()
         button1 = TEXT("ACCEPT"),
         button2 = TEXT("CANCEL"),
         OnShow = function(this)
+            keepPayment(this)
             MoneyFrame_Update(this:GetName().."MoneyFrame", Pay.Current.Buy, Pay.Current.Currency)
         end,
         OnAccept = function(this)
             local Pass = getglobal(this:GetName().."EditBox");
-            Pay.BuyItem(Pay.Current.Type, Pay.Current.Item.auctionid, Pass:GetText())
+            Pay.Send(this.payment, Pass:GetText())
             Pass:SetText("")
         end,
         OnHide = function(this)
@@ -96,14 +108,20 @@ function Pay.InitPopups()
     }
 end
 
+-- A question of the same kind that is still open makes way first, so that this one is set up anew.
+local function ask(question, name)
+    if StaticPopup_Hide then StaticPopup_Hide(question) end
+    StaticPopup_Show(question, name)
+end
+
 function Pay.PayAuction(item, moneyBid, moneyIsBuyout, typeAuction)
     if item == nil or moneyBid == nil or moneyIsBuyout == nil or typeAuction == nil then return end
-    if typeAuction == Pay.AuctionType.Browse and not canPayBrowse(item) then return end
+    if not canPay(item, typeAuction) then return end
 
     Pay.Current = {
         Item = item,
         Type = typeAuction,
-        Bid = moneyBid,
+        Bid = not moneyIsBuyout and moneyBid or nil,
         Buy = item.buyoutPrice,
         Currency = item.moneyMode,
     }
@@ -113,9 +131,9 @@ function Pay.PayAuction(item, moneyBid, moneyIsBuyout, typeAuction)
             StaticPopup_Show("BUYOUT_ALERT")
         else
             if item.moneyMode == "account" then
-                StaticPopup_Show("AAH_BUYOUT_PASSWORD", item.name)
+                ask("AAH_BUYOUT_PASSWORD", item.name)
             else
-                StaticPopup_Show("AAH_BUYOUT_NORMAL", item.name)
+                ask("AAH_BUYOUT_NORMAL", item.name)
             end
         end
     else
@@ -123,34 +141,29 @@ function Pay.PayAuction(item, moneyBid, moneyIsBuyout, typeAuction)
             StaticPopup_Show("BUYOUT_ALERT")
         else
             if item.moneyMode == "account" then
-                StaticPopup_Show("AAH_BID_PASSWORD", item.name);
+                ask("AAH_BID_PASSWORD", item.name)
             else
                 if moneyBid >= AAH_SavedSettings.BidAlertLimit then
-                    StaticPopup_Show("AAH_BID_NORMAL", item.name)
+                    ask("AAH_BID_NORMAL", item.name)
                 else
-                    Pay.BidItem(typeAuction, item.auctionid, moneyBid)
+                    Pay.Send(Pay.Current)
                 end
             end
         end
     end
 end
 
-function Pay.BidItem(typeAuction, auctionID, moneyBid, pass)
-    if typeAuction == Pay.AuctionType.Browse then
-        if not canPayBrowseID(auctionID) then return end
-        AuctionBrowseBuyItem(auctionID, moneyBid, pass)
-    elseif typeAuction == Pay.AuctionType.Bid then
-        AuctionBidBuyItem(auctionID, moneyBid, pass)
-    end
-end
-
-function Pay.BuyItem(typeAuction, auctionID, pass)
-    if typeAuction == Pay.AuctionType.Browse then
-        if not canPayBrowseID(auctionID) then return end
-        AAH.Browse.BuyoutEvent = true
-        AuctionBrowseBuyItem(auctionID, nil, pass)
-    elseif typeAuction == Pay.AuctionType.Bid then
-        AuctionBidBuyItem(auctionID, nil, pass)
+-- Bid nil = the buyout price.
+function Pay.Send(payment, pass)
+    local item, bid = payment.Item, payment.Bid
+    if not canPay(item, payment.Type) then return end
+    if payment.Type == Pay.AuctionType.Browse then
+        if not bid or payment.Buy > 0 and bid >= payment.Buy then -- the game makes a purchase of it
+            AAH.Browse.ExpectBuyout(item)
+        end
+        AuctionBrowseBuyItem(item.auctionid, bid, pass)
+    else
+        AuctionBidBuyItem(item.auctionid, bid, pass)
     end
 end
 

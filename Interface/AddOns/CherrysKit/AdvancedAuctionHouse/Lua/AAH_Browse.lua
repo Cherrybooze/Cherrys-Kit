@@ -15,7 +15,7 @@ local Browse = {
 	CurrentFilterPage = 0,
 	CurrentFilterItem = 0,
 	MaxPages = 0,
-	BuyoutEvent = false,
+	Buyouts = {}, -- auctions just paid for in full, until the game has answered (ExpectBuyout)
 	FilteringActive = false,
     selected_auctionid=nil,
 	SelectedCategory = {},
@@ -45,59 +45,27 @@ local Browse = {
 AAH.Browse = Browse
 
 local FILTER_DELAY = 2
-local ABORT_DELAY = 6
-local SEARCH_DELAY_START = 6
 local SEARCH_DELAY_RETRY = 1
-local SEARCH_DELAY_NEXTPAGE = 6 -- 6.0.2 waited this long before every next page
 
--- Cherry's Kit: page pacing. The server answers "Currently busy. Please try again later." when it
--- is asked too often; AuctionBrowseNextPage then returns false. Kit 0.11.7 started at 2.5 s and
--- retried every second, which spammed that message. Now:
---  * auto starts at the 6.0.2 pace (6 s) and only creeps down to 4 s while no page is refused;
---  * a refusal (or a "busy" message) raises the pace by 1.5 s, up to 10, and the next try waits the
---    whole pause, not one second; the lowest pace for the session goes up with it;
---  * the next page is never asked for while a price history request is still out, and price
---    history is not asked for while a page is on its way (one request at a time).
--- A fixed pause in the settings (or /aah pagedelay) replaces auto.
-local PAGE_DELAY_START = 6
-local PAGE_DELAY_MIN = 4
-local PAGE_DELAY_MAX = 10
+-- Cherry's Kit: pacing. The game and the server both make a pause after a request:
+--  * the game: 4 seconds after a search, 6 after a next page. During it a next page is refused
+--    (AuctionBrowseNextPage returns false, "Currently busy. Please try again later." shows), but a
+--    search is dropped without a word: no message, no answer, and the game's list keeps showing the
+--    search before. AUCTION_SEARCH_RESULT says that this pause is over, not that an answer came;
+--  * the server: 2 seconds after an answer. During it, and while it still works on a search, a
+--    search is dropped just as silently, and a next page is answered with "nothing found", which
+--    empties the game's list.
+-- So nothing is sent before both are over, nor while a search, a page, a price history request or a
+-- purchase waits for its answer (maySend), and no price history is asked for while a page is on its
+-- way. A pause set by the player (settings, /aah pagedelay) can only make it longer.
+local SEARCH_PAUSE, PAGE_PAUSE, SERVER_PAUSE = 4, 6, 2.5
+local ANSWER_TIMEOUT = 15 -- a search or page not answered by then is asked for again
 local HISTORY_TIMEOUT = 3 -- a price history answer that does not come stops blocking pages after this
-Browse.Pace = { delay = PAGE_DELAY_START, floor = PAGE_DELAY_MIN, pages = 0, refusals = 0, busy = 0, time = 0, sorts = 0, clock = 0 }
+Browse.Pace = { pages = 0, refusals = 0, time = 0, sorts = 0, clock = 0 }
 
--- How long to wait before asking for the next page.
+-- The player's own pause between two requests, 0 = auto: as soon as maySend allows.
 function Browse.PageDelay()
-	local fixed = AAH_SavedSettings and tonumber(AAH_SavedSettings.PageDelay)
-	if fixed and fixed > 0 then -- 0 = auto
-		return fixed
-	end
-	return Browse.Pace.delay
-end
-
--- The server said no (AuctionBrowseNextPage returned false, or it printed "busy").
-function Browse.PaceBackOff()
-	local pace = Browse.Pace
-	if pace.lastBackOff and pace.clock - pace.lastBackOff < 1 then
-		return -- the refusal and its message are one event
-	end
-	pace.lastBackOff = pace.clock
-	pace.refusedThisPage = true
-	pace.floor = math.min(PAGE_DELAY_MAX, math.max(pace.floor, pace.delay + 1))
-	pace.delay = math.min(PAGE_DELAY_MAX, pace.delay + 1.5)
-end
-
-local function paceRefused()
-	Browse.Pace.refusals = Browse.Pace.refusals + 1
-	Browse.PaceBackOff()
-end
-
-local function pacePageDone()
-	local pace = Browse.Pace
-	pace.pages = pace.pages + 1
-	if not pace.refusedThisPage then
-		pace.delay = math.max(pace.floor, pace.delay - 0.25)
-	end
-	pace.refusedThisPage = nil
+	return math.max(0, tonumber(AAH_SavedSettings and AAH_SavedSettings.PageDelay) or 0)
 end
 
 -- A price history request is out and not answered yet (AAH_History.lua).
@@ -106,35 +74,28 @@ function Browse.HistoryRequestOut()
 	return h.PriceHistoryProcessed == false and h.RequestedAt ~= nil and (Browse.Pace.clock - h.RequestedAt) < HISTORY_TIMEOUT
 end
 
--- "Currently busy" from the game: count it, back off, and show it once per 5 seconds at most.
-local BUSY_TEXT = "busy"
-local function isBusy(text)
-	return type(text) == "string" and string.find(string.lower(text), BUSY_TEXT, 1, true) ~= nil
-end
-function Browse.OnGameMessage(text)
-	if not isBusy(text) then
-		return true
-	end
-	local pace = Browse.Pace
-	pace.busy = pace.busy + 1
-	Browse.PaceBackOff()
-	local scan=Browse.Scan
-	if scan and scan.active and scan.stage=="header" then
-		scan.retryAt=pace.clock+Browse.PageDelay();scan.waitReason="Server busy; retrying"
-		Browse.InfoLabelUpdate()
-	end
-	if pace.lastBusyShown and pace.clock - pace.lastBusyShown < 5 then
-		return false -- swallow the repeat
-	end
-	pace.lastBusyShown = pace.clock
-	return true
-end
-for _, fname in ipairs({ "SendWarningMsg", "SendSystemMsg" }) do
-	AAH.Hook("Browse." .. fname, _G, fname, function(orig, text, ...)
-		if AAH.Browse.OnGameMessage(text) then
-			return orig(text, ...)
+-- An auction just paid for in full (ExpectBuyout) is answered with the same event as a search. Wait
+-- for it, so that it is not taken for the answer to the next search.
+local BUYOUT_TIMEOUT = 5
+local function buyoutOut()
+	for _, at in pairs(Browse.Buyouts) do
+		if GetTime() - at < BUYOUT_TIMEOUT then
+			return true
 		end
-	end)
+	end
+	return false
+end
+
+local function maySend()
+	local now = GetTime()
+	return now >= (Browse.GamePauseEnd or 0) and now >= (Browse.AnsweredAt or -SERVER_PAUSE) + SERVER_PAUSE
+		and now >= (Browse.AskedAt or -ANSWER_TIMEOUT) + ANSWER_TIMEOUT
+		and not Browse.HistoryRequestOut() and not buyoutOut()
+end
+
+-- The last search or page (AskedAt), also one that was stopped, has been answered.
+local function answered()
+	Browse.AskedAt, Browse.AnsweredAt = nil, GetTime()
 end
 
 -- While a list is filtered and sorted, re-sort and redraw at most this often (6.0.2 sorted the
@@ -142,21 +103,18 @@ end
 local SORT_INTERVAL = 0.5
 local SortClock = 0
 
-local SearchRequested
-local SearchBroadRequested
 local FilterChanged
 local AwaitingData
 local CachingActive
 
-local SearchDelay = ABORT_DELAY
 local FilterDelay = FILTER_DELAY
-local TimeRemaining = SEARCH_DELAY_START
+local TimeRemaining = 0
 
 -- One serial scan, using the normal native search/paging API. A capped query
 -- is narrowed by native categories, then disjoint level ranges. No rarity,
 -- price or stat partitions: those predicates are not reliable server bounds.
 local SCAN_CAP = 1000
-local SCAN_TIMEOUT = 30
+local MAX_LEVEL = 100 -- the game takes a higher maximum level for "none"
 local function copyQuery(query)
 	local copy={}; for k,v in pairs(query) do if k~="readyAt" then copy[k]=v end end; return copy
 end
@@ -183,8 +141,9 @@ function Browse.SplitSearch(query)
 	local high=math.max(0,tonumber(query.maxlvl) or 0)
 	-- Zero means no bound in the native API. Keep the lower zero range intact
 	-- when it can no longer be split without turning 0..0 back into "all".
-	if high>0 and (high<=low or low==0 and high<=1) then return nil end
-	local middle=high>0 and math.floor((low+high)/2) or math.max(50,low+49)
+	local top=high>0 and high or MAX_LEVEL
+	if top<=low or low==0 and top<=1 then return nil end
+	local middle=math.floor((low+top)/2)
 	local left,right=copyQuery(query),copyQuery(query)
 	left.minlvl,left.maxlvl=low,middle
 	right.minlvl,right.maxlvl=middle+1,high
@@ -206,19 +165,14 @@ local function finishScan(reason)
 	Browse.InfoLabelUpdate()
 end
 function Browse.CancelSearch(reason)
-	SearchRequested,FilterChanged=false,false
+	FilterChanged=false
 	if Browse.Scan and Browse.Scan.active then
-		-- No native query token/cancel API exists. Drain a stopped in-flight
-		-- reply before a replacement search can claim its browse-update event.
-		if CachingActive and AwaitingData then Browse.SearchNotBefore=Browse.Pace.clock+ABORT_DELAY end
+		-- The game cannot call a request back: the next one waits for its answer (AskedAt).
 		finishScan(reason or "Stopped; partial results")
 	end
 end
 function Browse.PauseSession()
 	local scan=Browse.Scan
-	if CachingActive and AwaitingData and (not AAH.Main or AAH.Main.sessionOpen~=false) then
-		Browse.SearchNotBefore=Browse.Pace.clock+ABORT_DELAY
-	end
 	if scan and scan.active and scan.stage~="paused" then
 		if scan.query and (scan.stage=="header" or scan.stage=="pages") then
 			table.insert(scan.queue,1,copyQuery(scan.query))
@@ -230,21 +184,40 @@ end
 function Browse.ResumeSession()
 	local scan=Browse.Scan
 	if scan and scan.active and scan.stage=="paused" then
-		scan.stage,scan.nextAt="wait",math.max(Browse.Pace.clock+Browse.PageDelay(),Browse.SearchNotBefore or 0)
+		scan.stage,scan.nextAt="wait",Browse.Pace.clock+Browse.PageDelay()
 		searchCaption(true)
 	end
 	Browse.InfoLabelUpdate()
 end
+-- The first rows of the game's list. It keeps showing the search before until a new answer comes.
+local function firstRows()
+	local rows={}
+	for i=1,3 do
+		local id,name,count,_,_,_,leftTime,seller,_,_,_,buyoutPrice=GetAuctionBrowseItemInfo(1,i)
+		rows[i]=id and table.concat({name,count,leftTime,seller,buyoutPrice},"\n") or ""
+	end
+	return rows
+end
+local function hasNewRows(before)
+	for i,row in ipairs(firstRows()) do
+		if row~="" and row~=before[i] then return true end
+	end
+	return false
+end
 local function sendQuery(scan)
 	local q=scan.query
-	scan.sentAt,scan.retryAt=Browse.Pace.clock,nil
+	scan.sentAt,scan.retry=GetTime(),nil
 	scan.attempts=scan.attempts+1
 	Browse.NativeGeneration=(Browse.NativeGeneration or 0)+1
+	Browse.AskedAt,Browse.GamePauseEnd=scan.sentAt,scan.sentAt+SEARCH_PAUSE+.5
 	if not scan.broad and scan.attempts>1 then
 		scan.items,scan.byId,scan.seen={},{},{};Browse.CurrentScanItem=1;Browse.List_Update()
 	end
-	local accepted=AuctionBrowseSearchItem(q.name,q.minlvl,q.maxlvl,q.rarity,1,q.rune,q.usable,q.cat1,q.cat2,q.cat3)
-	if accepted==false then Browse.PaceBackOff();scan.retryAt=Browse.Pace.clock+Browse.PageDelay() end
+	-- The game puts a minimum and a maximum in order by itself and counts "no maximum" as -1, so a
+	-- minimum alone would find everything UP TO that level.
+	local maxlvl=q.maxlvl
+	if (tonumber(q.minlvl) or 0)>0 and (tonumber(maxlvl) or 0)==0 then maxlvl=MAX_LEVEL end
+	AuctionBrowseSearchItem(q.name,q.minlvl,maxlvl,q.rarity,1,q.rune,q.usable,q.cat1,q.cat2,q.cat3)
 end
 local function beginQuery(scan)
 	local q,soon
@@ -255,11 +228,10 @@ local function beginQuery(scan)
 	if not q and soon then scan.nextAt=soon;return end
 	if not q then finishScan(); return end
 	scan.query,scan.children,scan.count,scan.waitPageAt=q,nil,nil,nil
-	scan.stage,scan.attempts="header",0
+	scan.stage,scan.attempts,scan.before="header",0,firstRows()
 	scan.queries=scan.queries+1
 	Browse.PrepareCachedSearch(); Browse.MaxPages,Browse.LastCached=0,0
 	CachingActive,AwaitingData=true,true
-	TimeRemaining=SEARCH_DELAY_START
 	sendQuery(scan)
 	Browse.InfoLabelUpdate()
 end
@@ -291,32 +263,71 @@ local function queryDone()
 	Browse.InfoLabelUpdate()
 end
 local function retryQuery(scan,reason)
-	Browse.PaceBackOff()
 	scan.waitReason=reason
 	scan.waitPageAt=nil
-	scan.retryAt=Browse.Pace.clock+Browse.PageDelay()
+	scan.retry=true
 	scan.stage="header"
 	CachingActive,AwaitingData=true,true
 	Browse.InfoLabelUpdate()
 end
+-- Pages do not come any more: once more from the first one, then a normal search stops with what
+-- it has.
+local function restartQuery(scan,reason)
+	if not scan.broad and scan.attempts>1 then
+		finishScan("Not every page arrived; partial results")
+		return
+	end
+	scan.before=firstRows()
+	Browse.PrepareCachedSearch();Browse.MaxPages,Browse.LastCached=0,0
+	retryQuery(scan,reason)
+end
+-- The answer to a search has come: its first page and the size of the whole result.
+local function receiveSearchHeader()
+	if Browse.CurrentCachePage == 1 and Browse.Cache.PAGEREADY[1] == false and CachingActive then
+		if Browse.Scan and Browse.Scan.stage=="header" and Browse.Scan.retry then return true end
+		Browse.MaxPages = GetAuctionBrowseMaxPages()
+		Browse.EnsureCachePages(Browse.MaxPages)
+		local scan=Browse.Scan
+		if scan and scan.active and (scan.stage=="header" or scan.stage=="pages") then
+			scan.stage,scan.count,scan.retry,scan.waitReason="pages",GetAuctionBrowseMaxItems(),nil,nil
+			-- The server leaves out what was sold in the last moment, so a cut result can be a few
+			-- short of its limit.
+			scan.children=scan.broad and scan.count>=SCAN_CAP-10 and Browse.SplitSearch(scan.query) or nil
+		end
+		if GetAuctionBrowseMaxItems() == 0 then
+			CachingActive = nil
+			AAH_BrowseProgressLabel:SetText(AAHLocale.Messages.BROWSE_NO_RESULTS)
+			queryDone()
+		else
+			TimeRemaining = 0
+		end
+		return true
+	end
+end
+-- An auction of this answer is an item this game does not have, so its event does not come.
+local function answeredWithoutEvent(scan)
+	if not hasNewRows(scan.before) then return false end
+	answered()
+	receiveSearchHeader()
+	return true
+end
 local function scanUpdate()
 	local scan=Browse.Scan; if not scan or not scan.active then return end
-	if scan.stage=="wait" and Browse.Pace.clock>=scan.nextAt and not Browse.HistoryRequestOut() then beginQuery(scan)
+	local clock=Browse.Pace.clock
+	if scan.stage=="wait" then
+		if clock>=scan.nextAt and maySend() then beginQuery(scan) end
 	elseif scan.stage=="header" then
-		if scan.retryAt and Browse.Pace.clock>=scan.retryAt and not Browse.HistoryRequestOut() then
-			sendQuery(scan)
-		elseif not scan.retryAt and Browse.Pace.clock-scan.sentAt>=SCAN_TIMEOUT then
+		if scan.retry then
+			if maySend() then sendQuery(scan) end
+		elseif GetTime()-scan.sentAt>=ANSWER_TIMEOUT and not answeredWithoutEvent(scan) then
 			retryQuery(scan,"Server response delayed; retrying")
 		end
-	elseif scan.stage=="pages" and scan.waitPageAt and Browse.Pace.clock-scan.waitPageAt>=SCAN_TIMEOUT then
+	elseif scan.stage=="pages" and scan.waitPageAt and clock-scan.waitPageAt>=ANSWER_TIMEOUT then
 		-- A server may report more pages than it actually supplies. Narrow a
 		-- stalled query too, rather than relying only on the reported cap.
 		local children=scan.broad and Browse.SplitSearch(scan.query)
 		if children then scan.children=children;queryDone()
-		else
-			retryQuery(scan,"Page response delayed; retrying")
-			Browse.PrepareCachedSearch();Browse.MaxPages=0
-		end
+		else restartQuery(scan,"Page response delayed; retrying") end
 	end
 end
 local function rememberListing(listing)
@@ -616,16 +627,25 @@ function Browse.Frame_OnLoad(this)
 	Browse.PrepareCachedSearch()
 end
 
-function Browse.Frame_OnUpdate(this, elapsedTime)
-
-	if SearchRequested then
-		SearchDelay = SearchDelay - elapsedTime
-        if SearchDelay <= 0 then
-            SearchRequested = false
-            Browse.ExecuteSearch(SearchBroadRequested)
-        end
+local function requestPage()
+	local updates = Browse.Updates
+	if not AuctionBrowseNextPage(Browse.CurrentCachePage) then
+		-- a pause this addon does not know of; AUCTION_SEARCH_RESULT ends it
+		Browse.Pace.refusals = Browse.Pace.refusals + 1
+		Browse.GamePauseEnd = GetTime() + PAGE_PAUSE
+		if Browse.Scan then Browse.Scan.waitPageAt=Browse.Scan.waitPageAt or Browse.Pace.clock end
+	elseif Browse.Updates ~= updates then
+		-- answered at once: the game has no further page, what was left has ended meanwhile
+		CachingActive = nil
+		queryDone()
+	else
+		Browse.AskedAt = GetTime()
+		Browse.GamePauseEnd = Browse.AskedAt + PAGE_PAUSE + .5
+		Browse.CachePage(false)
 	end
+end
 
+function Browse.Frame_OnUpdate(this, elapsedTime)
 	Browse.Pace.clock = Browse.Pace.clock + (elapsedTime or 0)
 	if AAH.BroadUI and (not Browse.helperCheckAt or Browse.Pace.clock>=Browse.helperCheckAt) then
 		Browse.helperCheckAt=Browse.Pace.clock+1;AAH.BroadUI.UpdateHelperState()
@@ -670,14 +690,10 @@ function Browse.Frame_OnUpdate(this, elapsedTime)
                     Browse.CachePage(true)
                 elseif AwaitingData then
                     Browse.CachePage(false)
-                elseif Browse.HistoryRequestOut() then
-                    TimeRemaining = 0.5 -- wait for the price history answer first
-                elseif AuctionBrowseNextPage(Browse.CurrentCachePage) then
-                    Browse.CachePage(false)
+                elseif not maySend() then
+                    TimeRemaining = 0.5
                 else
-                    paceRefused()
-                    if Browse.Scan then Browse.Scan.waitPageAt=Browse.Scan.waitPageAt or Browse.Pace.clock end
-                    TimeRemaining = Browse.PageDelay()
+                    requestPage()
                 end
             else
                 CachingActive = nil
@@ -687,31 +703,58 @@ function Browse.Frame_OnUpdate(this, elapsedTime)
 	end
 end
 
-local function receiveSearchHeader()
-	if Browse.CurrentCachePage == 1 and Browse.Cache.PAGEREADY[1] == false and CachingActive then
-		if Browse.Scan and Browse.Scan.stage=="header" and Browse.Scan.retryAt then return true end
-		Browse.MaxPages = GetAuctionBrowseMaxPages()
-		Browse.EnsureCachePages(Browse.MaxPages)
-		local scan=Browse.Scan
-		if scan and scan.active and (scan.stage=="header" or scan.stage=="pages") then
-			scan.stage,scan.count,scan.retryAt,scan.waitReason="pages",GetAuctionBrowseMaxItems(),nil,nil
-			scan.children=scan.broad and scan.count==SCAN_CAP and Browse.SplitSearch(scan.query) or nil
+-- The auction as the game has it now, nil when it is over (sold or cancelled): the game takes such
+-- a one out of its list without telling. Its number is its place in the whole result, from 0.
+function Browse.NativeAuction(auctionid)
+	local place = tonumber(auctionid)
+	if not place then return nil end
+	return GetAuctionBrowseItemInfo(math.floor(place / Browse.MaxPageItems) + 1, place % Browse.MaxPageItems + 1)
+end
+
+-- Is the auction of this row still in its place in the game's list?
+function Browse.IsLive(item)
+	local id, name, _, _, _, _, _, seller, _, moneyMode, _, buyoutPrice = Browse.NativeAuction(item.auctionid)
+	return id ~= nil and name == item.name and seller == item.seller and moneyMode == item.moneyMode
+		and buyoutPrice == item.buyoutPrice and GetAuctionBrowseItemLink(id) == item.link
+end
+
+-- Takes an auction that is over out of the results. selectNext: if it was the selected one, select
+-- the row that takes its place.
+function Browse.RemoveAuction(auctionid, selectNext)
+	local index = Browse.List_FindAuctionIndex(auctionid)
+	Browse.Cache_ClearAuction(auctionid)
+	if not index then return end
+	local list = Browse.Results.list
+	table.remove(list, index)
+	if Browse.selected_auctionid == auctionid then
+		local nextRow = selectNext and (list[index] or list[index - 1])
+		Browse.selected_auctionid = nextRow and nextRow.auctionid or nil
+	end
+	Browse.List_UpdateScrollBar()
+	Browse.List_UpdateItems()
+end
+
+-- This player has paid for an auction in full. If that worked, the game takes it out of its list and
+-- fires AUCTION_BROWSE_UPDATE; if not, it only prints a line. So its row goes when the auction is
+-- gone, not with the next event of that name.
+function Browse.ExpectBuyout(item)
+	Browse.Buyouts[item] = GetTime()
+end
+local function checkBuyouts()
+	for item in pairs(Browse.Buyouts) do
+		if not item.auctionid or item._nativeGeneration ~= Browse.NativeGeneration then
+			Browse.Buyouts[item] = nil
+		elseif not Browse.NativeAuction(item.auctionid) then
+			Browse.Buyouts[item] = nil
+			Browse.RemoveAuction(item.auctionid, true)
 		end
-		if GetAuctionBrowseMaxItems() == 0 then
-			CachingActive = nil
-			AAH_BrowseProgressLabel:SetText(AAHLocale.Messages.BROWSE_NO_RESULTS)
-			queryDone()
-		else
-			TimeRemaining = 0
-		end
-		return true
 	end
 end
+
 function AAH.Events.AUCTION_BROWSE_UPDATE(this)
-	if Browse.BuyoutEvent == true then
-		Browse.BuyoutEvent = false
-		Browse.Event_OnBuyout()
-	end
+	Browse.Updates = (Browse.Updates or 0) + 1
+	answered()
+	checkBuyouts()
 	if receiveSearchHeader() then return end
 	if CachingActive and AwaitingData then
 		-- Cherry's Kit: the page we are waiting for has arrived; read it now, not on the next retry
@@ -719,22 +762,22 @@ function AAH.Events.AUCTION_BROWSE_UPDATE(this)
 	end
 end
 
-function Browse.Event_OnBuyout()
-    local idx, info = Browse.List_GetSelected()
-    if not idx then return end
-    local auctionid = info.auctionid
-    table.remove(Browse.Results.list, idx)
-    Browse.Cache_ClearAuction(auctionid)
-
-    if idx>#Browse.Results.list then idx=idx-1 end
-    Browse.List_SetSelected(Browse.Results.list[idx] and Browse.Results.list[idx].auctionid)
-
-    Browse.List_UpdateItems()
-end
-
+-- The game's pause after a request is over (see SEARCH_PAUSE).
 function AAH.Events.AUCTION_SEARCH_RESULT()
-	receiveSearchHeader()
-	TimeRemaining = 0
+	Browse.GamePauseEnd = nil
+	local scan = Browse.Scan
+	if scan and scan.active and scan.stage == "header" and not scan.retry then
+		if GetTime() - scan.sentAt < SEARCH_PAUSE - .5 then
+			-- too early for this search: it was the pause of a request before it (another addon's, or
+			-- from before a Reload UI), in which the game has dropped the search
+			scan.retry, Browse.AskedAt = true, nil
+		else
+			answeredWithoutEvent(scan)
+		end
+	end
+	if Browse.PageDelay() == 0 then
+		TimeRemaining = 0
+	end
 	AAH_BrowseSearchButton:Enable()
 end
 
@@ -848,7 +891,6 @@ function Browse.Frame_StopUpdates()
     Browse.CancelSearch("Stopped; partial results")
     CachingActive = nil
 	FilterChanged = false
-	SearchRequested = false
 	Browse.FilteringActive = false
 
 	Browse.PrepareCachedSearch()
@@ -910,35 +952,24 @@ function Browse.ClearSortIcons()
 	end
 end
 
+local SortField = { [1] = "name", [4] = "leftTime", [5] = "seller", [8] = "statsum", [9] = "dura" }
+
 function Browse.List_Sort(index)
 	Browse.Results.sortIndex = index
 	local i = math.abs(index)
 	if i == 7 or i == 6 then
 		table.sort(Browse.Results.list, AAH.Tools[SortFunc[i..Browse.SortMode]])
 	else
-		if i == 1 then
-			AAH.Tools.CurrentSortItem = "name"
-		elseif i == 2 then
-			AAH.Tools.CurrentSortItem = Browse.CustomSortItem1
+		local field = SortField[i]
+		if i == 2 then
+			field = Browse.CustomSortItem1
 		elseif i == 3 then
-			AAH.Tools.CurrentSortItem = Browse.CustomSortItem2
-		elseif i == 4 then
-			if Browse.Scan and Browse.Scan.broad and AAH.BroadCache then
-				for _,record in ipairs(Browse.Results.list) do record._seenAge=AAH.BroadCache.Age(record.cacheEntry) or math.huge end
-				AAH.Tools.CurrentSortItem = "_seenAge"
-			else AAH.Tools.CurrentSortItem = "leftTime" end
-		elseif i == 5 then
-			AAH.Tools.CurrentSortItem = "seller"
-		elseif i == 8 then
-			AAH.Tools.CurrentSortItem = "statsum"
-		elseif i == 9 then
-			AAH.Tools.CurrentSortItem = "dura"
+			field = Browse.CustomSortItem2
+		elseif i == 4 and Browse.Scan and Browse.Scan.broad and AAH.BroadCache then
+			for _,record in ipairs(Browse.Results.list) do record._seenAge=AAH.BroadCache.Age(record.cacheEntry) or math.huge end
+			field = "_seenAge"
 		end
-		if Browse.Results.sortIndex > 0 then
-			table.sort(Browse.Results.list, AAH.Tools.SortLess)
-		else
-			table.sort(Browse.Results.list, AAH.Tools.SortMore)
-		end
+		AAH.Tools.SortList(Browse.Results.list, field, index < 0)
 	end
 	Browse.List_UpdateItems()
 end
@@ -1012,7 +1043,12 @@ end
 function Browse.HistoryButton_OnClick(this)
     local idx, entry = Browse.List_GetSelected()
     if idx then
-        AAH.History.RequestHistoryPopup(entry.auctionid,entry.itemid)
+        if not Browse.IsLive(entry) then -- the game would not answer
+            AAH.Tools.AuctionOver()
+            Browse.RemoveAuction(entry.auctionid)
+            return
+        end
+        AAH.History.RequestHistoryPopup(entry.auctionid,entry.itemid,entry.name)
     end
 end
 
@@ -1141,7 +1177,7 @@ end
 
 function Browse.RuneDropDown_Show()
 	for i = 1, 5 do
-		info= {}
+		local info= {}
 		info.text = Browse.RuneInfo[i]
 		info.func = function(button)
 			AAH.Tools.SetDropDown(AAH_BrowseRuneDropDown, button:GetID(), button:GetText())
@@ -1292,21 +1328,7 @@ end
 function Browse.SearchButton_OnClick(broad)
     if Browse.Scan and Browse.Scan.active then Browse.CancelSearch();return end
 	if AAH.Main and AAH.Main.sessionOpen==false then Browse.InfoLabelUpdate();return end
-
-	Browse.PrepareCachedSearch()
-	Browse.List_Update()
-
-	if not CachingActive then
-		Browse.ExecuteSearch(broad==true)
-	else
-		AAH_BrowseSearchButton:Disable()
-		CachingActive = nil
-		SearchRequested = true
-		SearchBroadRequested = broad==true
-		SearchDelay = ABORT_DELAY
-		AAH_BrowseProgressLabel:SetText(AAHLocale.Messages.BROWSE_CANCELLING)
-		AAH_BrowseInfoLabel:SetText("")
-	end
+	Browse.ExecuteSearch(broad==true)
 end
 
 function Browse.ExecuteSearch(broad)
@@ -1367,7 +1389,7 @@ function Browse.DoSearch(name, minlvl, maxlvl, rarity, rune, usable, cat1, cat2,
 	}
 	Browse.Scan={active=true,broad=broad==true,stage="wait",items={},byId={},seen={},queue={copyQuery(Browse.LastSearch)},
 		queries=0,finished=0,capped=0,unresolved={},initialKey=queryKey(Browse.LastSearch),
-		nextAt=math.max(Browse.Pace.clock,Browse.SearchNotBefore or 0)}
+		nextAt=Browse.Pace.clock}
 	Browse.CurrentScanItem=1
 	if AAH.BroadUI then AAH.BroadUI.Attach(Browse.Scan,Browse.LastSearch) end
 
@@ -1379,16 +1401,13 @@ function Browse.DoSearch(name, minlvl, maxlvl, rarity, rune, usable, cat1, cat2,
         AAH_BrowseHeaderPPU:SetText(AAHLocale.Messages.GENERAL_PRICE_PER_UNIT_HEADER)
     end
 
-	if Browse.HistoryRequestOut() then
-		Browse.Scan.nextAt=math.max(Browse.Scan.nextAt,AAH.History.RequestedAt+HISTORY_TIMEOUT)
-	end
 	AAH.History.ClearQueue()
 
 	Browse.Results.pageNum = 1
 	Browse.PrepareCachedSearch()
 	Browse.List_Update()
 
-	Browse.Pace.pages, Browse.Pace.refusals, Browse.Pace.busy, Browse.Pace.time, Browse.Pace.sorts = 0, 0, 0, 0, 0
+	Browse.Pace.pages, Browse.Pace.refusals, Browse.Pace.time, Browse.Pace.sorts = 0, 0, 0, 0
 	searchCaption(true)
 	CachingActive,AwaitingData=nil,nil
 	scanUpdate()
@@ -1433,59 +1452,78 @@ function Browse.FilterChange()
 	FilterDelay = FILTER_DELAY
 end
 
+-- Has the page arrived? Its size goes by the total at the start: the game's own total shrinks with
+-- every auction that is sold, but the others keep their places. The server leaves out what was sold
+-- before the page was sent, so a page can stay short, or empty if it was the last one.
+local SHORT_PAGE_TIME = 2 -- a short page is taken when nothing more has come for this long
+local EMPTY_PAGE_TIME = 4
+local function pageLoaded(page)
+	local clock = Browse.Pace.clock
+	local before = (page - 1) * Browse.MaxPageItems
+	local total = Browse.Scan and Browse.Scan.count or GetAuctionBrowseMaxItems()
+	local size = math.min(Browse.MaxPageItems, total - before)
+	local filled = size -- they arrive in order: look for the last one
+	while filled > 0 and not GetAuctionBrowseItemInfo(page, filled) do
+		filled = filled - 1
+	end
+	if filled > 0 and filled == size then
+		return true
+	end
+	local seen = Browse.PageSeen
+	if not seen or seen.page ~= page or seen.filled ~= filled then
+		seen = { page = page, filled = filled, at = clock }
+		Browse.PageSeen = seen
+	end
+	if filled > 0 then
+		return clock - seen.at >= SHORT_PAGE_TIME
+	end
+	return page > 1 and clock - seen.at >= EMPTY_PAGE_TIME and GetAuctionBrowseMaxItems() <= before
+end
+
 function Browse.CachePage(firstPage)
 
-	local link, itemid, itemname
-	local j, max
-	-- check if all items are loaded
-	if (Browse.CurrentCachePage < Browse.MaxPages) then -- not on last page
-		j = Browse.MaxPageItems
-	else -- last page
-		max=GetAuctionBrowseMaxItems()
-		j = max - (Browse.MaxPages-1)*Browse.MaxPageItems
+	local page = Browse.CurrentCachePage
+	if page > 1 and Browse.Scan and GetAuctionBrowseMaxItems() == 0 then
+		restartQuery(Browse.Scan, "The server was busy; searching again") -- see SERVER_PAUSE
+		return
 	end
-
-	local auctionid, name, count, rarity, texture, level, leftTime, seller, isBuyer, moneyMode, bidPrice, buyoutPrice = GetAuctionBrowseItemInfo(Browse.CurrentCachePage, j)
-	if not auctionid then -- not loaded
+	if not pageLoaded(page) then
 		if Browse.Scan then Browse.Scan.waitPageAt=Browse.Scan.waitPageAt or Browse.Pace.clock end
-		if Browse.CurrentCachePage <= Browse.MaxPages then
-			TimeRemaining = SEARCH_DELAY_RETRY
-			AwaitingData = true
-		else -- end of result
-			CachingActive = nil -- stop loading
-			AwaitingData = nil
-		end
+		TimeRemaining = SEARCH_DELAY_RETRY
+		AwaitingData = true
 		return
 	end
 
+	if Browse.AskedAt then answered() end -- without its event, see answeredWithoutEvent
 	AwaitingData = nil
+	Browse.PageSeen = nil
 	if Browse.Scan then Browse.Scan.waitPageAt=nil end
 	for i = 1, Browse.MaxPageItems do
-		auctionid, name, count, rarity, texture, level, leftTime, seller, isBuyer, moneyMode, bidPrice, buyoutPrice = GetAuctionBrowseItemInfo(Browse.CurrentCachePage, i)
+		local auctionid, name, count, rarity, texture, level, leftTime, seller, isBuyer, moneyMode, bidPrice, buyoutPrice = GetAuctionBrowseItemInfo(page, i)
 		if auctionid then
-			link = GetAuctionBrowseItemLink(auctionid)
-			itemid, itemname = AAH.Tools.ParseLink(link)
+			local link = GetAuctionBrowseItemLink(auctionid)
+			local itemid = AAH.Tools.ParseLink(link)
+			Browse.Cache.CACHEDDATA[page][i] = rememberListing({
+				auctionid = auctionid,
+				itemid = itemid,
+				link = link,
+				name = name,
+				count = count,
+				rarity = rarity,
+				texture = texture,
+				level = level,
+				levelcolor = NORMAL_FONT_COLOR_CODE,
+				leftTime = leftTime,
+				seller = seller,
+				isBuyer = isBuyer,
+				moneyMode = moneyMode,
+				bidPrice = bidPrice,
+				buyoutPrice = buyoutPrice,
+			})
+			if not (Browse.Scan and Browse.Scan.broad) then AAH.History.Queue_Insertitem(auctionid, name, link, itemid) end
+		else
+			Browse.Cache.CACHEDDATA[page][i] = {}
 		end
-
-		local listing = {
-			auctionid = auctionid,
-			itemid = itemid,
-			link = link,
-			name = name,
-			count = count,
-			rarity = rarity,
-			texture = texture,
-			level = level,
-			levelcolor = NORMAL_FONT_COLOR_CODE,
-			leftTime = leftTime,
-			seller = seller,
-			isBuyer = isBuyer,
-			moneyMode = moneyMode,
-			bidPrice = bidPrice,
-			buyoutPrice = buyoutPrice,
-		}
-		Browse.Cache.CACHEDDATA[Browse.CurrentCachePage][i] = rememberListing(listing)
-        if auctionid and not (Browse.Scan and Browse.Scan.broad) then AAH.History.Queue_Insertitem(auctionid, name, link, itemid) end
 	end
 
 	Browse.Cache.PAGEREADY[Browse.CurrentCachePage] = true
@@ -1499,7 +1537,7 @@ function Browse.CachePage(firstPage)
 	else
 		Browse.List_Update_AddPage(Browse.LastCached)
 	end
-	pacePageDone()
+	Browse.Pace.pages = Browse.Pace.pages + 1
 	TimeRemaining = Browse.PageDelay()
 	local scan=Browse.Scan
 	if scan and scan.active and (scan.children and scan.initialComplete or Browse.CurrentCachePage>Browse.MaxPages) then queryDone() end
@@ -1846,7 +1884,6 @@ function Browse.List_UpdateItems()
 
 			getglobal(buttonName.."PPUBid"):SetText("")
 			getglobal(buttonName.."PPUBuy"):SetText("")
-			white = AAH.Tools.GetWhiteValue(info.itemid)
 
 			if info.count > 0 and info.bidPrice > 0 then
 				getglobal(buttonName.."PPUBid"):SetText(AAH.Tools.FormatThousands(math.floor(info.bidppu)))
@@ -1859,6 +1896,7 @@ function Browse.List_UpdateItems()
 
             local avg = AAH.History.GetAveragePrice(info.itemid)
 			if avg then
+				avg = avg / AAH.Tools.GetWhiteValue(info.itemid) -- as bidppu and buyppu are
 				AAH.Tools.GetAvgPriceColor(info.bidppu, avg, buttonName.."PPUBid", inversecoloring)
 				AAH.Tools.GetAvgPriceColor(info.buyppu, avg, buttonName.."PPUBuy", inversecoloring)
 			end
@@ -1886,6 +1924,7 @@ end
 
 -- Click a row: select it. Alt+click: search for every auction of that item.
 function Browse.ListItem_OnClick(row, key)
+	AAH_BrowseBidMoneyInput.suggestFor = nil
 	Browse.List_SetSelected(row.auctionid)
 	if IsAltKeyDown and IsAltKeyDown() then
 		Browse.SearchSame(row.auctionid)
@@ -1963,7 +2002,7 @@ function Browse.List_SetSelected(auctionid)
 
     local _,info = Browse.List_GetSelected()
     AAH.MoneyFrame.SetMode(AAH_BrowseBidMoneyInput, info.moneyMode)
-    AAH.MoneyFrame.SetMoney(AAH_BrowseBidMoneyInput, AAH.Tools.CalcBidPrice(info.bidPrice))
+    AAH.MoneyFrame.Suggest(AAH_BrowseBidMoneyInput, info, AAH.Tools.CalcBidPrice(info.bidPrice))
     if not info.isBuyer then
         AAH_BrowseBidButton:Enable()
     end

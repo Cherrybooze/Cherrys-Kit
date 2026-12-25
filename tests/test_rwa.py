@@ -270,13 +270,13 @@ class RWATests(unittest.TestCase):
         """)
         picker = self.lua.globals().RWA.IconPicker
         self.assertEqual((picker.columns, picker.rows, len(picker.cells)), (6, 5, 30))
-        self.assertEqual(picker.cells[1].path, "Interface/Icons/Fixture1")
+        self.assertEqual(picker.cells[1].path, "Interface/Icons/Fixture0")  # the game's first icon has the number 0
         self.script("RWA_IconPick1", "OnMouseWheel", delta=-1)
         self.assertEqual(picker.row, 1)
-        self.assertEqual(picker.cells[1].path, "Interface/Icons/Fixture7")
+        self.assertEqual(picker.cells[1].path, "Interface/Icons/Fixture6")
         self.script("RWA_IconPick1", "OnClick")
         self.assertEqual(self.lua.globals().RWA.Editor.Get("Buff reminder").icon,
-                         "Interface/Icons/Fixture7")
+                         "Interface/Icons/Fixture6")
         self.assertIsNone(saved.icon)
         self.lua.globals().RWA.IconPicker.Open(self.lua.globals().pickerContext)
         self.script("RWA_IconPickAuto", "OnClick")
@@ -302,6 +302,11 @@ class RWATests(unittest.TestCase):
         self.assertEqual(picker.row, 0)
         self.assertIsNone(picker.cells[3].path)
         self.assertFalse(picker.cells[3].button.visible)
+        # the icon lists it used are let go when it closes, once
+        self.lua.execute("released = 0; CherrysEMI.ReleaseLists = function() released = released + 1 end")
+        picker.Close()
+        picker.Close()
+        self.assertEqual(self.lua.globals().released, 1)
 
     @unittest.skip("Retired legacy editor; action-flow coverage is in test_rwa_flow_editor.py")
     def test_options_keystrokes_survive_load_and_trigger_switches_until_save(self):
@@ -431,7 +436,7 @@ class RWATests(unittest.TestCase):
         tooltip = self.lua.globals().GameTooltip
         self.assertTrue(tooltip.shown)
         self.assertEqual(tooltip.owner.name, "RWA_IconPick1")
-        self.assertEqual(tooltip.text, "Interface/Icons/Fixture1")
+        self.assertEqual(tooltip.text, "Interface/Icons/Fixture0")
 
 
 if __name__ == "__main__":

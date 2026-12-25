@@ -103,7 +103,7 @@
 					</OnClick>
 					<OnEnter>
 						GameTooltip:SetOwner(this, "ANCHOR_BOTTOMRIGHT")
-						GameTooltip:SetAuctionSellItem(AuctionSellList.list[this:GetParent().index].auctionid)
+						GameTooltip:SetAuctionSellItem(AAH.Sell.List.Items[this:GetParent().index].auctionid)
 					</OnEnter>
 					<OnLeave>
 						GameTooltip:Hide()
@@ -145,7 +145,7 @@
 		</Frames>
 		<Scripts>
 			<OnClick>
-				AAH.Sell.List_SetSelected(this.index)
+				AAH.Sell.Select(AAH.Sell.List.Items[this.index])
 			</OnClick>
 			<OnMouseWheel>
 				UIPanelScrollBar_OnMouseWheel(AAH_SellListScrollBar, delta)
@@ -1262,9 +1262,7 @@
 				</Anchors>
 				<Scripts>
 					<OnClick>
-						if AuctionSellList.selected then
-							AuctionCancelSell(AuctionSellList.list[AuctionSellList.selected].auctionid)
-						end
+						AAH.Sell.CancelSelected()
 					</OnClick>
 				</Scripts>
 			</Button>

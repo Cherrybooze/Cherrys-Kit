@@ -18,7 +18,7 @@ Built for players with many characters and bank alts. Each character saves a sma
 > - **ZShop:** ZShop's daily reminder gets the real time from the Chrome extension or helper
 > - **Cherry's Bar:** Cherry's Bar's Clock gets the real time from the Chrome extension
 > - **LogNextChar:** the character screen shows each character's gold and last save, the server screen shows the helper's status, and its list of your account's characters boxes them together on the page and fills in their servers
-> - **Cherry's Info:** the macro window's Import button brings in macros from the page's library, and the page shows its extra macro icons
+> - **Cherry's Info:** the macro window's Import button brings in macros from the page's library, the page shows its extra macro icons, and its chat timestamps get the real time from the Chrome extension
 >
 > **Older copy:** this addon has no original to give way to, but if `Interface\AddOns\GlobalBank` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
 
@@ -31,6 +31,8 @@ Built for players with many characters and bank alts. Each character saves a sma
 **Large Gameforge account lists reach the helper.** The encrypted file is sent in one piece, and the helper refused anything over 16 KB, so with many linked characters only Chrome's copy was saved. It takes the whole file now.
 
 **Times on Finnish, Danish, Thai and other Windows.** The helper wrote a save's time the way Windows' region does (08.12), and the page's transfer log couldn't read that. Saved times are always written as 2026-11-04 08:12 now; older ones are changed at the next update, and characters removed with **Remove entry** stay removed.
+
+**Macro pictures match the game** (extension 1.4.6). The game counts its own macro icons from 0 and the page counted from 1, so on the **Macros** tab a macro with one of those icons had the picture before the right one, and a macro written on the page got the icon after the one you picked. Extra icons from Cherry's Info were right.
 
 **Administrator task.** The task behind **Cascade game windows** starts Python without your user account's own Python settings and packages, so another program can't add its code there. Windows asks for permission once more, at the next cascade. The Addons page finds folders by the name they have on the disk only.
 

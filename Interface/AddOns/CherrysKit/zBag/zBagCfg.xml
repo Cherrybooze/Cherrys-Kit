@@ -9,7 +9,7 @@
 				<FontString name="zBagConfigTitleText" inherits="GameTitleFont">
 					<Anchors><Anchor point="TOP"><Offset><AbsDimension x="-24" y="7"/></Offset></Anchor></Anchors>
 				</FontString>
-				<FontString name="zBagVersionText" inherits="GameFontHighlight" justifyH="RIGHT">
+				<FontString name="$parentVersionText" inherits="GameFontHighlight" justifyH="RIGHT">
 					<Size>
 						<AbsDimension x="178" y="16"/>
 					</Size>

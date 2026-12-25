@@ -92,6 +92,15 @@ function MoneyFrame.SetMoney(frame, amount)
     end
 end
 
+-- Fills in the amount suggested for an auction (owner). The lists are drawn again whenever
+-- something in them changes; what the player has typed for the same auction stays then.
+function MoneyFrame.Suggest(frame, owner, amount)
+    if frame.suggestFor ~= owner or MoneyFrame.GetMoney(frame) == frame.suggested then
+        frame.suggestFor, frame.suggested = owner, amount
+        MoneyFrame.SetMoney(frame, amount)
+    end
+end
+
 function MoneyFrame.GetMoney(frame, mode)
     mode = mode or frame.mode
 

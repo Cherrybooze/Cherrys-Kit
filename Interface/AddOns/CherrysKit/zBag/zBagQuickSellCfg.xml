@@ -13,7 +13,7 @@
 				<FontString name="zBagQuickSellConfigTitleText" inherits="GameTitleFont"> <!-- "zBag Quick Sell Configuration" -->
 					<Anchors><Anchor point="TOP"><Offset><AbsDimension x="-24" y="7"/></Offset></Anchor></Anchors>
 				</FontString>
-				<FontString name="zBagVersionText" inherits="GameFontHighlight" justifyH="RIGHT">
+				<FontString name="$parentVersionText" inherits="GameFontHighlight" justifyH="RIGHT">
 					<Size>
 						<AbsDimension x="178" y="16"/>
 					</Size>
@@ -64,7 +64,7 @@
 				<OnEnter>				
 					GameTooltip:SetOwner(this, "ANCHOR_LEFT", 4, 0);
 					GameTooltip:SetText("Quick sell start slot", 1, 1, 1);
-					GameTooltip:AddLine("First bag slot to sell when you click the quick sell button.  To enable, enter a number between 1 and 180.  0 means no effect.", 0, 0.75, 0.95);
+					GameTooltip:AddLine("First bag slot to sell when you click the quick sell button.  To enable, enter a number between 1 and 180.  0 means no effect.  Bags the window does not show are left alone.", 0, 0.75, 0.95);
 					GameTooltip:Show();
 					zBagQuickSellConfig_showBagSlotNumbers();
 				</OnEnter>
@@ -140,7 +140,7 @@
 				<OnEnter>				
 					GameTooltip:SetOwner(this, "ANCHOR_LEFT", 4, 0);
 					GameTooltip:SetText("Ignore Don't Sell Options", 1, 1, 1);
-					GameTooltip:AddLine("Enables very quick sell by selling ALL items within your quick sell start and end slot.  This option overrides the options on the right of this config window.", 0, 0.75, 0.95);
+					GameTooltip:AddLine("Enables very quick sell by selling ALL items within your quick sell start and end slot.  This option overrides the options on the right of this config window.  Items and item types on your Never Sell list are still kept.", 0, 0.75, 0.95);
 					GameTooltip:Show();
 				</OnEnter>
 				<OnLeave>
@@ -190,7 +190,7 @@ Don't sell if yellow stat
 				<OnEnter>				
 					GameTooltip:SetOwner(this, "ANCHOR_LEFT", 4, 0);
 					GameTooltip:SetText("Durability", 1, 1, 1);
-					GameTooltip:AddLine("Will not sell items with durability as high or higher than specified.  0 means no effect.", 0, 0.75, 0.95);
+					GameTooltip:AddLine("Will not sell items with a maximum durability higher than specified.  0 means no effect.", 0, 0.75, 0.95);
 					GameTooltip:Show();
 				</OnEnter>
 				<OnLeave>
@@ -223,7 +223,7 @@ Don't sell if yellow stat
 				<OnEnter>				
 					GameTooltip:SetOwner(this, "ANCHOR_LEFT", 4, 0);
 					GameTooltip:SetText("Level", 1, 1, 1);
-					GameTooltip:AddLine("Will not sell items with a level as high or higher than specified.  0 means no effect.", 0, 0.75, 0.95);
+					GameTooltip:AddLine("Will not sell items that need a level higher than specified.  0 means no effect.", 0, 0.75, 0.95);
 					GameTooltip:Show();
 				</OnEnter>
 				<OnLeave>
@@ -442,7 +442,7 @@ Don't sell if yellow stat
 				<OnEnter>				
 					GameTooltip:SetOwner(this, "ANCHOR_LEFT", 4, 0);
 					GameTooltip:SetText("Legendary Rarity", 1, 1, 1);
-					GameTooltip:AddLine("Checking this box disables selling items of legendary rarity", 0, 0.75, 0.95);
+					GameTooltip:AddLine("Checking this box disables selling items of legendary rarity and of everything rarer", 0, 0.75, 0.95);
 					GameTooltip:Show();
 				</OnEnter>
 				<OnLeave>
@@ -735,31 +735,6 @@ Don't sell if yellow stat
 
 
 <!-- ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ DROPTAB ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ -->
-
-<Button name="QS_DropTab_Button" parent="BagFrame" frameStrata="MEDIUM">
-	<Size><AbsDimension y="24" x="24"/></Size>
-	<Anchors>
-		<Anchor point="CENTER" relativePoint="CENTER" relativeTo="BagFrameCloseButton">
-			<Offset><RelDimension x="-50" y="1"/></Offset>
-		</Anchor>
-	</Anchors>
-	<Scripts>
-		<OnEnter>
-			if (CursorHasItem()) then
-				QS_DropTab:Show();
-			end;
-		</OnEnter>
-		<OnClick>
-			if (not CursorHasItem()) then
-				GameTooltip:SetOwner(this,"ANCHOR_TOP",0,0);
-				GameTooltip:SetText(QSData.Name.." "..zBLocale.QSStrings.DropTab1,1,1,0.5);
-				GameTooltip:AddLine(zBLocale.QSStrings.DropTab2);
-			end;
-		</OnClick>
-	</Scripts>
-	<NormalTexture    file="Interface/AddOns/CherrysKit/zBag/Textures/minimap-normal.tga"/>
-	<HighlightTexture file="Interface/Minimap/MinimapButton_Highlight" alphaMode="ADD"/>
-</Button>
 
 <Frame name="QSDropTab"         inherits="QSDropTabTemplate" hidden="true" frameStrata="HIGH"/>
 

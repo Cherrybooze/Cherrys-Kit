@@ -178,7 +178,7 @@ function SavedSearch.Button_OnClick(this, key)
 			if this.index == 1 then
 				SavedSearch.Search(SavedSearch.Expand[1], SavedSearch.Expand[2])
 			elseif this.index == 2 then
-				SavedSearch.RenameItem = SavedSearch.Expand
+				SavedSearch.RenameItem = { SavedSearch.Expand[1], SavedSearch.Expand[2] } -- the list can be used on while the name is asked
 				StaticPopup_Show("SAVEDSEARCH_RENAMEITEM")
 			elseif this.index == 3 then
 				table.remove(AAH_SavedSearch[SavedSearch.Expand[1]]["contents"], SavedSearch.Expand[2])
@@ -320,6 +320,7 @@ function SavedSearch.Search(folder, item)
 		end
 	end
 	AAH.Browse.CategoryScrollBar_Update()
+	AAH.Browse.CancelSearch() -- the button would only stop a search that is still running
 	AAH.Browse.SearchButton_OnClick()
 end
 

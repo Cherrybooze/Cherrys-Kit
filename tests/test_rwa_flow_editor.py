@@ -228,8 +228,9 @@ class FlowEditorTests(unittest.TestCase):
         picker=self.lua.globals().RWA.IconPicker
         self.assertTrue(picker.open)
         self.h.script("RWA_IconPick1","OnClick",key="LBUTTON")
-        self.assertEqual(self.lua.globals().draft.rules[1].actions[1].output.icon,"Interface/Icons/Fixture1")
-        self.assertEqual(self.editor.fieldInput1.box.text,"Interface/Icons/Fixture1")
+        # the game's first icon has the number 0
+        self.assertEqual(self.lua.globals().draft.rules[1].actions[1].output.icon,"Interface/Icons/Fixture0")
+        self.assertEqual(self.editor.fieldInput1.box.text,"Interface/Icons/Fixture0")
         self.h.type_text(self.editor.fieldInput1.box,"Interface/Icons/Custom")
         self.assertEqual(self.lua.globals().draft.rules[1].actions[1].output.icon,"Interface/Icons/Custom")
         self.assertFalse(picker.open)
