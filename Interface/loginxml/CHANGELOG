@@ -1,3 +1,6 @@
+LogNextChar 1.4.2
+- Fixed: "Log in if only one character" (and "Log in the first character") worked once per game start: after the first login, or a login stopped by a character that needed a new name, they did nothing until the game was restarted, and turning the toggle off and on didn't help. They now act once each time you come from the account or server screen. Run Install login screen.bat again after updating.
+
 LogNextChar 1.4.1
 - No change to the login screen. In game, the buttons go Prev on top and Next under it, like the character list, and a Logout button sits at their left (an ordinary logout: the login screen picks nothing).
 

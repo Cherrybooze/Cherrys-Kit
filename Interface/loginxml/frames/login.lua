@@ -110,6 +110,11 @@ function me.GOTO(which, next, SLS)
     return me.GOTO(me.history[2])
   end
   if login[1]==which then return end;
+  -- Leaving for the account or server screen: the next character list belongs to a new login,
+  -- so "Log in if only one character" and "Log in the first character" may act on it again
+  if (which == 'account' or which == 'server') and me.charselect and me.charselect._locks then
+    me.charselect._locks.onLogin = nil
+  end
   table.insert(me.history, 1, which)
   if next then
     me.history[2] = next
