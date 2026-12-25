@@ -669,6 +669,63 @@ class FirstCharacterTest(unittest.TestCase):
 
 
 
+class SingleCharacterTest(unittest.TestCase):
+    """Log in if only one character: once per login from the account or server screen, not once per game start."""
+
+    def arrive(self, lua):
+        lua.execute("login.charselect.UPDATE_CHARACTER_SELECT_LIST()")
+        tick(lua, 2)
+
+    def screen(self, on=True):
+        lua = login_screen()
+        lua.execute("chars = {chars[1]}; login.config.character_login_first = false")
+        lua.execute(f"login.config.character_login_single = {str(on).lower()}")
+        return lua
+
+    def test_logs_in_the_only_character(self):
+        lua = self.screen()
+        self.arrive(lua)
+        self.assertEqual(lua_list(lua.eval("entered")), [1])
+
+    def test_stays_put_when_off(self):
+        lua = self.screen(on=False)
+        self.arrive(lua)
+        self.assertEqual(lua_list(lua.eval("entered")), [])
+
+    def test_not_again_on_the_same_login(self):
+        # back from the game, or a new list after a rename: stay on the character screen
+        lua = self.screen()
+        self.arrive(lua)
+        self.arrive(lua)
+        self.assertEqual(lua_list(lua.eval("entered")), [1])
+
+    def test_again_after_the_server_screen(self):
+        # the first try stopped (e.g. the character needed a new name), then another server or account
+        lua = self.screen()
+        self.arrive(lua)
+        lua.execute("login.GOTO('server')")
+        lua.execute("login.GOTO('charselect')")
+        self.arrive(lua)
+        self.assertEqual(lua_list(lua.eval("entered")), [1, 1])
+
+    def test_again_after_a_launcher_login(self):
+        lua = self.screen()
+        self.arrive(lua)
+        lua.execute("login.GOTO('account', nil, true)")  # what SET_LOGIN_SCREEN('login') does
+        lua.execute("login.GOTO('charselect')")
+        self.arrive(lua)
+        self.assertEqual(lua_list(lua.eval("entered")), [1, 1])
+
+    def test_turning_it_on_takes_effect_on_the_next_list(self):
+        lua = self.screen(on=False)
+        self.arrive(lua)
+        lua.execute("login.GOTO('server')")
+        lua.execute("login.settings.set('character_login_single', true)")
+        lua.execute("login.GOTO('charselect')")
+        self.arrive(lua)
+        self.assertEqual(lua_list(lua.eval("entered")), [1])
+
+
 class SavedFileTest(unittest.TestCase):
     SAVE = "Other_DB = {secret = 1}\\nCherrysLoginxml_Settings = {character_sort = true}"
 

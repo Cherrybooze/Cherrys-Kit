@@ -1,6 +1,6 @@
 # LogNextChar
 
-Version **1.4.1** · Kit release **0.11.119** · [All addons / hub](../CherrysKit/README.md)
+Version **1.4.2** · Kit release **0.11.121** · [All addons / hub](../CherrysKit/README.md)
 
 **Next** and **Prev** buttons in game, plus `/lnc`, log you out and straight into the neighbouring character on the account. It brings its own login screen, which picks the character, and which is a better login screen in its own right.
 
@@ -21,6 +21,10 @@ Without the login screen installed, Next and Prev only log you out, and you pick
 > **After installing:** close the game and run `!setup_cherryskit.bat`, or double-click `Interface\AddOns\CherrysKit\LogNextChar\Install login screen.bat`. The game only reads a login screen from `Interface\loginxml`, so this copies it there. Until then, Next and Prev only log you out.
 
 <!-- end of requirements -->
+
+## Updated in 1.4.2
+
+Fixed: "Log in if only one character" (and "Log in the first character") worked once per game start: after the first login, or a login stopped by a character that needed a new name, they did nothing until the game was restarted, and turning the toggle off and on didn't help. They now act once each time you come from the account or server screen. Run `Install login screen.bat` again after updating.
 
 ## Updated in 1.4.1
 

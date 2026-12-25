@@ -31,6 +31,7 @@ Pick the full kit, or install the hub and just the addons you want. Type **`/ck`
 Merged on `main` since 0.11.120; not in a published release yet.
 
 - **Priority override rows** (Cherry's KittyCombo 1.7.20): pick *override* in a kitty row's type menu, and its skill goes before every other row of the kitty, once a second or every N seconds of the new **Imaginary cooldown (s)** condition, without waiting for its icon. When the game didn't take it, it is sent again, up to 4 times within the second, while the rows below wait. *Skill in range* and *Skill is ready* start with the row's skill. On a normal row, Imaginary cooldown makes it fire at most once every N seconds, on the beat.
+- **Single-character login fixed** (LogNextChar 1.4.2): **Log in if only one character** and **Log in the first character** on the login screen now act after every account or server change; before, they worked once per game start. Run `Install login screen.bat` again after updating.
 - **Every buff and debuff on you** (Cherry's Info 1.0.4): tick **Show all client buffs and debuffs** on the Target & World tab of `/cinfo`. The game's buff icons stop at a fixed number though the game keeps every effect; this hides them and shows all of them, up to 96, with times, stacks, tooltips and right-click to cancel. `/cinfo buffs` compares the two counts.
 
 ## What's new in 0.11.120
@@ -164,11 +165,11 @@ These are outside the Full ZIP. LogNextChar needs the hub and loads through it; 
 
 | Package | What it does | Command | Version |
 | --- | --- | --- | --- |
-| [LogNextChar](Interface/AddOns/LogNextChar/README.md) | Next/Prev buttons switch to the neighbouring character; `/lnc 3` logs in the character numbered 3 and `/lnc settings` configures the buttons. Its login screen handles a stuck server list, saved logins, secondary passwords and keyboard selection; with Global Bank it shows gold, last saves and Arcane Transmutor charges. Extract its ZIP into `Interface\AddOns`, then let setup install the login screen or run `CherrysKit\LogNextChar\Install login screen.bat` with the game closed. | `/lnc`, `/lpc` | 1.4.1 |
+| [LogNextChar](Interface/AddOns/LogNextChar/README.md) | Next/Prev buttons switch to the neighbouring character; `/lnc 3` logs in the character numbered 3 and `/lnc settings` configures the buttons. Its login screen handles a stuck server list, saved logins, secondary passwords and keyboard selection; with Global Bank it shows gold, last saves and Arcane Transmutor charges. Extract its ZIP into `Interface\AddOns`, then let setup install the login screen or run `CherrysKit\LogNextChar\Install login screen.bat` with the game closed. | `/lnc`, `/lpc` | 1.4.2 |
 | [zMail](#zmail-the-other-mailbox) | pyrr's mailbox addon, as an alternative to Ultimate Mail Mod, in its own `Interface\AddOns\zmail` folder. The kit's copy is zMail 1.4 with one fix: mails with gold over the gold cap are no longer opened, so they keep their 30 days. | Opens with the mailbox | 1.4-ck1 |
 | [Global Bank for RoM](extras/GlobalBankDailyRewards/README.md) | Chrome extension for Global Bank's page and popup: combined bank, gold overview, mail, stats, macros, addon management and the optional daily reward. Needs Global Bank and its Windows helper; see [Chrome installation](#optional-chrome-extension). | Chrome toolbar | 1.4.5 |
 
-Download it from this build: [LogNextChar-1.4.1.zip](https://github.com/Cherrybooze/Cherrys-Kit/releases/download/v0.11.120/LogNextChar-1.4.1.zip).
+Download **LogNextChar-1.4.1.zip** from the [0.11.120 release](https://github.com/Cherrybooze/Cherrys-Kit/releases/tag/v0.11.120); LogNextChar 1.4.2 comes with the next release.
 
 ### zMail, the other mailbox
 
