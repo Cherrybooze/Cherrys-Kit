@@ -10,6 +10,11 @@
 -- Cherry's Kit: the addon lives in Interface/AddOns/CherrysKit/UltimateMailMod/ inside the kit.
 UMMPath = (CherrysKit_Paths and CherrysKit_Paths.UltimateMailMod) or "Interface/Addons/UltimateMailMod/";
 local LOCALE_PATH = UMMPath.."Locales/";
+-- The hub loads the library Sol from zBag's folder, so without zBag this addon's own copy is read.
+if (not (LibStub and LibStub("Sol", true))) then
+  dofile(UMMPath.."Library/LibStub.lua");
+  dofile(UMMPath.."Library/Sol.lua");
+end
 local Sol = LibStub("Sol");
 
 local function LoadLUAFile(fileName)

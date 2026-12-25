@@ -259,10 +259,11 @@ UMMMailComposer = {
   end;
   
   DoSendMail = function(self)
-    if (self.priv_AttachedMoney > 0) then
-      SetSendMailMoney(self.priv_AttachedMoney, 0);
-    elseif (self.priv_DefinedCODAmount > 0) then
+    if (self.priv_DefinedCODAmount > 0 and self.priv_AttachedMoney == 0) then
       SetSendMailCOD(self.priv_DefinedCODAmount, 0);
+    else
+      -- also for a mail without gold: the game keeps the gold of a mail that failed, in whichever window, for the next one
+      SetSendMailMoney(self.priv_AttachedMoney, 0);
     end
     self:SetState("sending");
     SendMail(self.priv_Recipient, self.priv_Subject, self.priv_Body);
