@@ -89,6 +89,19 @@ Reload the extension first; the page's sidebar says Version 1.4.6. `tests/test_g
 | AB6 | Tick **Include hidden effects**, then cycle **Buff icon size**. | Hidden effects (if AB1 counted any) appear on their own row with a grey border and a "Hidden effect" tooltip. Small/medium/large change the size and icons per row. |
 | AB7 | Fight for a few minutes with the display on, watching /cbar perf or the frame rate. Untick the setting. | No stutter compared with it off. Unticked, the new icons go and the game's buff frame comes back (Reload UI if some of its icons stay hidden). |
 
+## Attack speed row on a kitty (Cherry's KittyCombo 1.7.21, not yet released)
+
+`tests/test_kitty_attack_speed.py` runs the kitty engine with a simulated rom weakauras: the row fires at or above its hits per second, falls back to the auto attack count when the aura is missing, works with Imaginary cooldown (s) (one Fan of Knives every 5 s while fast enough), and predictions match. Whether Fan of Knives keeps auto attack going needs the game. Use a character that reaches the attack speed where auto attack stops, and a training dummy.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| KA1 | Make sure rom weakauras' **Hits per second** aura is on (`/rwa`). In a copy of your kitty add a **Fan of Knives** row at the top with **Attack speed (hits/s)** `4` (under *Combat & situation*) and **Imaginary cooldown (s)** `5`. | The sentences under the conditions read "When I auto attack [4] times a second or faster" and the imaginary cooldown's own sentence. |
+| KA2 | Hit the dummy with buffs that push the Hits per second aura above 4, pressing the kitty key as usual. | Fan of Knives goes out about every 5 seconds while the aura shows 4 or more, and not while it shows less. Auto attack no longer stops, or stops less often. |
+| KA3 | Change the imaginary cooldown to `3`, then take it off the row. | With `3` Fan of Knives goes out about every 3 seconds (or its own cooldown, if longer); without it whenever it is ready and the rate is reached. |
+| KA4 | Turn the Hits per second aura off and repeat KA2. | Same as KA2 (the count is read without the aura). |
+| KA5 | On another kitty row, add a **WeakAura state** condition and pick **perSecond** for the Hits per second aura with min `4`. | That row fires only while the aura shows 4 or more. |
+| KA6 | Export the kitty and import the code again. | The row comes back with Attack speed 4. KittyCombo 1.7.20 refuses the code and names `attackSpeed`. |
+
 ## Priority override rows and Imaginary cooldown (Cherry's KittyCombo 1.7.20, not yet released)
 
 `tests/test_kitty_imaginary_cooldown.py` and `tests/test_kitty_priority_override.py` run the kitty engine, the editor's row and condition code, prediction and share codes with simulated client APIs, and the override row against the timing model of the Press early section below. In that model Charged Chop as an override row every second gets 28 to 30 casts in 30 seconds above a filler skill (18 to 22 waiting for its icon). With a Warrior/Warden kitty's attacks below it, each with a global cooldown, it gets 21 to 26 (16 to 23 waiting for the icon, 16 to 21 with a single send a second, 23 to 30 with Press early on its row), and the other skills fire 11 to 17 times. The game turns many of those once-a-second sends down in the model, which is why the row sends again up to 4 times within the second; the real server may differ, so count in game. Use a Warrior/Warden and a training dummy, and a damage meter that counts hits per skill.
