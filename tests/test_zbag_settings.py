@@ -46,6 +46,29 @@ class StartTests(unittest.TestCase):
             self.assertEqual(g[window + "VersionText"].text, "v. " + g.zBagKit.version, window)
 
 
+class LabelTests(unittest.TestCase):
+    """The client draws a text in the size that the label had when the text came."""
+
+    def test_slot_numbers_have_their_size_from_the_start_and_after_a_change(self):
+        game = one_bag(slotnumbers=1, slothover=0)
+        self.assertEqual(game.g.zBagItem1KitSlot.text, "1")
+        self.assertEqual(game.g.zBagItem1KitSlot.drawn, 8)
+        game.g.zBagKit.StepSlotFontSize(1)
+        game.pictures(4)
+        self.assertEqual(game.g.zBagItem1KitSlot.drawn, 9)
+
+    def test_counts_and_button_letters_follow_the_scale(self):
+        game = Game(saved={"zBag_SHARED": {"bagmode": "onebag", "scale": 1}})
+        game.item(1, "Ore", count=5, **ORE)
+        open_backpack(game)
+        labels = ("zBagItem1TextItemCount", "zBagConfigzBText", "zBagSortFullSFText", "zBagQuickSellQSText")
+        self.assertEqual([game.g[name].drawn for name in labels], [16, 14, 14, 14])
+        game.g.zBagKit.ToggleConfig()
+        game.g.zBagScaleSlider.SetValue(game.g.zBagScaleSlider, 1.5)
+        game.pictures(4)
+        self.assertEqual([game.g[name].drawn for name in labels], [24, 21, 21, 21])
+
+
 class SharingTests(unittest.TestCase):
     """"Share bag settings" off: the character's own copy, which can be empty."""
 
@@ -363,6 +386,22 @@ class DrawingTests(unittest.TestCase):
                 game.pictures(20)
             with self.subTest(game.g.zBag_VAR.bagmode):
                 self.assertEqual((game.g.asked, game.g.equipmentAsked, game.g.drawn), (0, 0, 0))
+
+    def test_a_buff_costs_a_closed_bag_nothing(self):
+        """Each buff that comes or goes sends PLAYER_INVENTORY_CHANGED for every piece of equipment."""
+        game = one_bag()
+        self.count(game, "zEqItem_Update")
+        slots = [game.g["zEqItem%d" % i].id for i in range(1, 22)]
+        for slot in slots:
+            game.g.SendEvent("PLAYER_INVENTORY_CHANGED", slot)
+        self.assertEqual(game.g.drawn, 21)  # each slot itself
+        open_backpack(game)
+        game.g.drawn = 0
+        for slot in slots:
+            game.g.SendEvent("PLAYER_INVENTORY_CHANGED", slot)
+        self.assertEqual(game.g.drawn, 0)
+        open_backpack(game)
+        self.assertGreaterEqual(game.g.drawn, 21)  # what changed meanwhile shows when it opens
 
     def test_open_bags_follow_cooldowns_without_a_redraw(self):
         cherry = Game(saved={"zBag_SHARED": {"bagmode": "cherry"}})

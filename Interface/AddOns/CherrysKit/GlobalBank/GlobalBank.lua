@@ -47,6 +47,8 @@ GB.BAG_SLOTS = 180
 GB.BANK_SLOTS = 300 -- 1-200 bank pages, 201-300 the item shop tab
 GB.QUIET = 3        -- seconds without bag changes before this character's bags are read again
 GB.MAX_WAIT = 15    -- ...but no longer than this while things keep changing (looting, crafting)
+GB.FIGHT_WAIT = 300 -- with the window closed a fight is waited out, up to this long
+GB.GOLD_WAIT = 5    -- seconds after gold changed until it is written; a fight is waited out here, too
 
 -- Per character only: the shared account file (often kept read-only) is never touched.
 if SaveVariablesPerCharacter then
@@ -60,15 +62,26 @@ if SaveVariablesPerCharacter then
   SaveVariablesPerCharacter("GlobalBank_MailOthers")
 end
 
+-- The game keeps Lua's values when another character enters, and a save file sets only the variables that it has: a
+-- character without a mailbox yet would get the last one's. So what the last one left goes here. This character's own
+-- file is read after the addons' files.
+GlobalBank_Char, GlobalBank_Others, GlobalBank_Tips, GlobalBank_Mail, GlobalBank_MailOthers = nil, nil, nil, nil, nil
+GlobalBank_Removed, GlobalBank_Notes, GlobalBank_Probe = nil, nil, nil
+
 -- Per-session state: GlobalBank survives Reload UI, so it is reset here.
 GB.started = false
-GB.dirty = nil
+GB.owner = nil      -- whose the save variables are (GB.CheckOwner)
+GB.settled = nil    -- the server that they were sorted out for (GB.SettleServer)
+GB.me = nil         -- this character, once it was read
+GB.bankOpen = false
+GB.bankDue = true   -- the bank is to be read (GB.Snapshot)
+GB.flushedAt = nil  -- GetTime() when everything was last written before the game saves
 GB.lastBeat, GB.lastBeatAt, GB.helperState = nil, nil, nil
 GB.drag, GB.noteName = nil, nil
-GB.chars = {}       -- name -> character (see GB.Parse)
+GB.chars = {}       -- name -> character (see GB.Parse and GB.ParseLight)
 GB.order = {}       -- names, sorted for the list
 GB.events = {}      -- event -> times seen (for /gb probe)
-GB.db = { loaded = false, count = 0 }
+GB.db = { loaded = false, count = 0, others = 0 }
 
 local function chat(text)
   if DEFAULT_CHAT_FRAME then
@@ -79,6 +92,14 @@ GB.Print = chat
 
 function GB.IsOn()
   return not (CherrysKit and CherrysKit.IsEnabled and not CherrysKit.IsEnabled("GlobalBank"))
+end
+
+-- False, and says why, when it is turned off or was turned on since the last Reload UI.
+function GB.IsReady()
+  if not GB.started then
+    chat(GB.IsOn() and "starts after Reload UI." or "turned off in the Cherry's Kit window (/ck).")
+  end
+  return GB.started
 end
 
 ---------------------------------------------------------------------------
@@ -94,6 +115,43 @@ local function clean(text)
 end
 GB.Clean = clean
 
+-- The first max bytes of a text, and no half of a letter at the end: one outside English takes two bytes or more, all
+-- but the first of them 128 to 191.
+local function cut(text, max)
+  while max > 0 and math.floor((string.byte(text, max + 1) or 0) / 64) == 2 do
+    max = max - 1
+  end
+  return string.sub(text, 1, max)
+end
+GB.Cut = cut
+
+-- In small letters, also the ones that German, French and Spanish have besides those of English, which are all that
+-- string.lower knows: a capital one is 195 and 128 to 158, the small one 32 further.
+local function lower(text)
+  text = string.gsub(text, "\195[\128-\158]", function(letter)
+    return "\195" .. string.char(string.byte(letter, 2) + 32)
+  end)
+  return string.lower(text)
+end
+
+-- How many records of a string start with this letter
+local function recordCount(text, tag)
+  local n, at, mark = string.sub(text, 1, #tag + 1) == tag .. "~" and 1 or 0, 1, "`" .. tag .. "~"
+  while true do
+    at = string.find(text, mark, at, true)
+    if not at then
+      return n
+    end
+    n, at = n + 1, at + 1
+  end
+end
+
+-- Whose snapshot this is: its name and its server, without taking the rest apart
+local function owner(text)
+  local name = type(text) == "string" and string.match(text, "^GB1~([^~`]+)") or nil
+  return name, name and string.match(text, "`S~([^~`]+)")
+end
+
 -- Item id from a RoM item link ("|Hitem:7a120 ..."), as a decimal string; the name when there is no link.
 function GB.ItemId(link, name)
   if type(link) == "string" then
@@ -105,22 +163,27 @@ function GB.ItemId(link, name)
   return "n:" .. clean(name)
 end
 
+local function itemRecord(tag, it)
+  local record = table.concat({ tag, it.slot, it.count, it.id, clean(it.name), clean(it.icon) }, "~")
+  local gear = it.gear
+  if gear then
+    return table.concat({ record, it.bound and "1" or "", gear.dura, gear.maxDura, gear.plus, gear.tier, gear.freeSlots,
+      clean(table.concat(gear.stats, ";")), clean(table.concat(gear.runes, ";")), clean(gear.color), clean(gear.link) }, "~")
+  elseif it.stone then
+    return table.concat({ record, it.bound and "1" or "", "ST", clean(table.concat(it.stone.stats, ";")), clean(it.stone.link) }, "~")
+  elseif it.bound then
+    return record .. "~1"
+  end
+  return record
+end
+
 function GB.Serialize(c)
   local parts = { table.concat({ "GB1", clean(c.name), clean(c.cls), tostring(c.lvl or 0), tostring(c.money or 0),
     tostring(c.bagMax or 0), tostring(c.bankMax or 0), c.bank and "1" or "0", clean(c.when) }, "~") }
   local function add(tag, list)
     for _, it in ipairs(list or {}) do
-      local record = table.concat({ tag, it.slot, it.count, it.id, clean(it.name), clean(it.icon) }, "~")
-      local gear = it.gear
-      if gear then
-        record = table.concat({ record, it.bound and "1" or "", gear.dura, gear.maxDura, gear.plus, gear.tier, gear.freeSlots,
-          clean(table.concat(gear.stats, ";")), clean(table.concat(gear.runes, ";")), clean(gear.color), clean(gear.link) }, "~")
-      elseif it.stone then
-        record = table.concat({ record, it.bound and "1" or "", "ST", clean(table.concat(it.stone.stats, ";")), clean(it.stone.link) }, "~")
-      elseif it.bound then
-        record = record .. "~1"
-      end
-      parts[#parts + 1] = record
+      it.record = it.record or itemRecord(tag, it) -- an item never changes (readSlots), so its record is made once
+      parts[#parts + 1] = it.record
     end
   end
   for _, class in ipairs(c.classes or {}) do
@@ -197,21 +260,30 @@ function GB.ParseStone(f)
   return { stats = f[9] and f[9] ~= "" and split(f[9], ";") or {}, link = f[10] or "" }
 end
 
--- Returns the character table, or nil for anything that is not a GB1 string.
-function GB.Parse(text)
+-- What a snapshot's first record says, and whether its bank was ever seen; nil for anything that is not a GB1 string
+local function header(text)
   if type(text) ~= "string" or string.sub(text, 1, 4) ~= "GB1~" then
     return nil
   end
-  local records = split(text, "`")
-  local h = split(records[1], "~")
+  local h = split(string.match(text, "^[^`]*"), "~")
   if not h[2] or h[2] == "" then
     return nil
   end
-  local c = { name = h[2], cls = h[3] or "", lvl = tonumber(h[4]) or 0, money = tonumber(h[5]) or 0,
-    bagMax = tonumber(h[6]) or 0, bankMax = tonumber(h[7]) or 0, when = h[9] or "", bag = {}, classes = {}, currencies = {} }
-  if h[8] == "1" then
+  return { name = h[2], cls = h[3] or "", lvl = tonumber(h[4]) or 0, money = tonumber(h[5]) or 0,
+    bagMax = tonumber(h[6]) or 0, bankMax = tonumber(h[7]) or 0, when = h[9] or "" }, h[8] == "1"
+end
+
+-- Returns the character table, or nil for anything that is not a GB1 string.
+function GB.Parse(text)
+  local c, bankSeen = header(text)
+  if not c then
+    return nil
+  end
+  c.bag, c.classes, c.currencies = {}, {}, {}
+  if bankSeen then
     c.bank = {}
   end
+  local records = split(text, "`")
   for i = 2, #records do
     local f = split(records[i], "~")
     if f[1] == "C" and f[2] and f[2] ~= "" and tonumber(f[3]) then
@@ -250,25 +322,85 @@ function GB.Parse(text)
   return c
 end
 
+-- A character of the helper's database keeps its string, and only what the list shows is taken out of it: in tables,
+-- 250 full characters take over 50 MB, their strings a fifth of that.
+function GB.ParseLight(text)
+  local c, bankSeen = header(text)
+  if not c then
+    return nil
+  end
+  local roster = string.match(text, "`R~([^~`]+)")
+  c.text = text
+  c.server = string.match(text, "`S~([^~`]+)")
+  c.roster = roster and split(roster, ";")
+  c.steam = string.find(text, "`L~steam", 1, true) and true or nil
+  c.counts = { bag = recordCount(text, "B"), bank = bankSeen and recordCount(text, "K") or nil }
+  return c
+end
+
+-- What a character's bag or bank ("bag", "bank") holds, by slot; nil for a bank that was never seen. One of the database
+-- is taken apart when it is looked at, and only the last one of them is kept.
+function GB.Items(c, tab)
+  if not c.text then
+    return c[tab]
+  end
+  if GB.openedText ~= c.text then
+    GB.openedText, GB.opened = c.text, GB.Parse(c.text)
+  end
+  return GB.opened[tab]
+end
+
+-- How many of its slots hold something; nil for a bank that was never seen
+function GB.Count(c, tab)
+  if c.counts then
+    return c.counts[tab]
+  end
+  return c[tab] and #c[tab]
+end
+
 local function filled(c)
-  return #c.bag + (c.bank and #c.bank or 0)
+  return (GB.Count(c, "bag") or 0) + (GB.Count(c, "bank") or 0)
 end
 GB.Filled = filled
+
+---------------------------------------------------------------------------
+-- What waits. Reading and writing cost time and leave memory behind, so a change is only noted here, and GB.OnUpdate
+-- does what GB.WHEN_DUE has for it once its seconds are over: one thing at a time, and with the window closed not in
+-- a fight.
+---------------------------------------------------------------------------
+GB.waits = {}  -- what waits -> seconds left
+GB.waited = {} -- what waits -> seconds since it was first asked for
+
+-- longest: for changes that come in bursts (loot, crafting, mail). Each starts the wait again, so that a burst costs one
+-- go, but not once it has waited this many seconds.
+function GB.Schedule(what, seconds, longest)
+  local left = GB.waits[what]
+  if not left then
+    GB.waits[what], GB.waited[what] = seconds, 0
+  elseif seconds < left or (longest and GB.waited[what] < longest) then
+    GB.waits[what] = seconds
+  end
+end
 
 ---------------------------------------------------------------------------
 -- Reading this character (only called at the moments listed in GB.OnEvent, never every frame)
 ---------------------------------------------------------------------------
 
+local function answer(ok, ...)
+  if ok then
+    return ...
+  end
+end
+
+-- What a function of the game says, nothing when this client doesn't have it or it fails
 local function call(fn, ...)
-  if type(fn) ~= "function" then
-    return nil
+  if type(fn) == "function" then
+    return answer(pcall(fn, ...))
   end
-  local result = { pcall(fn, ...) }
-  if not result[1] then
-    return nil
-  end
-  table.remove(result, 1)
-  return unpack(result)
+end
+
+local function gameTime()
+  return tonumber((call(GetTime)))
 end
 
 -- The login screen leaves the server behind too, for a client that can't say in game.
@@ -352,11 +484,16 @@ function GB.ReadGear(id, link)
   return gear
 end
 
+-- The number of a mana or fusion stone
+local function isStone(id)
+  id = tonumber(id)
+  return id ~= nil and ((id >= 202840 and id <= 202859) or (id >= 202880 and id <= 202885))
+end
+
 -- A mana or fusion stone's link, after its ID, mode and creation time: three numbers of two stats each, as
 -- their IDs less 500000. Stones with no stats return nil and stack as usual.
 function GB.ReadStone(id, link)
-  id = tonumber(id)
-  if type(link) ~= "string" or not id or not ((id >= 202840 and id <= 202859) or (id >= 202880 and id <= 202885)) then
+  if type(link) ~= "string" or not isStone(id) then
     return nil
   end
   local hex = string.match(link, "|Hitem:([%x ]+)|h")
@@ -406,9 +543,10 @@ end
 -- has to load every character's tooltips. Records are <B or K><slot>~<lines> joined by backticks; lines are
 -- joined by ^ and each is colour=text, or colour=text=colour=text with a right-hand side.
 ---------------------------------------------------------------------------
-GB.TIP_LINES = 40
+GB.TIP_LINES = 60
 GB.TIPS_MAX = 120000
-GB.tipCache = GB.tipCache or {}
+GB.TIPS_AT_ONCE = 5 -- tooltips read in one picture; the next ones follow with the next pictures
+GB.tipCache = {}    -- the numbers of a link -> its tooltip, for what this character has now
 
 local function tipPart(line)
   if not line or not line:IsVisible() then
@@ -424,7 +562,8 @@ local function tipPart(line)
     color = b and string.format("%02x%02x%02x", math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5)) or "ffffff"
   end
   text = string.gsub(string.gsub(text, "|c%x%x%x%x%x%x%x%x", ""), "|r", "")
-  text = string.gsub(clean(text), "[%^=]", " ")
+  -- A line break inside a text would be lost with the other characters that clean takes out
+  text = string.gsub(clean(string.gsub(text, "%c+", " ")), "[%^=]", " ")
   return string.lower(color), text
 end
 
@@ -436,63 +575,104 @@ local function readTipLines(show)
   end
   show(reader)
   reader:Hide()
-  -- The game can open its comparison tooltips beside any item tooltip
-  if GameTooltip1 then GameTooltip1:Hide() end
-  if GameTooltip2 then GameTooltip2:Hide() end
-  local lines = {}
+  local lines, drawn = {}, false
   for i = 1, GB.TIP_LINES do
     local leftColor, left = tipPart(_G["GlobalBankTipReaderTextLeft" .. i])
     local rightColor, right = tipPart(_G["GlobalBankTipReaderTextRight" .. i])
-    if not left and not right then
+    if left or right then
+      local line = (leftColor or "ffffff") .. "=" .. (left or "")
+      if right then
+        line = line .. "=" .. rightColor .. "=" .. right
+      end
+      lines[#lines + 1] = line
+      drawn = false
+    elseif drawn then
       break
+    else
+      drawn = true -- the line that the game draws above a set's pieces has a number, too, and no text
     end
-    local line = (leftColor or "ffffff") .. "=" .. (left or "")
-    if right then
-      line = line .. "=" .. rightColor .. "=" .. right
-    end
-    lines[#lines + 1] = line
   end
   return table.concat(lines, "^")
+end
+
+-- The comparison tooltips that the game opens beside a tooltip for gear
+local function comparing()
+  return (GameTooltip1 and GameTooltip1:IsVisible()) or (GameTooltip2 and GameTooltip2:IsVisible())
 end
 
 function GB.ReadTip(hex)
   if GB.tipCache[hex] == nil then
     local ok, text = pcall(readTipLines, function(reader) reader:SetHyperLink("|Hitem:" .. hex .. "|h|h") end)
     GB.tipCache[hex] = ok and text or ""
+    -- A link on any tooltip, the hidden one too, opens them for what is worn in its place
+    if GameTooltip1 then GameTooltip1:Hide() end
+    if GameTooltip2 then GameTooltip2:Hide() end
   end
   return GB.tipCache[hex]
 end
 
--- What's worn changes with every fight, so its tooltip is read each time, never kept.
 function GB.ReadSlotTip(id)
   local ok, text = pcall(readTipLines, function(reader) reader:SetInventoryItem("player", id) end)
   return ok and text or ""
 end
 
+-- The link of an item whose tooltip is kept: gear, and stones with stats
+local function tipLink(it)
+  local kept = it.gear or it.stone
+  return kept and kept.link and kept.link ~= "" and kept.link or nil
+end
+
+-- GlobalBank_Tips for c. What's worn comes first: a few lines, and the page's character profile needs them.
 function GB.TipsFor(c)
   local parts, size = {}, 0
-  -- What's worn first: a few lines, and the page's character profile needs them
-  for _, it in ipairs(c.equip or {}) do
-    if it.tip and it.tip ~= "" and size + #it.tip <= GB.TIPS_MAX then
-      parts[#parts + 1] = "E" .. it.slot .. "~" .. it.tip
-      size = size + #it.tip
+  local function add(tag, slot, text)
+    if text and text ~= "" and size + #text <= GB.TIPS_MAX then
+      parts[#parts + 1] = tag .. slot .. "~" .. text
+      size = size + #text
     end
   end
-  local function add(tag, list)
+  local function addAll(tag, list)
     for _, it in ipairs(list or {}) do
-      local kept = it.gear or it.stone
-      if kept and kept.link and kept.link ~= "" then
-        local text = GB.ReadTip(kept.link)
-        if text ~= "" and size + #text <= GB.TIPS_MAX then
-          parts[#parts + 1] = tag .. it.slot .. "~" .. text
-          size = size + #text
+      local link = tipLink(it)
+      add(tag, it.slot, link and GB.tipCache[link])
+    end
+  end
+  for _, it in ipairs(c.equip or {}) do
+    add("E", it.slot, it.tip)
+  end
+  addAll("B", c.bag)
+  addAll("K", c.bank)
+  return table.concat(parts, "`")
+end
+
+-- Reads up to most of this character's tooltips that are not known yet, and writes them all once none is missing. last:
+-- the game is about to save, so what is known is written. Reading one ends the game's comparison of an item with what
+-- is worn, so while the player looks at one, it waits.
+function GB.SaveTips(most, last)
+  local c, used, missing = GB.me, {}, false
+  if not last and comparing() then
+    most = 0
+  end
+  for _, list in ipairs({ c.bag, c.bank or {} }) do
+    for _, it in ipairs(list) do
+      local link = tipLink(it)
+      if link then
+        if not GB.tipCache[link] and most > 0 then
+          most = most - 1
+          GB.ReadTip(link)
         end
+        used[link] = GB.tipCache[link]
+        missing = missing or not used[link]
       end
     end
   end
-  add("B", c.bag)
-  add("K", c.bank)
-  return table.concat(parts, "`")
+  if missing and not last then
+    GB.Schedule("tips", 1)
+    return
+  end
+  GB.waits.tips = nil
+  GB.tipCache = used -- what the character doesn't have any more is forgotten
+  GlobalBank_Tips = GB.TipsFor(c)
 end
 
 -- The rows of the game's own currency window: its group, its row, and the number of its name.
@@ -524,18 +704,48 @@ function GB.ReadCurrencies()
   return list
 end
 
-function GB.ReadBag()
-  local list = {}
-  for i = 1, GB.BAG_SLOTS do
-    local index, icon, name, count = call(GetBagItemInfo, i)
+-- The items of the slots 1 to last, as ask(slot) gives them: icon, name, count, link. Most of them are the same as at the
+-- last read (was): such an item keeps its table, so a read costs little and leaves little behind.
+local function readSlots(last, was, ask)
+  local list, at = {}, 1
+  for slot = 1, last do
+    local icon, name, number, link = ask(slot)
     if type(name) == "string" and name ~= "" then
-      local link = index and call(GetBagItemLink, index)
-      list[#list + 1] = { slot = i, count = tonumber(count) or 1, id = GB.ItemId(link, name), bound = GB.IsBound(link), gear = GB.ReadGear(GB.ItemId(link, name), link), stone = GB.ReadStone(GB.ItemId(link, name), link), name = name, icon = icon }
+      number = tonumber(number) or 1
+      while was[at] and was[at].slot < slot do
+        at = at + 1
+      end
+      local it = was[at]
+      if not (it and it.read and it.slot == slot and it.link == link and it.name == name and it.icon == icon and it.count == number) then
+        local id = GB.ItemId(link, name)
+        it = { slot = slot, count = number, id = id, bound = GB.IsBound(link), gear = GB.ReadGear(id, link),
+          stone = GB.ReadStone(id, link), name = name, icon = icon, link = link, read = true }
+      end
+      list[#list + 1] = it
     end
   end
+  return list
+end
+
+local function bagSlot(slot)
+  local index, icon, name, number = call(GetBagItemInfo, slot)
+  if type(name) == "string" and name ~= "" then
+    return icon, name, number, index and call(GetBagItemLink, index) or nil
+  end
+end
+
+local function bankSlot(slot)
+  local icon, name, number = call(GetBankItemInfo, slot)
+  if type(name) == "string" and name ~= "" then
+    return icon, name, number, call(GetBankItemLink, slot)
+  end
+end
+
+-- was: the items of the last read
+function GB.ReadBag(was)
   -- GetBagCount: used, available, total (180 with every page bought)
   local _, open = call(GetBagCount)
-  return list, tonumber(open) or 0
+  return readSlots(GB.BAG_SLOTS, was or {}, bagSlot), tonumber(open) or 0
 end
 
 -- The character window's slots, by the names GetInventorySlotInfo knows them by ("HeadSlot" and so on)
@@ -543,46 +753,51 @@ GB.EQUIP_SLOTS = { "Head", "Shoulder", "Chest", "Hands", "Waist", "Feet", "Legs"
   "Necklace", "Earring0", "Earring1", "Ring0", "Ring1", "Talisman0", "Talisman1", "Talisman2", "Adornment" }
 
 -- What the character wears. The game has no link for a worn item, so its name and everything else come from its
--- tooltip, as the character window shows it. nil when this client can't say.
-function GB.ReadEquipment()
+-- tooltip, as the character window shows it. was: the last read, whose tooltip is taken again for an item that looks the
+-- same, unless all are asked for (a stat added to a worn item doesn't show otherwise). nil when this client can't say.
+function GB.ReadEquipment(was, all)
   if type(GetInventorySlotInfo) ~= "function" or type(GetInventoryItemTexture) ~= "function" then
     return nil
+  end
+  local before = {}
+  for _, it in ipairs(was or {}) do
+    before[it.slot] = it.tip and it or nil
   end
   local list = {}
   for _, where in ipairs(GB.EQUIP_SLOTS) do
     local id = tonumber((call(GetInventorySlotInfo, where .. "Slot")))
     local icon = id and call(GetInventoryItemTexture, "player", id)
     if type(icon) == "string" and icon ~= "" then
-      local dura, maxDura, name = call(GetInventoryItemDurable, "player", id)
-      local tip = GB.ReadSlotTip(id)
-      -- The tooltip's first line is the name, with its plus as " + 12"
-      local first = string.match(tip, "^%x+=([^=%^]*)")
-      first = first and string.gsub(first, "%s*%+%s*%d+%s*$", "")
-      list[#list + 1] = { slot = id, where = where, count = math.max(1, tonumber((call(GetInventoryItemCount, "player", id))) or 1),
-        name = (first and first ~= "" and first) or (type(name) == "string" and name) or where, icon = icon,
-        dura = math.floor(tonumber(dura) or 0), maxDura = math.floor(tonumber(maxDura) or 0),
-        quality = tonumber((call(GetInventoryItemQuality, "player", id))) or 0, tip = tip }
+      local dura, maxDura, plain = call(GetInventoryItemDurable, "player", id)
+      dura, maxDura = math.floor(tonumber(dura) or 0), math.floor(tonumber(maxDura) or 0)
+      local number = math.max(1, tonumber((call(GetInventoryItemCount, "player", id))) or 1)
+      local quality = tonumber((call(GetInventoryItemQuality, "player", id))) or 0
+      local it = before[id]
+      if all or not (it and it.icon == icon and it.plain == plain and it.dura == dura and it.maxDura == maxDura
+          and it.count == number and it.quality == quality) then
+        local tip = GB.ReadSlotTip(id)
+        -- The tooltip's first line is the name, with its plus as " + 12"
+        local first = string.match(tip, "^%x+=([^=%^]*)")
+        first = first and string.gsub(first, "%s*%+%s*%d+%s*$", "")
+        it = { slot = id, where = where, count = number, name = (first and first ~= "" and first) or (type(plain) == "string" and plain) or where,
+          plain = plain, icon = icon, dura = dura, maxDura = maxDura, quality = quality, tip = tip }
+      end
+      list[#list + 1] = it
     end
   end
   return list
 end
 
-function GB.ReadBank()
-  local list = {}
-  for i = 1, GB.BANK_SLOTS do
-    local icon, name, count = call(GetBankItemInfo, i)
-    if type(name) == "string" and name ~= "" then
-      local link = call(GetBankItemLink, i)
-      list[#list + 1] = { slot = i, count = tonumber(count) or 1, id = GB.ItemId(link, name), bound = GB.IsBound(link), gear = GB.ReadGear(GB.ItemId(link, name), link), stone = GB.ReadStone(GB.ItemId(link, name), link), name = name, icon = icon }
-    end
-  end
+-- was: the items of the last read
+function GB.ReadBank(was)
   local a, b = call(GetBankNumItems)
-  return list, tonumber(b) or tonumber(a) or 0
+  return readSlots(GB.BANK_SLOTS, was or {}, bankSlot), tonumber(b) or tonumber(a) or 0
 end
 
-local function now()
+-- A time, or the time now, as text: "" in this client, which has no os table
+local function dateText(time)
   if os and os.date then
-    local ok, text = pcall(os.date, "%Y-%m-%d %H:%M")
+    local ok, text = pcall(os.date, "%Y-%m-%d %H:%M", time)
     if ok then
       return text
     end
@@ -590,51 +805,50 @@ local function now()
   return ""
 end
 
-GB.bankOpen = false
+-- The snapshots of a string that holds several ("`"-joined, each starting GB1~)
+local function snapshots(text)
+  local list, from = {}, 1
+  while type(text) == "string" and from <= #text do
+    local at = string.find(text, "`GB1~", from, true)
+    list[#list + 1] = string.sub(text, from, at and at - 1 or #text)
+    from = at and at + 1 or #text + 1
+  end
+  return list
+end
 
--- authoritative: the bank window is open, so an empty bank really is empty. With the bank closed the
--- read is just as good once the character's data is there: the server sends the whole bank with it
--- at login (GetBankItemInfo and GetBankNumItems read that copy), so a closed read counts when it
--- finds items or when GetBankNumItems gives the bank's size, and an empty bank is saved as empty.
 -- Same name on another server, same save file: GlobalBank_Char may hold the other character. It moves to
 -- GlobalBank_Others, and this one's snapshot comes back from there. Its bag, bank and tooltips never carry over.
+-- Only once the game says who is playing (GB.CheckOwner).
 function GB.SettleServer()
-  local server = GB.ServerNow()
-  if not server or GB.settled == server then
+  local server, name = GB.ServerNow(), GB.PlayerName()
+  if not server or not name or GB.settled == server then
     return
   end
   GB.settled = server
   local others, order = {}, {}
-  local text = type(GlobalBank_Others) == "string" and GlobalBank_Others or ""
-  local from = 1
-  while from <= #text do
-    local at = string.find(text, "`GB1~", from, true)
-    local snapshot = string.sub(text, from, at and at - 1 or #text)
-    local c = GB.Parse(snapshot)
-    if c and c.server then
-      others[c.server] = snapshot
+  for _, snapshot in ipairs(snapshots(GlobalBank_Others)) do
+    local _, from = owner(snapshot)
+    if from then
+      others[from] = snapshot
     end
-    from = at and at + 1 or #text + 1
   end
-  local mine = GB.Parse(GlobalBank_Char)
-  if mine and mine.server and mine.server ~= server then
-    others[mine.server] = GlobalBank_Char
+  local _, last = owner(GlobalBank_Char)
+  if last and last ~= server then
+    others[last] = GlobalBank_Char
     GlobalBank_Char = others[server]
     GlobalBank_Tips = nil
-    GB.chars[mine.name] = GB.Parse(GlobalBank_Char)
+    GB.chars[name] = GB.Parse(GlobalBank_Char)
     -- Its mail can't be read again, so it waits in GlobalBank_MailOthers until that character logs in again
     if type(GlobalBank_MailOthers) ~= "table" then
       GlobalBank_MailOthers = {}
     end
-    GlobalBank_MailOthers[mine.server] = GlobalBank_Mail
+    GlobalBank_MailOthers[last] = GlobalBank_Mail
     GlobalBank_Mail = GlobalBank_MailOthers[server]
     GlobalBank_MailOthers[server] = nil
     if next(GlobalBank_MailOthers) == nil then
       GlobalBank_MailOthers = nil
     end
-    if GB.LoadMail then
-      GB.LoadMail()
-    end
+    GB.LoadMail()
   end
   others[server] = nil
   for _, snapshot in pairs(others) do
@@ -644,12 +858,27 @@ function GB.SettleServer()
   GlobalBank_Others = #order > 0 and table.concat(order, "`") or nil
 end
 
-function GB.Snapshot(withBank, authoritative)
+-- Writes what is known of this character into its save variable. Nothing is asked of the game, so it works while the
+-- game saves, too, when the character is gone from it already.
+function GB.Save()
+  GB.waits.save = nil
+  local c = GB.me
+  if c then
+    c.mail = GB.mailbox or c.mail
+    GlobalBank_Char = GB.Serialize(c)
+  end
+end
+
+-- Reads this character, its bag, bank and gold and the rest, and writes it. last: the game is about to save, so nothing
+-- is left for later.
+function GB.Snapshot(last)
   local name = GB.PlayerName()
   if not name then
     return
   end
+  GB.CheckOwner()
   GB.SettleServer()
+  GB.waits.character = nil
   local c = GB.chars[name] or { name = name, bag = {} }
   c.name, c.live = name, true
   c.cls = call(UnitClass, "player") or c.cls or ""
@@ -673,26 +902,21 @@ function GB.Snapshot(withBank, authoritative)
   c.clsToken = call(UnitClassToken, "player") or c.clsToken
   c.roster = GB.ReadRoster(name) or c.roster
   c.steam = CherrysKit and CherrysKit.IsSteam and CherrysKit.IsSteam() or nil
-  c.bag, c.bagMax = GB.ReadBag()
-  c.equip = GB.ReadEquipment() or c.equip
-  -- The mailbox is extra: nothing in it may stop the snapshot itself.
-  local mailOk, mail = pcall(GB.MailboxSummary)
-  c.mail = (mailOk and mail) or c.mail
-  if withBank then
-    local bank, max = GB.ReadBank()
-    if authoritative or #bank > 0 or (tonumber(max) or 0) > 0 then
-      c.bank, c.bankMax = bank, max
+  c.bag, c.bagMax = GB.ReadBag(c.bag)
+  c.equip = GB.ReadEquipment(c.equip, last) or c.equip
+  -- The server sends the whole bank at login, and the game's copy of it follows every move, so it can be read with the
+  -- bank's window closed. It has no items and no size until it is there: then the bank stays as it was.
+  if GB.bankDue or last then
+    local bank, max = GB.ReadBank(c.bank)
+    if #bank > 0 or max > 0 or GB.bankOpen then
+      c.bank, c.bankMax, GB.bankDue = bank, max, GB.bankOpen
     end
   end
-  c.when = now()
+  c.when = dateText()
   c.saved = nil
-  GB.chars[name] = c
-  GlobalBank_Char = GB.Serialize(c)
-  local ok, tips = pcall(GB.TipsFor, c)
-  if ok then
-    GlobalBank_Tips = tips
-  end
-  GB.dirty = nil
+  GB.chars[name], GB.me = c, c
+  GB.Save()
+  pcall(GB.SaveTips, last and math.huge or GB.TIPS_AT_ONCE, last)
   GB.Changed()
   return c
 end
@@ -721,21 +945,44 @@ function GB.LoadRemoved()
 end
 
 local function saveRemoved()
-  local list = {}
-  for name, stamp in pairs(GB.removed) do
-    list[#list + 1] = clean(name) .. "~" .. clean(stamp)
+  local names, list = {}, {}
+  for name in pairs(GB.removed) do
+    names[#names + 1] = name
   end
-  table.sort(list)
-  while #list > GB.MAX_REMOVED do
-    table.remove(list, 1)
+  -- The newest first: with too many, the oldest go
+  table.sort(names, function(a, b)
+    local x, y = GB.removed[a], GB.removed[b]
+    if x ~= y then
+      return x > y
+    end
+    return a < b
+  end)
+  for i = 1, math.min(#names, GB.MAX_REMOVED) do
+    list[i] = clean(names[i]) .. "~" .. clean(GB.removed[names[i]])
   end
   GlobalBank_Removed = table.concat(list, "`")
 end
 
+-- Notes and removed entries go by name, or by "Name (Server)" for one of two characters who share a name: the list calls
+-- the one on the server you're on by its name alone, whichever that is, and the helper knows them by both.
+local function fullName(c)
+  return c.server and (c.name .. " (" .. c.server .. ")") or c.name
+end
+
+local function isShared(c)
+  for _, other in pairs(GB.chars) do
+    if other ~= c and other.name == c.name then
+      return true
+    end
+  end
+  return false
+end
+
 -- True when c is a snapshot this character removed (and not a newer one).
 function GB.IsRemoved(c)
-  local stamp = GB.removed[c.key or c.name]
-  return stamp ~= nil and (c.saved or "") <= stamp
+  local stamp, own = GB.removed[c.name], GB.removed[fullName(c)]
+  local saved = c.saved or ""
+  return (stamp ~= nil and saved <= stamp) or (own ~= nil and saved <= own)
 end
 
 function GB.Remove(name)
@@ -747,8 +994,20 @@ function GB.Remove(name)
     chat("you're playing " .. name .. " right now, so it can't be removed.")
     return false
   end
-  GB.removed[name] = c.saved or ""
+  GB.removed[isShared(c) and fullName(c) or c.name] = c.saved or ""
   saveRemoved()
+  -- The snapshot of this name on another server is in this character's own save file: without it, nobody has to remember
+  -- for ever that it was removed. Its mail stays, since the game can't be asked for it again.
+  if c.name == GB.PlayerName() then
+    local keep = {}
+    for _, snapshot in ipairs(snapshots(GlobalBank_Others)) do
+      local _, server = owner(snapshot)
+      if server ~= c.server then
+        keep[#keep + 1] = snapshot
+      end
+    end
+    GlobalBank_Others = #keep > 0 and table.concat(keep, "`") or nil
+  end
   GB.chars[name] = nil
   if GB.selected == name then
     GB.selected = nil
@@ -810,8 +1069,11 @@ function GB.NoteRecord(name)
   return db
 end
 
-function GB.Note(name)
-  local n = name and GB.NoteRecord(name)
+-- A character's own note under its full name comes before one under the name alone, as in the helper. key: its place in
+-- GB.chars, or a setting's name.
+function GB.Note(key)
+  local c = key and GB.chars[key]
+  local n = c and GB.NoteRecord(fullName(c)) or GB.NoteRecord(c and c.name or key)
   return n and n.t or ""
 end
 
@@ -819,16 +1081,22 @@ function GB.TidyNote(text)
   text = clean(text)
   text = string.gsub(text, "^%s+", "")
   text = string.gsub(text, "%s+$", "")
-  return string.sub(text, 1, GB.NOTE_MAX)
+  return cut(text, GB.NOTE_MAX)
 end
 
-function GB.SetNote(name, text, quiet)
-  if not name or name == "" then
+function GB.SetNote(key, text, quiet)
+  if not key or key == "" then
     return
   end
   text = GB.TidyNote(text)
-  if text == GB.Note(name) then
+  if text == GB.Note(key) then
     return
+  end
+  local c = GB.chars[key]
+  local name = key
+  if c then
+    local own = fullName(c)
+    name = (isShared(c) or GB.NoteRecord(own)) and own or c.name
   end
   local n = GB.NoteRecord(name)
   GB.myNotes[name] = { v = (n and n.v or 0) + 1, t = text }
@@ -861,16 +1129,16 @@ end
 function GB.LoadDatabase()
   GlobalBank_Import = nil
   local ok, err = pcall(dofile, GB.DATABASE)
-  GB.db = { loaded = ok and type(GlobalBank_Import) == "table", count = 0, error = (not ok) and tostring(err) or nil }
+  -- count: every character in the file; others: without the one who is playing
+  GB.db = { loaded = ok and type(GlobalBank_Import) == "table", count = 0, others = 0, error = (not ok) and tostring(err) or nil }
   local me = GB.PlayerName()
   if GB.db.loaded then
     GB.db.made = GlobalBank_Import.made
     GB.SetDatabaseNotes(GlobalBank_Import.notes)
     local seen, list, count = {}, {}, {}
     for _, entry in ipairs(GlobalBank_Import) do
-      local c = GB.Parse(type(entry) == "table" and entry.s or entry)
+      local c = GB.ParseLight(type(entry) == "table" and entry.s or entry)
       if c then
-        GB.db.count = GB.db.count + 1
         c.saved = type(entry) == "table" and entry.saved or nil
         list[#list + 1] = c
         count[c.name] = (count[c.name] or 0) + 1
@@ -882,6 +1150,10 @@ function GB.LoadDatabase()
       c.key = c.name
       if c.server and c.server ~= server and (c.name == me or count[c.name] > 1) then
         c.key = c.name .. " (" .. c.server .. ")"
+      end
+      GB.db.count = GB.db.count + 1
+      if c.key ~= me then
+        GB.db.others = GB.db.others + 1
       end
       seen[c.key] = true
       local old = GB.chars[c.key]
@@ -896,9 +1168,20 @@ function GB.LoadDatabase()
       end
     end
   end
-  GlobalBank_Import = nil -- the parsed copy is enough; free the raw strings
-  GB.Changed()
+  GlobalBank_Import = nil
   return GB.db.loaded
+end
+
+-- With the window closed nobody looks at the other characters, and they take a lot of memory. It reads them again when it
+-- opens.
+function GB.Forget()
+  for key, c in pairs(GB.chars) do
+    if c.text then
+      GB.chars[key] = nil
+    end
+  end
+  GB.opened, GB.openedText, GB.accounts = nil, nil, nil
+  GB.order, GB.found, GB.rows, GB.servers, GB.serverInfo = {}, {}, {}, {}, {}
 end
 
 ---------------------------------------------------------------------------
@@ -913,18 +1196,38 @@ GB.sortDesc = true
 -- A stone's stats are saved with it, so this works for every character.
 local function itemFound(it, text)
   if text == "#clean" or text == "#dirty" then
-    local id = tonumber(it.id)
-    if not id or not ((id >= 202840 and id <= 202859) or (id >= 202880 and id <= 202885)) then
-      return false
-    end
-    local hasStats = it.stone ~= nil and #it.stone.stats > 0
-    if text == "#clean" then
-      return not hasStats
-    end
-    return hasStats
+    return isStone(it.id) and (it.stone ~= nil and #it.stone.stats > 0) == (text == "#dirty")
   end
-  it.lower = it.lower or string.lower(it.name)
+  it.lower = it.lower or lower(it.name)
   return string.find(it.lower, text, 1, true) ~= nil
+end
+
+-- The same for a character of the database, as a number of items: its string is searched, not taken apart. The names in
+-- it are put together at the first search, a line for each.
+local function foundIn(c, text)
+  local n, at = 0, 1
+  if text == "#clean" or text == "#dirty" then
+    for id, rest in string.gmatch(c.text, "`[BK]~%d+~%d+~(2028%d%d)~([^`]*)") do
+      if isStone(id) and (string.find(rest, "~ST~[^~]") ~= nil) == (text == "#dirty") then
+        n = n + 1
+      end
+    end
+    return n
+  end
+  if not c.names then
+    local names = {}
+    for name in string.gmatch(c.text, "`[BK]~%d+~%d+~[^~`]*~([^~`]*)") do
+      names[#names + 1] = name
+    end
+    c.names = lower(table.concat(names, "\n")) .. "\n"
+  end
+  while true do
+    at = string.find(c.names, text, at, true)
+    if not at then
+      return n
+    end
+    n, at = n + 1, string.find(c.names, "\n", at, true) + 1
+  end
 end
 
 -- Number of items (stacks) of c whose name contains text (lower case); nil when nothing matches.
@@ -933,23 +1236,25 @@ function GB.Matches(c, text)
     return 0
   end
   local n = 0
-  local function scan(list)
-    for _, it in ipairs(list or {}) do
-      if itemFound(it, text) then
-        n = n + 1
+  if c.text then
+    n = foundIn(c, text)
+  else
+    for _, list in ipairs({ c.bag, c.bank or {} }) do
+      for _, it in ipairs(list) do
+        if itemFound(it, text) then
+          n = n + 1
+        end
       end
     end
   end
-  scan(c.bag)
-  scan(c.bank)
   if n > 0 then
     return n
   end
-  if string.find(string.lower(c.name), text, 1, true) then
+  if string.find(lower(c.name), text, 1, true) then
     return 0
   end
   local note = GB.Note(c.key or c.name)
-  if note ~= "" and string.find(string.lower(note), text, 1, true) then
+  if note ~= "" and string.find(lower(note), text, 1, true) then
     return 0
   end
   return nil
@@ -963,7 +1268,7 @@ function GB.ItemMatches(it)
 end
 
 function GB.SetSearch(text)
-  text = string.lower(tostring(text or ""))
+  text = string.gsub(lower(tostring(text or "")), "%c", "")
   text = string.gsub(text, "^%s+", "")
   text = string.gsub(text, "%s+$", "")
   GB.search = text
@@ -1186,15 +1491,6 @@ function GB.BuildList()
   return order
 end
 
-function GB.Totals()
-  local n, gold = 0, 0
-  for _, c in pairs(GB.chars) do
-    n = n + 1
-    gold = gold + (c.money or 0)
-  end
-  return n, gold
-end
-
 function GB.FormatGold(n)
   local text = tostring(math.floor(tonumber(n) or 0))
   local out = ""
@@ -1205,8 +1501,12 @@ function GB.FormatGold(n)
   return text .. out
 end
 
--- The UI (GlobalBankUI.lua) replaces this.
+-- The window (GlobalBankUI.lua) replaces these two.
 function GB.Changed()
+end
+
+function GB.IsShown()
+  return false
 end
 
 ---------------------------------------------------------------------------
@@ -1219,18 +1519,25 @@ end
 --       of them. send numbers this character's sends: mails that went one after another, each within GB.MAIL_SEND_GAP
 --       seconds of the last with the mailbox still open, share one. details: each item as name*id*count*icon*plus*tier*
 --       stats*runes, joined by "^", stats and runes by ";". Older records end at items.
+-- The sent records are only kept in that string (it can be 300 KB; as tables they took 2 MB). GB.mailNew holds those
+-- that are not in it yet.
 ---------------------------------------------------------------------------
 GB.MAIL_SENT_MAX = 2400
 GB.MAIL_SEND_GAP = 30
-GB.MAIL_SAVE_QUIET = 5 -- seconds after the last mail before the sent list is written again (it can be 300 KB)
 GB.MAIL_READ_MAX = 200
-GB.mailbox = nil      -- {time, list} as the mailbox last was
-GB.mailSent = {}      -- the sent records, oldest first
-GB.mailOut = nil      -- the mail on its way, until the server says it went or failed
-GB.mailMoney, GB.mailDiamonds, GB.mailCOD = 0, 0, 0
-GB.mailAttached = {}  -- send slot -> the bag item's link, as it was put on the mail
-GB.mailLastAt = nil   -- GetTime() of the last mail that went, while the mailbox stays open
-GB.mailSaveIn = nil   -- seconds until the sent list is written, after a burst of mail
+GB.MAIL_LIST_WAIT = 3    -- seconds after the mailbox opened, or changed, until it is read
+GB.MAIL_SAVE_QUIET = 5   -- seconds after the last mail until the string is written again
+GB.MAIL_ANSWER_WAIT = 15 -- seconds the server's answer to a mail may take
+GB.MAIL_DETAILS_MAX = 2000
+GB.mailbox = nil         -- the mailbox as it last was: { text = its records, mails, gold, items, days, when }
+GB.mailNew = {}
+GB.mailNumber = 0        -- the last send's number
+GB.mailLastAt = nil      -- GetTime() of the last mail that went in this visit to the mailbox
+GB.mailOpen = false
+GB.mailListed = false    -- a list without any mail is the whole list, not one that is still on its way
+GB.mailOut = nil         -- the mail on its way, until the server says it went or failed
+GB.mailMoney, GB.mailCOD = GB.mailMoney or 0, GB.mailCOD or 0 -- the game keeps them, too, until a mail went
+GB.mailAttached = {}     -- send slot -> the bag item's link, as it was put on the mail
 
 -- Seconds since 1970, UTC. This client has no os table, so the time comes from CherrysClock (in the hub), which
 -- the Global Bank for RoM extension keeps. 0 while neither knows.
@@ -1251,269 +1558,309 @@ local function clock()
 end
 GB.Clock = clock
 
-local function gameTime()
-  local ok, value = pcall(GetTime)
-  return ok and tonumber(value) or nil
-end
-
 -- A field inside a sent mail's item details
 local function part(text)
   return (string.gsub(clean(text), "[%^%*;]", ""))
 end
 
-function GB.SerializeMail()
-  local parts = {}
-  if GB.mailbox then
-    parts[#parts + 1] = table.concat({ "I", GB.mailbox.time, #GB.mailbox.list }, "~")
-    for _, mail in ipairs(GB.mailbox.list) do
-      parts[#parts + 1] = table.concat({ "N", clean(mail.from), clean(mail.subject), mail.gold, mail.diamonds, mail.cod, mail.items, mail.minutes,
-        (mail.unread and "u" or "") .. (mail.returned and "r" or "") }, "~")
-    end
+-- The two parts of a mail string: the mailbox's records, and those of the sent mail
+local function mailParts(text)
+  text = type(text) == "string" and text or ""
+  if string.sub(text, 1, 2) == "O~" then
+    return "", text
   end
-  for _, mail in ipairs(GB.mailSent) do
-    local record = table.concat({ "O", mail.time, clean(mail.to), clean(mail.subject), mail.gold, mail.diamonds, mail.cod, clean(mail.items) }, "~")
-    if mail.send then
-      record = table.concat({ record, mail.send, clean(mail.details) }, "~")
-    end
-    parts[#parts + 1] = record
+  local at = string.find(text, "`O~", 1, true)
+  if at then
+    return string.sub(text, 1, at - 1), string.sub(text, at + 1)
   end
-  return table.concat(parts, "`")
+  return text, ""
 end
 
-function GB.ParseMail(text)
-  local box, sent = nil, {}
-  if type(text) ~= "string" or text == "" then
-    return box, sent
+-- A mailbox's records, with what they say in short for the snapshot's P record: mails, gold waiting (not C.O.D.), mails
+-- with items, and days until the first mail holding gold or items expires (-1 for none). nil without a mailbox.
+local function mailboxOf(text)
+  local time = tonumber(string.match(text, "^I~(%d+)~"))
+  if not time then
+    return nil
   end
-  for _, record in ipairs(split(text, "`")) do
+  local box = { text = text, mails = 0, gold = 0, items = 0, days = -1, when = time > 0 and dateText(time) or "" }
+  for record in string.gmatch(text, "`(N~[^`]*)") do
     local f = split(record, "~")
-    if f[1] == "I" and tonumber(f[2]) then
-      box = { time = tonumber(f[2]), list = {} }
-    elseif f[1] == "N" and box and f[9] then
-      box.list[#box.list + 1] = { from = f[2], subject = f[3], gold = tonumber(f[4]) or 0, diamonds = tonumber(f[5]) or 0, cod = tonumber(f[6]) or 0,
-        items = tonumber(f[7]) or 0, minutes = tonumber(f[8]) or 0, unread = string.find(f[9], "u", 1, true) ~= nil, returned = string.find(f[9], "r", 1, true) ~= nil }
-    elseif f[1] == "O" and tonumber(f[2]) and f[8] then
-      sent[#sent + 1] = { time = tonumber(f[2]), to = f[3], subject = f[4], gold = tonumber(f[5]) or 0, diamonds = tonumber(f[6]) or 0,
-        cod = tonumber(f[7]) or 0, items = f[8], send = tonumber(f[9]), details = f[10] or "" }
+    local gold, diamonds, items, days = tonumber(f[4]) or 0, tonumber(f[5]) or 0, tonumber(f[7]) or 0, (tonumber(f[8]) or 0) / 1440
+    box.mails = box.mails + 1
+    box.gold = box.gold + gold
+    if items > 0 then
+      box.items = box.items + 1
+    end
+    if (gold > 0 or diamonds > 0 or items > 0) and (box.days < 0 or days < box.days) then
+      box.days = days
     end
   end
-  return box, sent
+  if box.days >= 0 then
+    box.days = math.floor(box.days * 10 + 0.5) / 10
+  end
+  return box
 end
 
 function GB.LoadMail()
-  GB.mailbox, GB.mailSent = GB.ParseMail(GlobalBank_Mail)
-  GB.mailOut = nil
-  GB.mailLastAt, GB.mailSaveIn = nil, nil
+  local box, sent = mailParts(GlobalBank_Mail)
+  local last = string.match(sent, "O~[^`]*$")
+  GB.mailbox = mailboxOf(box)
+  GB.mailNumber = last and tonumber(split(last, "~")[9]) or 0
+  GB.mailNew, GB.mailOut, GB.mailLastAt = {}, nil, nil
+  GB.waits.mail = nil
 end
 
+-- Writes the mailbox as it last was and all mail sent, without the oldest once there are too many.
 function GB.SaveMail()
-  GB.mailSaveIn = nil
-  GlobalBank_Mail = GB.SerializeMail()
-end
-
--- Mail sent in a burst is written once it's over, when the mailbox closes, or before the game saves.
-function GB.SaveMailSoon()
-  GB.mailSaveIn = GB.MAIL_SAVE_QUIET
+  GB.waits.mail = nil
+  local _, sent = mailParts(GlobalBank_Mail)
+  if #GB.mailNew > 0 then
+    sent = (sent ~= "" and sent .. "`" or "") .. table.concat(GB.mailNew, "`")
+    GB.mailNew = {}
+  end
+  local from = 1
+  for _ = GB.MAIL_SENT_MAX + 1, recordCount(sent, "O") do
+    from = string.find(sent, "`O~", from, true) + 1
+  end
+  sent = string.sub(sent, from)
+  local box = GB.mailbox and GB.mailbox.text or ""
+  GlobalBank_Mail = box .. ((box ~= "" and sent ~= "") and "`" or "") .. sent
 end
 
 function GB.SaveMailNow()
-  if GB.mailSaveIn then
+  if GB.waits.mail then
     GB.SaveMail()
   end
 end
 
--- The item on the cursor goes into a send slot: its link is what tells its stats later. Taking an item out of a
--- slot leaves the cursor empty, and the slot is forgotten.
-function GB.MailAttach(slot)
-  slot = tonumber(slot) or 1
-  local index = tonumber((call(GetCursorItemInfo)))
-  local link = index and index > 0 and call(GetBagItemLink, index)
-  GB.mailAttached[slot] = type(link) == "string" and link or nil
+-- The mail list's headers, once they are all there. Diamonds come as "account" money and rubies as "bonus"; cash on
+-- delivery is what the receiver would pay, so it's none of them.
+function GB.ReadMailbox()
+  local count = GB.mailOpen and tonumber((call(GetInboxNumItems)))
+  if not count or (count == 0 and not GB.mailListed) then
+    return
+  end
+  local records = { "" }
+  for i = 1, math.min(count, GB.MAIL_READ_MAX) do
+    local _, sender, subject, cod, mode, money, days, _, items, opened, returned = call(GetInboxHeaderInfo, i)
+    if type(sender) ~= "string" then
+      return
+    end
+    money = tonumber(money) or 0
+    local gold = not cod and mode ~= "account" and mode ~= "bonus"
+    records[i + 1] = table.concat({ "N", clean(sender), clean(subject), gold and money or 0, not cod and mode == "account" and money or 0,
+      cod and money or 0, tonumber(items) or 0, math.max(0, math.floor((tonumber(days) or 0) * 1440 + 0.5)),
+      (opened and "" or "u") .. (returned and "r" or "") }, "~")
+  end
+  records[1] = "I~" .. clock() .. "~" .. (#records - 1)
+  GB.mailbox = mailboxOf(table.concat(records, "`"))
+  GB.Schedule("save", GB.GOLD_WAIT)
+  GB.Schedule("mail", GB.MAIL_SAVE_QUIET, math.huge)
 end
 
--- One item on a mail going out: name*id*count*icon*plus*tier*stats*runes
-function GB.MailItemDetail(slot, name, icon, count)
-  local link = GB.mailAttached[slot]
-  if link and not string.find(link, "[" .. name .. "]", 1, true) then
+-- MAIL_SHOW: the game only asks the server for the list now. A visit to the mailbox starts a new send.
+function GB.MailOpened()
+  GB.mailOpen, GB.mailListed, GB.mailLastAt = true, false, nil
+  GB.Schedule("mailbox", GB.MAIL_LIST_WAIT)
+end
+
+-- MAIL_INBOX_UPDATE: the last mail of the list is there, or one was emptied. An answer that comes after the mailbox
+-- closed finds no list.
+function GB.MailListed()
+  if GB.mailOpen then
+    GB.mailListed = true
+    GB.Schedule("mailbox", GB.MAIL_LIST_WAIT, GB.MAX_WAIT)
+  end
+end
+
+-- Before CloseMail() clears the list: opening, returning and deleting a mail change it without an event.
+function GB.MailLeaving()
+  if GB.mailOpen then
+    GB.ReadMailbox()
+    GB.mailOpen, GB.mailAttached = false, {}
+    GB.waits.mailbox = nil
+    GB.SaveMailNow()
+  end
+end
+
+-- The item on the cursor goes into a send slot: its link is what tells its stats later. Taking an item out of a
+-- slot leaves the cursor empty, and the slot is forgotten. A bound item is refused, and the slot stays as it was.
+function GB.MailAttach(slot)
+  local index = tonumber((call(GetCursorItemInfo)))
+  local link = index and index > 0 and call(GetBagItemLink, index)
+  link = type(link) == "string" and link or nil
+  if not GB.IsBound(link) then
+    GB.mailAttached[tonumber(slot) or 1] = link
+  end
+end
+
+-- One item on a mail going out: name*id*count*icon*plus*tier*stats*runes. short: without its stats and runes
+local function mailItem(it, short)
+  local link = GB.mailAttached[it.slot]
+  if link and not string.find(link, "[" .. it.name .. "]", 1, true) then
     link = nil
   end
-  local id = GB.ItemId(link, name)
+  local id = GB.ItemId(link, it.name)
   local gear, stone = GB.ReadGear(id, link), GB.ReadStone(id, link)
-  local stats, runes = (gear and gear.stats) or (stone and stone.stats) or {}, gear and gear.runes or {}
   local function joined(list)
     local out = {}
-    for i, text in ipairs(list) do
+    for i, text in ipairs(not short and list or {}) do
       out[i] = part(text)
     end
     return table.concat(out, ";")
   end
-  return table.concat({ part(name), part(id), tonumber(count) or 1, part(icon), gear and gear.plus or 0, gear and gear.tier or 0,
-    joined(stats), joined(runes) }, "*")
+  return table.concat({ part(it.name), part(id), it.count, part(it.icon), gear and gear.plus or 0, gear and gear.tier or 0,
+    joined((gear or stone or {}).stats), joined(gear and gear.runes) }, "*")
 end
 
--- Every mail's header, while the mailbox is open. Diamonds come as "account" money; cash on delivery is what the
--- receiver would pay, so it's neither.
-function GB.ReadMailbox()
-  local count = tonumber((call(GetInboxNumItems)))
-  if not count then
-    return
-  end
-  local list = {}
-  for i = 1, math.min(count, GB.MAIL_READ_MAX) do
-    local _, sender, subject, cod, mode, money, daysLeft, _, items, wasRead, wasReturned = call(GetInboxHeaderInfo, i)
-    money = tonumber(money) or 0
-    local diamonds = type(mode) == "string" and string.lower(mode) == "account"
-    list[#list + 1] = { from = sender or "", subject = subject or "", gold = (not cod and not diamonds) and money or 0,
-      diamonds = (not cod and diamonds) and money or 0, cod = cod and money or 0, items = tonumber(items) or 0,
-      minutes = math.max(0, math.floor((tonumber(daysLeft) or 0) * 1440)), unread = not wasRead, returned = wasReturned and true or false }
-  end
-  GB.mailbox = { time = clock(), list = list }
-  GB.SaveMail()
-end
-
--- The mailbox as last read, in short, for the snapshot's P record: mails, gold waiting (not C.O.D.), mails with items,
--- and days until the first mail holding gold or items expires (-1 for none). nil before any mailbox was read.
-function GB.MailboxSummary()
-  if not GB.mailbox then
-    return nil
-  end
-  local m = { mails = #GB.mailbox.list, gold = 0, items = 0, days = -1 }
-  for _, mail in ipairs(GB.mailbox.list) do
-    m.gold = m.gold + (mail.gold or 0)
-    if (mail.items or 0) > 0 then
-      m.items = m.items + 1
+-- All of them. Ten items with every stat can be too long: then their stats are left out, and what is still too much goes
+-- item by item, never cut in the middle of one.
+local function mailItems(items)
+  for _, short in ipairs({ false, true }) do
+    local details = {}
+    for i, it in ipairs(items) do
+      details[i] = mailItem(it, short)
     end
-    local days = (mail.minutes or 0) / 1440
-    if ((mail.gold or 0) > 0 or (mail.diamonds or 0) > 0 or (mail.items or 0) > 0) and (m.days < 0 or days < m.days) then
-      m.days = days
+    local text = table.concat(details, "^")
+    while short and #text > GB.MAIL_DETAILS_MAX do
+      table.remove(details)
+      text = table.concat(details, "^")
+    end
+    if #text <= GB.MAIL_DETAILS_MAX then
+      return text
     end
   end
-  if m.days >= 0 then
-    m.days = math.floor(m.days * 10 + 0.5) / 10
-  end
-  -- This client has no os table: indexing it outside the pcall stopped every snapshot once a mailbox was known.
-  local ok, when = false, nil
-  if os and os.date and (GB.mailbox.time or 0) > 0 then
-    ok, when = pcall(os.date, "%Y-%m-%d %H:%M", GB.mailbox.time)
-  end
-  m.when = ok and type(when) == "string" and when or ""
-  return m
 end
 
--- SendMail itself carries no money: the game's window and mail addons set it just before.
-function GB.MailMoney(copper, diamonds)
-  GB.mailMoney, GB.mailDiamonds = tonumber(copper) or 0, tonumber(diamonds) or 0
+-- SendMail itself carries no money: the game's window and mail addons set it before. Gold to send and cash on delivery
+-- share one place in the game, so the last one set counts; diamonds are never sent.
+function GB.MailMoney(copper)
+  GB.mailMoney, GB.mailCOD = tonumber(copper) or 0, 0
 end
 
 function GB.MailCOD(copper)
-  GB.mailCOD = tonumber(copper) or 0
+  GB.mailMoney, GB.mailCOD = 0, tonumber(copper) or 0
+end
+
+-- One mail at a time: until the server has answered, the game refuses the next one.
+local function sending()
+  local at, now = GB.mailOut and GB.mailOut.at, gameTime()
+  return at ~= nil and now ~= nil and now >= at and now - at < GB.MAIL_ANSWER_WAIT
 end
 
 function GB.MailSending(recipient, subject)
-  local names, details = {}, {}
+  local to = string.match(tostring(recipient or ""), "^%s*(.-)%s*$")
+  if to == "" or to == GB.PlayerName() or sending() then
+    return -- the game refuses it, and the one before may still be on its way
+  end
+  local items, names = {}, {}
   local function add(slot, name, icon, count)
     if type(name) == "string" and name ~= "" then
       count = tonumber(count) or 1
+      items[#items + 1] = { slot = slot, name = name, icon = icon, count = count }
       names[#names + 1] = clean(name) .. (count > 1 and (" x" .. count) or "")
-      local ok, detail = pcall(GB.MailItemDetail, slot, name, icon, count)
-      details[#details + 1] = ok and detail or table.concat({ part(name), "", count, part(icon), 0, 0, "", "" }, "*")
     end
   end
   if call(GetSendMailMultiItemEnable) then
     for i = 1, 10 do
-      local name, icon, count = call(GetSendMailItem, i)
-      add(i, name, icon, count)
+      add(i, call(GetSendMailItem, i))
     end
   else
-    local name, icon, count = call(GetSendMailItem)
-    add(1, name, icon, count)
+    add(1, call(GetSendMailItem))
   end
-  GB.mailOut = { time = clock(), to = clean(recipient), subject = clean(subject), gold = GB.mailMoney, diamonds = GB.mailDiamonds,
-    cod = GB.mailCOD, items = string.sub(table.concat(names, ", "), 1, 160), details = string.sub(table.concat(details, "^"), 1, 2000) }
+  GB.mailOut = { at = gameTime(), time = clock(), to = clean(to), subject = clean(subject), gold = GB.mailMoney, cod = GB.mailCOD,
+    items = cut(table.concat(names, ", "), 160), details = mailItems(items) }
+end
+
+-- A mail to a whole group isn't kept, but it is on its way like any other.
+function GB.MailSendingGroup()
+  if not sending() then
+    GB.mailOut = { at = gameTime() }
+  end
 end
 
 -- The send a mail that just went belongs to: the last one's, while mail follows mail within GB.MAIL_SEND_GAP seconds
 -- and the mailbox stays open, else a new one.
 function GB.MailSendNumber()
-  local last = GB.mailSent[#GB.mailSent]
-  local number = last and tonumber(last.send) or 0
   local now = gameTime()
-  if not (GB.mailLastAt and now and now >= GB.mailLastAt and now - GB.mailLastAt <= GB.MAIL_SEND_GAP and number > 0) then
-    number = number + 1
+  if not (GB.mailLastAt and now and now >= GB.mailLastAt and now - GB.mailLastAt <= GB.MAIL_SEND_GAP and GB.mailNumber > 0) then
+    GB.mailNumber = GB.mailNumber + 1
   end
   GB.mailLastAt = now
-  return number
+  return GB.mailNumber
 end
 
--- The server's answer to the mail on its way: kept when it went, forgotten when it didn't. The money set for it
--- goes either way, as the game's window clears it too.
+-- The server's answer to the mail on its way. When it went, the game clears the items and the money, and it is kept;
+-- when it didn't, they stay on the mail for another try.
 function GB.MailAnswered(went)
-  if went and GB.mailOut and GB.mailOut.to ~= "" then
-    GB.mailOut.send = GB.MailSendNumber()
-    GB.mailSent[#GB.mailSent + 1] = GB.mailOut
-    if #GB.mailSent > GB.MAIL_SENT_MAX then
-      local keep = {}
-      for i = #GB.mailSent - GB.MAIL_SENT_MAX + 1, #GB.mailSent do
-        keep[#keep + 1] = GB.mailSent[i]
-      end
-      GB.mailSent = keep
-    end
-    GB.SaveMailSoon()
-  end
+  local mail = GB.mailOut
   GB.mailOut = nil
-  GB.mailAttached = {}
-  GB.mailMoney, GB.mailDiamonds, GB.mailCOD = 0, 0, 0
+  if not went then
+    return
+  end
+  GB.mailMoney, GB.mailCOD, GB.mailAttached = 0, 0, {}
+  if mail and mail.to then
+    GB.mailNew[#GB.mailNew + 1] = table.concat({ "O", mail.time, mail.to, mail.subject, mail.gold, 0, mail.cod, mail.items,
+      GB.MailSendNumber(), mail.details }, "~")
+    GB.Schedule("mail", GB.MAIL_SAVE_QUIET, math.huge)
+  end
 end
 
--- The mailbox closed: the send is over, and what went is written now.
+-- MAIL_CLOSED: the game takes the next mail, whatever came of the last one. Its answer can still come.
 function GB.MailClosed()
-  GB.mailLastAt = nil
-  GB.mailAttached = {}
-  GB.SaveMailNow()
+  if GB.mailOut then
+    GB.mailOut.at = nil
+  end
 end
 
 ---------------------------------------------------------------------------
--- Switching characters keeps the Lua state, and the game only replaces the save variables a character's own file
--- has. A character that never saved Global Bank data (new, or new to the kit) so starts with the last one's
--- snapshot, tooltips and mailbox, and would save them as its own until its first snapshot. A snapshot naming
--- someone else marks them all as inherited. Same name on another server is the same file, and SettleServer's.
--- GlobalBank_Others only ever holds this name on other servers, so another name's snapshots in it came the same
--- way (a character with no other servers saves none) and are dropped even when the rest is this character's own.
+-- Whose data is it? Before version 1.6.16 a character without Global Bank data of its own could save the last one's as
+-- its own, and its file may hold that still. A snapshot naming someone else marks all of it as the other's. The same
+-- name on another server is the same file, and SettleServer's. GlobalBank_Others only ever holds this name on other
+-- servers, so snapshots of another name in it came the same way.
+---------------------------------------------------------------------------
 function GB.DropInherited()
-  local name = GB.PlayerName()
-  local mine = name and GB.Parse(GlobalBank_Char)
-  if mine and mine.name and string.lower(mine.name) ~= string.lower(name) then
+  local name, from = GB.PlayerName(), owner(GlobalBank_Char)
+  if not name then
+    return false
+  end
+  local me = string.lower(name)
+  if from and string.lower(from) ~= me then
     GlobalBank_Char, GlobalBank_Tips, GlobalBank_Mail = nil, nil, nil
     GlobalBank_Others, GlobalBank_MailOthers = nil, nil
     return true
   end
-  if name and type(GlobalBank_Others) == "string" then
-    GlobalBank_Others = GB.OwnOthers(GlobalBank_Others, name)
+  local keep = {}
+  for _, snapshot in ipairs(snapshots(GlobalBank_Others)) do
+    if string.lower(owner(snapshot) or "") == me then
+      keep[#keep + 1] = snapshot
+    end
   end
+  GlobalBank_Others = #keep > 0 and table.concat(keep, "`") or nil
   return false
 end
 
--- The snapshots in an Others string ("`"-joined, each starting GB1~) that are of this name.
-function GB.OwnOthers(text, name)
-  local keep, from, me = {}, 1, string.lower(name)
-  while from <= #text do
-    local at = string.find(text, "`GB1~", from, true)
-    local snapshot = string.sub(text, from, at and at - 1 or #text)
-    local c = GB.Parse(snapshot)
-    if c and c.name and string.lower(c.name) == me then
-      keep[#keep + 1] = snapshot
-    end
-    from = at and at + 1 or #text + 1
+-- Takes this character's saved data once the game says who is playing. Some clients can't when the save variables load.
+function GB.CheckOwner()
+  local name = GB.PlayerName()
+  if GB.owner or not name then
+    return
   end
-  return #keep > 0 and table.concat(keep, "`") or nil
+  GB.owner = name
+  GB.DropInherited()
+  GB.SettleServer()
+  GB.LoadMail()
+  GB.chars[name] = GB.Parse(GlobalBank_Char)
 end
 
 ---------------------------------------------------------------------------
 -- Events: the only moments anything is read from the game
 ---------------------------------------------------------------------------
 
-GB.EVENTS = { "VARIABLES_LOADED", "LOADING_END", "BAG_ITEM_UPDATE", "PLAYER_BAG_CHANGED", "PLAYER_MONEY",
-  "BANK_OPEN", "BANK_CLOSE", "BANK_UPDATE", "UNIT_LEVEL", "EXCHANGECLASS_SUCCESS",
+-- BANK_CLOSE is walking away from the bank. Closing it by hand is BANKFRAME_CLOSEED, spelled like that in the game.
+GB.EVENTS = { "VARIABLES_LOADED", "LOADING_END", "SAVE_VARIABLES", "BAG_ITEM_UPDATE", "PLAYER_BAG_CHANGED", "PLAYER_MONEY",
+  "BANK_OPEN", "BANK_CLOSE", "BANKFRAME_CLOSEED", "BANK_UPDATE", "UNIT_LEVEL", "EXCHANGECLASS_SUCCESS",
   "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_SEND_SUCCESS", "MAIL_FAILED", "MAIL_CLOSED" }
 
 function GB.OnLoad(frame)
@@ -1525,186 +1872,196 @@ function GB.OnLoad(frame)
   end
 end
 
-local timer = nil      -- seconds until the pending snapshot
-local timerBank = false
-local timerAuth = false
-
-local waited = 0        -- seconds since the first change that is still waiting
-
--- quiet: a bag or gold change, which restarts the wait (so a burst of changes costs one read),
--- but never past GB.MAX_WAIT.
-local function schedule(seconds, withBank, authoritative, quiet)
-  if timer == nil then
-    waited = 0
-  end
-  if quiet and waited < GB.MAX_WAIT then
-    timer = math.max(timer or 0, seconds)
-  elseif timer == nil or seconds < timer then
-    timer = seconds
-  end
-  timerBank = timerBank or withBank
-  timerAuth = timerAuth or authoritative
-end
-
 function GB.OnEvent(event)
   GB.events[event] = (GB.events[event] or 0) + 1
+  if GB.started then
+    GB.HookLeaving()
+  end
   if event == "VARIABLES_LOADED" then
     if not GB.IsOn() then
       GB.HideButtons()
       return
     end
     GB.started = true
-    GB.DropInherited()
+    GlobalBank_Probe = nil
+    GB.CheckOwner()
     GB.LoadRemoved()
     GB.LoadNotes()
-    GB.LoadMail()
     if GB.ApplySavedSize then
       GB.ApplySavedSize()
-    end
-    -- Last session's snapshot keeps the bank until the bank is opened again.
-    GB.SettleServer()
-    local mine = GB.Parse(GlobalBank_Char)
-    if mine then
-      GB.chars[mine.name] = mine
     end
     -- Other characters are read when the window first opens, not during the loading screen; only
     -- the helper's one-line beat file is read now, to tell later whether it is still running.
     GB.HelperState()
-    schedule(5, true, false)
+    GB.Schedule("character", 5)
   elseif not GB.started then
     return
   elseif event == "LOADING_END" then
-    -- Again, for a client that can't name the player yet when the save variables load
-    if GB.DropInherited() then
-      GB.LoadMail()
-    end
-    schedule(3, true, false)
+    GB.CheckOwner()
+    GB.Schedule("character", 3)
+  elseif event == "SAVE_VARIABLES" then
+    GB.SaveWaiting()
   elseif event == "UNIT_LEVEL" or event == "EXCHANGECLASS_SUCCESS" then
     -- Ignore other units. Refresh only when the player levels or changes class.
     if event ~= "UNIT_LEVEL" or arg1 == nil or arg1 == "player" then
-      schedule(1, GB.bankOpen, GB.bankOpen)
+      GB.Schedule("character", 1)
     end
   elseif event == "BANK_OPEN" then
-    GB.bankOpen = true
-    schedule(1, true, true)
+    GB.bankOpen, GB.bankDue = true, true
+    GB.Schedule("character", 1)
   elseif event == "BANK_UPDATE" then
+    GB.bankDue = true
+    GB.Schedule("character", GB.QUIET, GB.MAX_WAIT)
+  elseif event == "BANK_CLOSE" or event == "BANKFRAME_CLOSEED" then
+    -- The game says nothing when an item moves inside the bank, so what was moved is read now.
     if GB.bankOpen then
-      schedule(GB.QUIET, true, true, true)
+      GB.bankOpen = false
+      GB.Schedule("character", 1)
     end
-  elseif event == "BANK_CLOSE" then
-    if GB.bankOpen and timerBank and timer then
-      GB.Snapshot(true, timerAuth) -- before the game forgets the bank
-      timer, timerBank, timerAuth = nil, false, false
-    end
-    GB.bankOpen = false
   elseif event == "PLAYER_MONEY" then
-    GB.UpdateMoney() -- right away: gold often changes just before logging out (mail, trade)
-  elseif event == "MAIL_SHOW" or event == "MAIL_INBOX_UPDATE" then
-    GB.ReadMailbox()
+    GB.UpdateMoney()
+  elseif event == "MAIL_SHOW" then
+    GB.MailOpened()
+  elseif event == "MAIL_INBOX_UPDATE" then
+    GB.MailListed()
   elseif event == "MAIL_SEND_SUCCESS" or event == "MAIL_FAILED" then
     GB.MailAnswered(event == "MAIL_SEND_SUCCESS")
   elseif event == "MAIL_CLOSED" then
     GB.MailClosed()
   else -- bags changed
-    GB.dirty = true
-    schedule(GB.QUIET, GB.bankOpen, GB.bankOpen, true)
+    GB.Schedule("character", GB.QUIET, GB.MAX_WAIT)
   end
 end
 
--- Gold only: no bag reads, just this character's save string written again.
+-- Gold only: no bag reads. It often changes many times in a row (loot, a vendor), so it is written a moment later.
 function GB.UpdateMoney()
-  local c = GB.chars[GB.PlayerName() or ""]
-  if not (c and c.live) then
-    GB.Snapshot(GB.bankOpen, GB.bankOpen)
-    return
-  end
-  local money = GB.ReadMoney()
-  if money ~= c.money then
+  local c = GB.me
+  local money = c and GB.ReadMoney()
+  if c and money ~= c.money then
     c.money = money
-    GlobalBank_Char = GB.Serialize(c)
+    GB.Schedule("save", GB.GOLD_WAIT)
     GB.Changed()
   end
 end
 
--- Anything still waiting is saved before the game writes the save file (logout, quit, reload).
-function GB.Flush()
-  pcall(GB.SaveMailNow)
-  if timer ~= nil or GB.dirty then
-    local withBank, auth = timerBank, timerAuth
-    timer, timerBank, timerAuth = nil, false, false
-    pcall(GB.Snapshot, withBank or GB.bankOpen, (auth or GB.bankOpen) and GB.bankOpen)
-  else
-    pcall(GB.Snapshot, GB.bankOpen, GB.bankOpen)
+-- SAVE_VARIABLES: the game writes the save file now, also when the server ends the session and no function below is
+-- called. The character may be gone from the game already, so nothing is read.
+function GB.SaveWaiting()
+  if GB.waits.save then
+    GB.Save()
   end
+  if GB.waits.tips then
+    GB.SaveTips(0, true)
+  end
+  GB.SaveMailNow()
 end
 
--- Reload UI re-runs this file in the same Lua state, so the game's original functions and our
--- wrappers are kept in GlobalBank itself. A wrapper is only installed when the current function
--- isn't already ours, and it calls the current GlobalBank code, never last session's.
-GB.originals = GB.originals or {}
-GB.wrappers = GB.wrappers or {}
-GB.hooked = {}
-
--- method: the GlobalBank function that sees the call first, with the same arguments
-local function hookBefore(name, method)
-  local current = _G[name]
-  if type(current) ~= "function" then
+-- Logout, quit and reload: everything is read again and written while the character is still there.
+function GB.Flush()
+  -- Once, however many times the function that was called is wrapped
+  local now = gameTime()
+  if now and GB.flushedAt and now >= GB.flushedAt and now - GB.flushedAt < 1 then
     return
   end
-  if current ~= GB.wrappers[name] then
-    GB.originals[name] = current
-    GB.wrappers[name] = function(...)
+  GB.flushedAt = now
+  pcall(GB.ReadMailbox)
+  pcall(GB.Snapshot, true)
+  pcall(GB.SaveMailNow)
+end
+
+-- The game's functions that are wrapped, so that a GlobalBank function sees each call first, with the same arguments.
+-- Reload UI runs this file again in the same Lua state, so the wrappers are kept in GlobalBank itself. Each calls what it
+-- replaced, whatever takes its place later, and the current GlobalBank code, never last session's. GB.originals is where
+-- wrappers made before version 1.6.16 look up what they replaced.
+GB.originals = GB.originals or {}
+GB.hooks = GB.hooks or {} -- name -> { what was replaced -> its wrapper, and wrapper -> itself }
+GB.hooked = {}            -- name -> wrappers made since this file ran
+GB.HOOK_MAX = 5           -- not without end, should another addon do the same
+
+local function hookBefore(name, method)
+  local original = _G[name]
+  if type(original) ~= "function" then
+    return
+  end
+  local hooks = GB.hooks[name] or {}
+  GB.hooks[name], GB.hooked[name] = hooks, GB.hooked[name] or 0
+  if not hooks[original] and GB.hooked[name] < GB.HOOK_MAX then
+    GB.hooked[name] = GB.hooked[name] + 1
+    local function hook(...)
       local gb = GlobalBank
       if gb and gb.started and gb[method] then
         pcall(gb[method], ...)
       end
-      return gb.originals[name](...)
+      return original(...)
     end
-    _G[name] = GB.wrappers[name]
+    hooks[original], hooks[hook] = hook, hook
   end
-  GB.hooked[name] = true
+  _G[name] = hooks[original] or original
 end
 
-for _, name in ipairs({ "Logout", "QuitGame", "ReloadUI" }) do
-  hookBefore(name, "Flush")
+-- Again at every event: other addons put these back as they were for a logout, also for one that is called off then.
+function GB.HookLeaving()
+  hookBefore("Logout", "Flush")
+  hookBefore("QuitGame", "Flush")
+  hookBefore("ReloadUI", "Flush")
 end
+
+GB.HookLeaving()
 -- Mail goes out through these, from the game's own mail window and from mail addons alike
 hookBefore("SendMail", "MailSending")
+hookBefore("SendGroupMail", "MailSendingGroup")
 hookBefore("SetSendMailMoney", "MailMoney")
 hookBefore("SetSendMailCOD", "MailCOD")
 hookBefore("ClickSendMailItemButton", "MailAttach")
+hookBefore("CloseMail", "MailLeaving")
+
+GB.WHEN_DUE = {
+  character = function() GB.Snapshot() end,
+  save = function() GB.Save() end,
+  tips = function() GB.SaveTips(GB.TIPS_AT_ONCE) end,
+  mailbox = function()
+    GB.mailListed = true -- the game sends no event for a mailbox without mail
+    GB.ReadMailbox()
+  end,
+  mail = function() GB.SaveMail() end,
+}
 
 function GB.OnUpdate(elapsed)
-  if GB.mailSaveIn then
-    GB.mailSaveIn = GB.mailSaveIn - (elapsed or 0)
-    if GB.mailSaveIn <= 0 then
-      GB.SaveMail()
+  local due
+  for what, left in pairs(GB.waits) do
+    left = left - elapsed
+    GB.waits[what] = left
+    GB.waited[what] = GB.waited[what] + elapsed
+    if left <= 0 then
+      due = what
     end
   end
-  if timer == nil then
+  if not due then
     return
   end
-  timer = timer - (elapsed or 0)
-  waited = waited + (elapsed or 0)
-  if timer > 0 then
+  if GB.waited[due] < GB.FIGHT_WAIT and not GB.IsShown() and call(GetPlayerCombatState) then
+    GB.waits[due] = 2
     return
   end
-  local withBank, auth = timerBank, timerAuth
-  timer, timerBank, timerAuth = nil, false, false
-  GB.Snapshot(withBank, auth and GB.bankOpen)
+  GB.waits[due] = nil
+  GB.WHEN_DUE[due]()
 end
 
 -- Refresh button and /gb refresh: this character now, and the helper's file again.
 function GB.Refresh()
-  GB.Snapshot(true, GB.bankOpen)
+  GB.Snapshot()
   GB.LoadDatabase()
   GB.helperState = GB.HelperState()
   if GB.helperState == "running" then
-    chat(GB.db.count .. " other characters read" .. (GB.db.made and (" (updated " .. GB.db.made .. ")") or "") .. ".")
+    chat(GB.db.others .. " other characters read" .. (GB.db.made and (" (updated " .. GB.db.made .. ")") or "") .. ".")
   else
     GB.WarnHelper(GB.helperState, true)
   end
-  GB.Changed()
+  if GB.IsShown() then
+    GB.Changed()
+  else
+    GB.Forget()
+  end
 end
 
 ---------------------------------------------------------------------------
@@ -1720,23 +2077,21 @@ function GB.ReadBeat()
   return beat
 end
 
-local function clock()
-  local ok, t = pcall(GetTime)
-  return ok and tonumber(t) or 0
-end
-
 -- "missing" (never set up, or an old helper without the beat file), "stopped" or "running".
 function GB.HelperState()
   local beat = GB.ReadBeat()
   if not beat then
     return "missing"
   end
-  local now = clock()
-  if beat ~= GB.lastBeat then
+  local now, last = gameTime() or 0, GB.lastBeat
+  if beat ~= last then
     GB.lastBeat, GB.lastBeatAt = beat, now
-    return "running"
+    if last then
+      return "running"
+    end
   end
-  if now - (GB.lastBeatAt or now) > GB.BEAT_LATE then
+  -- The beat is the time in UTC. At the first look only the clock, once it knows the time, can tell an old one.
+  if now - GB.lastBeatAt > GB.BEAT_LATE or clock() - beat > GB.BEAT_LATE then
     return "stopped"
   end
   return "running"
@@ -1780,6 +2135,11 @@ local function yes(v)
   return v and "yes" or "NO"
 end
 
+-- What a function of the game says, as text. It may say nothing at all, which tostring takes for an error.
+local function told(...)
+  return tostring((call(...)))
+end
+
 function GB.Probe()
   local lines = {}
   local function add(text)
@@ -1790,10 +2150,10 @@ function GB.Probe()
   end
   local me = GB.PlayerName()
   add("version " .. GB.version .. ", kit on " .. yes(GB.IsOn()) .. ", character " .. tostring(me)
-    .. ", class " .. tostring(call(UnitClass, "player")) .. ", level " .. tostring(call(UnitLevel, "player")))
+    .. ", class " .. told(UnitClass, "player") .. ", level " .. told(UnitLevel, "player"))
   local used, open, total = call(GetBagCount)
-  add("gold: GetPlayerMoney(\"copper\") " .. tostring(call(GetPlayerMoney, "copper")) .. ", GetPlayerMoney() "
-    .. tostring(call(GetPlayerMoney)) .. ", GetBagCount " .. tostring(used) .. "/" .. tostring(open) .. "/" .. tostring(total))
+  add("gold: GetPlayerMoney(\"copper\") " .. told(GetPlayerMoney, "copper") .. ", GetPlayerMoney() "
+    .. told(GetPlayerMoney) .. ", GetBagCount " .. tostring(used) .. "/" .. tostring(open) .. "/" .. tostring(total))
   local bag = GB.ReadBag()
   local first = bag[1]
   local link = first and call(GetBagItemLink, (call(GetBagItemInfo, first.slot)))
@@ -1820,8 +2180,8 @@ function GB.Probe()
   table.sort(hooks)
   add("events registered " .. table.concat(GB.registered or {}, " ") .. "; seen " .. table.concat(seen, " ")
     .. "; hooked " .. (#hooks > 0 and table.concat(hooks, " ") or "nothing"))
-  add("mail: " .. (GB.mailbox and (#GB.mailbox.list .. " in the mailbox when last open") or "mailbox not open yet") .. ", "
-    .. #GB.mailSent .. " sent kept; worn: " .. (c and c.equip and (#c.equip .. " items") or "not read yet"))
+  add("mail: " .. (GB.mailbox and (GB.mailbox.mails .. " in the mailbox when last open") or "mailbox not open yet") .. ", "
+    .. recordCount(tostring(GlobalBank_Mail or ""), "O") + #GB.mailNew .. " sent kept; worn: " .. (c and c.equip and (#c.equip .. " items") or "not read yet"))
   local function shown(f)
     if not f then
       return "missing"
@@ -1860,12 +2220,12 @@ SlashCmdList["GLOBALBANK"] = function(editBox, msg)
   local text = string.lower(tostring((type(editBox) == "string" and editBox) or msg or ""))
   if string.find(text, "probe") then
     GB.Probe()
+  elseif not GB.IsReady() then
+    return
   elseif string.find(text, "refresh") then
     GB.Refresh()
   elseif string.find(text, "size") and GB.ResetSize then
     GB.ResetSize()
-  elseif not GB.IsOn() then
-    chat("turned off in the Cherry's Kit window (/ck).")
   else
     GB.Toggle()
   end

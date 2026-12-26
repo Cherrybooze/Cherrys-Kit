@@ -100,13 +100,13 @@ function GetSendMailItem()
   local item = ummSlot and ummBody(ummSlot)
   if item then return item.name, item.icon, item.count end
 end
-function SetSendMailMoney(gold) ummAttachMoney = gold end
-function SetSendMailCOD(gold) ummAttachCOD = gold end
+-- one amount, for gold or for cash on delivery; it stays until a mail has gone
+function SetSendMailMoney(gold) ummAttachMoney, ummAttachCOD = gold, 0 end
+function SetSendMailCOD(gold) ummAttachMoney, ummAttachCOD = 0, gold end
 function SendMail(to, subject, body)
   local item = ummSlot and ummBody(ummSlot)
   local mail = { recipient = to, subject = subject, body = body, money = ummAttachMoney or 0,
     cod = ummAttachCOD or 0, slot = ummSlot, item = item and item.name }
-  ummAttachMoney, ummAttachCOD = 0, 0
   table.insert(ummSent, mail)
   later(ummReply, function()
     if ummFailSends > 0 then
@@ -115,6 +115,7 @@ function SendMail(to, subject, body)
       return
     end
     if mail.slot then takeBody(mail.slot); ummSlot = nil end
+    ummAttachMoney, ummAttachCOD = 0, 0
     table.insert(ummDelivered, mail)
     event("MAIL_SEND_SUCCESS")
     if mail.slot then event("PLAYER_BAG_CHANGED") end
@@ -3659,6 +3660,19 @@ class QueueTests(ModernWindowFixture, unittest.TestCase):
         self.assertTrue(any(said in text for text in self.chat() + [self.status()]), self.chat()[-3:] + [self.status()])
         self.page("activity")
         self.assertTrue(any(reason in text for text in self.texts("UMMModernActivity")))
+
+    def test_gold_left_over_from_a_failed_mail_goes_with_no_other(self):
+        # the game keeps it for the next mail, also when its own window or another addon had put it there
+        for left in ("SetSendMailMoney(5000, 0)", "SetSendMailCOD(5000, 0)"):
+            with self.subTest(left=left):
+                self.setUp()
+                self.lua.execute(left)
+                self.open()
+                self.mark_an_item()
+                self.type("UMMModernMassTo", "Alt1")
+                self.click("UMMModernMassFast")
+                self.until("not UMMQueue:Busy()")
+                self.assertEqual(self.delivered("item", "money", "cod"), [("Herb", 0, 0)])
 
     def test_every_reason_the_sender_gives_has_words(self):
         words = self.g.UMMReasonText

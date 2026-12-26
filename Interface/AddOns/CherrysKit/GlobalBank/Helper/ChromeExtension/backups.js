@@ -42,11 +42,13 @@ const GBBackups = (() => {
     function say(id, text) { byId(id).textContent = text; }
     function complain(id, error) { say(id, String(error.message || error)); }
 
+    let loads = 0;
     async function load() {
       let json = '';
       let total = 0;
+      const number = ++loads;
       do {
-        const part = await send({type: 'backup-overview', offset: json.length});
+        const part = await send({type: 'backup-overview', offset: json.length, load: number});
         json += part.json;
         total = part.total;
       } while (json.length < total);

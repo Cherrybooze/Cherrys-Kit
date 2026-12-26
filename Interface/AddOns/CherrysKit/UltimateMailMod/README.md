@@ -56,6 +56,10 @@ The window, the settings and `/umm` speak English and German; the other language
 
 **Switched off in the hub, it keeps its settings.** At logout the game writes only the saved tables an addon registered in that session. Ultimate Mail Mod registered its own once it had started, so a session with it switched off in `/ck`, or with zMail as the mailbox, lost its settings and name lists. It is registered as the file loads now. Simulated-client coverage only so far; it still needs an in-game check.
 
+**A mail carries only the gold you put on it.** When a mail fails, because its name doesn't exist for example, the game keeps the gold for the next one. If that one had neither gold nor C.O.D., the old amount went along with it. Every mail gets its own amount now, also when that is 0.
+
+**It starts without zBag.** Two library files were only loaded from zBag's folder, so with just the hub and Ultimate Mail Mod installed no mail window opened. It uses its own copies then.
+
 **French texts.** The classic window's question before sending named no recipient in French, and its mass send wrote a broken mail text; both are put right.
 
 ## Updated in 7.0.1-ck18

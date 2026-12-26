@@ -10,7 +10,7 @@
 CherrysBar = {}
 local G = CherrysBar
 
-G.version = "1.1.11"
+G.version = "1.1.12"
 G.BASE_PATH = (CherrysKit_Paths and CherrysKit_Paths.CherrysBar) or "Interface/AddOns/CherrysBar/"
 G.MEDIA = G.BASE_PATH .. "Media/"
 G.BAR_NAMES = { "top", "bottom" }
@@ -132,10 +132,15 @@ function G.S()
   return CherrysBar_DB
 end
 
-function G.ApplyDefaults()
+-- Time played and kills are counts, not settings, so starting over keeps them.
+local function startOver()
   local S = G.S()
-  if S.settingsVersion ~= G.SETTINGS_VERSION then
-    CherrysBar_DB = { settingsVersion = G.SETTINGS_VERSION, playedMins = S.playedMins, kills = S.kills }
+  CherrysBar_DB = { settingsVersion = G.SETTINGS_VERSION, playedMins = S.playedMins, kills = S.kills }
+end
+
+function G.ApplyDefaults()
+  if G.S().settingsVersion ~= G.SETTINGS_VERSION then
+    startOver()
   end
   merge(G.S(), G.DEFAULTS)
   G.S().makeRoom = nil -- one setting for both bars until 1.1.1
@@ -145,7 +150,7 @@ function G.ApplyDefaults()
 end
 
 function G.ResetAll()
-  CherrysBar_DB = nil
+  startOver()
   G.ApplyDefaults()
   G.Displays.ApplyDefaults()
   G.Refresh()
@@ -166,6 +171,7 @@ function G.OnLoad(frame)
   G.frame = frame
   G.Try(frame, "RegisterEvent", "VARIABLES_LOADED")
   G.Try(frame, "RegisterEvent", "LOADING_END")
+  G.Try(frame, "RegisterEvent", "CHAT_MSG_SYSTEM") -- until the start, see below
 end
 
 function G.OnEvent(event, arg1)
@@ -174,6 +180,10 @@ function G.OnEvent(event, arg1)
     return
   end
   if not G.ready then
+    -- The game says how many mails are unread only once, at login, often before the first update.
+    if event == "CHAT_MSG_SYSTEM" then
+      G.unreadMail = G.Displays.UnreadMail(arg1) or G.unreadMail
+    end
     return
   end
   if event == "LOADING_END" then
@@ -195,6 +205,7 @@ function G.TryStart()
       return
     end
   end
+  G.Try(G.frame, "UnregisterEvent", "CHAT_MSG_SYSTEM") -- the Mail display asks for it again when it is on a bar
   -- Read here, not at load: an old copy in its own folder loads after the kit.
   if not G.IsOn() then
     G.off = true
@@ -202,6 +213,7 @@ function G.TryStart()
   end
   G.charName = name
   G.ready = true
+  G.Displays.StartSession(name, G.unreadMail)
   G.ApplyDefaults()
   G.Displays.ApplyDefaults()
   G.Refresh()
@@ -252,7 +264,7 @@ function G.Help()
   chat(" /cbar  opens the options window")
   chat(" /cbar top | bottom | both  chooses which bars show")
   chat(" /cbar unlock | lock  allows or stops dragging displays along the bars")
-  chat(" /cbar reset  puts every setting back to its default")
+  chat(" /cbar reset  puts every setting back to its default (time played and kills stay)")
   chat(" /cbar perf [seconds] | stop  records frame times, Lua memory and addons' per-frame cost")
   chat(" /cbar probe  checks what this game client offers")
 end
@@ -288,9 +300,7 @@ function G.Command(msg)
       G.Perf.Start(arg)
     end
   elseif word == "reset" then
-    G.ResetAll()
-    G.Options.Refresh()
-    chat("every setting is back to its default.")
+    G.Options.ResetAll()
   else
     G.Options.Toggle()
   end

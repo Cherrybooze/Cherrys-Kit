@@ -36,6 +36,7 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), vm = requ
 let listener; const sent = [];
 const runtime = {id:'test',getURL:file => 'chrome-extension://test/' + file,
   onMessage:{addListener:fn => { listener = fn; }}, onStartup:{addListener() {}}, onInstalled:{addListener() {}},
+  connectNative:() => ({postMessage:message => sent.push(message.type), disconnect() {}, onMessage:{addListener() {}}, onDisconnect:{addListener() {}}}),
   sendNativeMessage:(host,message,reply) => { sent.push(message.type); reply({ok:true}); }};
 vm.runInNewContext(fs.readFileSync(path.join(process.argv[1], 'background.js'), 'utf8'), {chrome:{runtime},URL,setTimeout:() => 0,clearTimeout() {}});
 const ask = (type, url, more = {}) => listener({type}, {id:'test', url, ...more}, () => {});

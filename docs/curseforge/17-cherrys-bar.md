@@ -18,6 +18,7 @@ A fork of XBar III, with bars and settings in the spirit of Titan Panel.
 
 ## Recent changes
 
+- **1.1.12**: the bottom bar keeps the whole interface lifted after loading screens. A press that slides off *Log out* or any display does nothing, menus stay put while you move a display, and auto-hide bars tuck away after the mouse brushed the edge. XP counts level-ups and not class swaps, each character has its own session figures, Mail starts with the unread mails from login, and Guild counts members instead of groups.
 - **1.1.9**: Location can show your coordinates. Tick **Show coordinates on the bar** in its right-click menu, or in `/cbar` with Location picked. They're read once a second while it's ticked, and redrawn only when you move.
 - **1.1.7**: the bottom bar no longer moves the game's backpack, which zBag keeps off screen.
 - **1.1.6**: Volume works in the game's real steps (0 to 100), so scrolling and clicking it change the volume as they should.
@@ -42,7 +43,7 @@ A fork of XBar III, with bars and settings in the spirit of Titan Panel.
 - `/cbar`: options window
 - `/cbar top`, `/cbar bottom`, `/cbar both`: which bars show
 - `/cbar unlock`, `/cbar lock`: drag displays on the bars, or stop
-- `/cbar reset`: every setting back to its default
+- `/cbar reset`: every setting back to its default; time played and kills stay
 - `/cbar perf`, `/cbar perf 120`, `/cbar perf stop`: record frame times, Lua memory and addons' per-frame cost for 60 seconds (or as long as you say), then print them to chat
 - `/cbar probe`: checks what this game client offers
 

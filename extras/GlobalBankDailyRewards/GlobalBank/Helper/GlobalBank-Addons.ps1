@@ -67,7 +67,7 @@ function Read-AddonsToc([string]$folder) {
     try {
         $toc = Get-ChildItem -LiteralPath $folder -Filter '*.toc' -File -ErrorAction Stop | Select-Object -First 1
         if ($toc) {
-            foreach ($line in (Get-Content -LiteralPath $toc.FullName -TotalCount 30 -ErrorAction Stop)) {
+            foreach ($line in (Get-Content -LiteralPath $toc.FullName -TotalCount 30 -Encoding UTF8 -ErrorAction Stop)) {
                 if ($line -match '^##\s*Title:\s*(.+)$' -and -not $found.title) { $found.title = ($Matches[1] -replace '\|c[0-9A-Fa-f]{8}|\|r', '').Trim() }
                 if ($line -match '^##\s*Version:\s*(\S+)' -and -not $found.version) { $found.version = $Matches[1] }
             }
@@ -164,8 +164,6 @@ function Get-AddonsMailbox($paths) {
     return $answer
 }
 
-# Without an install: the chosen one is already here. Leaving zMail means moving its folder out too, since zMail
-# has no switch of its own.
 # LogNextChar's login screen. The game reads a login screen only from Interface\loginxml, outside AddOns, so no
 # package can put it there: LogNextChar\setup\Install.ps1 copies it (the guided setup runs that, or Install login
 # screen.bat). frames\login.lua carries the version; a loginxml without LogNextChar's is someone else's.
@@ -202,6 +200,8 @@ function Start-AddonsLoginScreen($paths) {
     return @{ started = $true }
 }
 
+# Without an install: the chosen one is already here. Leaving zMail means moving its folder out too, since zMail
+# has no switch of its own.
 function Set-AddonsMailbox($paths, [string]$use) {
     $mailbox = Get-AddonsMailbox $paths
     if ($use -eq 'zMail' -and -not $mailbox.zmail) { throw 'zMail is not installed.' }
@@ -226,8 +226,9 @@ function Read-AddonsMarker([string]$folder) {
 function Read-AddonsStatus($paths) {
     try {
         $status = [IO.File]::ReadAllText((Join-Path $paths.data $script:AddonsStatusName)) | ConvertFrom-Json
-        # A window that was closed part way never wrote its end.
+        # A window that was closed part way never wrote its end, and one that never came up not even its start.
         if ($status.state -eq 'running' -and -not (Get-Process -Id ([int]$status.pid) -ErrorAction SilentlyContinue)) { $status.state = 'stopped' }
+        if ($status.state -eq 'starting' -and [DateTimeOffset]::Parse([string]$status.startedAt, [Globalization.CultureInfo]::InvariantCulture) -lt [DateTimeOffset]::UtcNow.AddMinutes(-5)) { $status.state = 'stopped' }
         # The elevated install window leaves the helper for this (the player's own) process to start again.
         if ($status.state -ne 'running' -and $status.state -ne 'starting' -and @($status.restartHelper | Where-Object { $_ }).Count -gt 0) {
             try {

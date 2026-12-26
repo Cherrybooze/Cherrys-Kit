@@ -7,7 +7,7 @@ const HOST = 'com.cherryskit.globalbank';
 chrome.storage?.local?.setAccessLevel?.({accessLevel: 'TRUSTED_CONTEXTS'})?.catch?.(() => {});
 // Any message makes the local host write Windows' time for the game's addons and refresh the
 // heartbeat the helper watches: while this extension is alive, the helper keeps running.
-const BACKUP_REQUESTS = new Set(['backup-overview', 'backup-macros', 'backup-settings', 'backup-value', 'backup-restore-settings', 'backup-restore-macros', 'backup-macro-set',
+const BACKUP_REQUESTS = new Set(['backup-macros', 'backup-settings', 'backup-value', 'backup-restore-settings', 'backup-restore-macros', 'backup-macro-set',
   'macro-save', 'macro-groups', 'macro-delete', 'macro-group-list', 'macro-icons', 'macro-icon-list']);
 const ADDON_REQUESTS = new Set(['addons-list', 'addons-check', 'addons-install', 'addons-offload', 'addons-restore', 'addons-delete', 'addons-mailbox', 'addons-loginscreen']);
 // The clock also tells the helper's folder the automatic-start choice, which only this extension knows,
@@ -43,40 +43,67 @@ chrome.storage?.onChanged?.addListener((changes, area) => {
   if ('showTerminal' in changes) showTerminalChoice = !!changes.showTerminal.newValue;
   if ('autoHelper' in changes) { autoHelperChoice = !!changes.autoHelper.newValue; stampClock(); }
 });
-// The Terminal view talks over one open port, so its polling never starts a process. The host answers in
-// order. The port closes itself when the view has gone quiet, and a request on a dead port is reported, never resent.
-const TERMINAL_IDLE_MS = 30000;
-let terminalPort = null, terminalIdle = null;
-const terminalWaiting = [];
-const closeTerminalPort = () => {
-  clearTimeout(terminalIdle);
-  const port = terminalPort;
-  terminalPort = null;
-  if (port) { try { port.disconnect(); } catch {} }
-  for (const reply of terminalWaiting.splice(0)) reply({ok:false, outcome:'bridge', error:'The connection to the local helper closed before it answered.', records:[]});
+// One open port to the local host: a single process, which answers in order until the port closes. It closes itself when nothing
+// has been asked for a while, and a request on a dead port is reported, never resent.
+const CLOSED = 'The connection to the local helper closed before it answered.';
+const openLine = (idleMs, ended = () => {}) => {
+  let port = null, idle = null;
+  const waiting = [];
+  const failed = error => ({ok:false, outcome:'bridge', error, records:[]});
+  const end = error => {
+    clearTimeout(idle);
+    port = null;
+    ended();
+    for (const reply of waiting.splice(0)) reply(failed(error));
+  };
+  const close = () => {
+    const open = port;
+    if (!open) return;
+    end(CLOSED);
+    try { open.disconnect(); } catch {}
+  };
+  const rest = () => {
+    clearTimeout(idle);
+    idle = setTimeout(() => { if (waiting.length) rest(); else close(); }, idleMs);
+  };
+  const send = (request, reply) => {
+    try {
+      if (!port) {
+        const open = chrome.runtime.connectNative(HOST);
+        open.onMessage.addListener(response => { waiting.shift()?.(response); });
+        open.onDisconnect.addListener(() => {
+          const error = chrome.runtime.lastError?.message || CLOSED;
+          if (port === open) end(error);
+        });
+        port = open;
+      }
+      port.postMessage(request);
+      waiting.push(reply);
+      rest();
+    } catch (error) { reply(failed(String(error?.message || error))); }
+  };
+  return {send, close};
 };
-const terminalSend = (request, reply) => {
-  try {
-    if (!terminalPort) {
-      const port = chrome.runtime.connectNative(HOST);
-      port.onMessage.addListener(response => { terminalWaiting.shift()?.(response); });
-      port.onDisconnect.addListener(() => {
-        const error = chrome.runtime.lastError?.message || 'The connection to the local helper closed before it answered.';
-        if (terminalPort !== port) return;
-        terminalPort = null;
-        for (const waiting of terminalWaiting.splice(0)) waiting({ok:false, outcome:'bridge', error, records:[]});
-      });
-      terminalPort = port;
-    }
-    terminalWaiting.push(reply);
-    terminalPort.postMessage(request);
-    clearTimeout(terminalIdle);
-    terminalIdle = setTimeout(() => { if (!terminalWaiting.length) closeTerminalPort(); }, TERMINAL_IDLE_MS);
-  } catch (error) {
-    terminalWaiting.pop();
-    reply({ok:false, outcome:'bridge', error:String(error?.message || error), records:[]});
+// The Terminal view's polling never starts a process of its own.
+const terminal = openLine(30000);
+// A big file comes in parts, and item icons some at a time. Each of the page's loads (it numbers them) has one line, so the local host
+// starts once and reads the file once, and all parts are of the same version of it. A host from before bridge 7 ends after one answer,
+// so there every part has its own.
+const loads = new Map();
+const loadSend = (name, request, reply) => {
+  let line = loads.get(name);
+  if (!line) {
+    line = openLine(10000, () => { if (loads.get(name) === line) loads.delete(name); });
+    loads.set(name, line);
   }
+  line.send(request, response => {
+    const more = request.type === 'bank-icons' ? !request.last : (request.offset || 0) + (response?.json?.length || 0) < response?.total;
+    if (!response?.ok || !more || !(response.bridge >= 7)) line.close();
+    const error = response?.ok ? null : response?.error || 'Local bridge returned no confirmation';
+    reply(error ? {ok:false,error} : response);
+  });
 };
+const loadName = (message, sender) => `${message.type}:${sender.tab?.id ?? ''}:${Number.isSafeInteger(message.load) ? message.load : ''}`;
 const validRequestId = id => typeof id === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(id);
 const terminalRequest = message => {
   if (message.type === 'terminal-catalogue') return {type:message.type};
@@ -234,12 +261,10 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     });
     return true;
   }
-  if (control && message?.type === 'bank-data') {
+  // The big files: every character, the encrypted accounts file (it holds no key and no password) and the backups' list.
+  if (control && ['bank-data', 'gf-load', 'backup-overview'].includes(message?.type)) {
     const offset = Number.isSafeInteger(message.offset) && message.offset > 0 ? message.offset : 0;
-    chrome.runtime.sendNativeMessage(HOST, {type:'bank-data', offset}, response => {
-      const error = chrome.runtime.lastError?.message || response?.error || (response?.ok ? null : 'Local bridge returned no confirmation');
-      reply(error ? {ok:false,error} : response);
-    });
+    loadSend(loadName(message, sender), {type: message.type, offset}, reply);
     return true;
   }
   // "Cascade game windows": the local host arranges the game windows open right now.
@@ -268,13 +293,12 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     return true;
   }
   // The encrypted accounts file only, and only for the extension's own page. It holds no key and no password.
-  if (control && (message?.type === 'gf-save' || message?.type === 'gf-load' || message?.type === 'gf-delete')) {
+  if (control && (message?.type === 'gf-save' || message?.type === 'gf-delete')) {
     const request = {type: message.type};
     if (message.type === 'gf-save') {
       if (typeof message.text !== 'string' || message.text.length > 16777216) return;
       request.text = message.text;
     }
-    if (message.type === 'gf-load') request.offset = Number.isSafeInteger(message.offset) && message.offset > 0 ? message.offset : 0;
     chrome.runtime.sendNativeMessage(HOST, request, response => {
       const error = chrome.runtime.lastError?.message || response?.error || (response?.ok ? null : 'Local bridge returned no confirmation');
       reply(error ? {ok:false,error} : response);
@@ -284,15 +308,12 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (control && message?.type === 'bank-icons') {
     const names = message.names;
     if (!Array.isArray(names) || !names.length || names.length > 25 || names.some(name => typeof name !== 'string' || name.length > 200)) return;
-    chrome.runtime.sendNativeMessage(HOST, {type:'bank-icons', names}, response => {
-      const error = chrome.runtime.lastError?.message || response?.error || (response?.ok ? null : 'Local bridge returned no confirmation');
-      reply(error ? {ok:false,error} : response);
-    });
+    loadSend(loadName(message, sender), {type:'bank-icons', names, last: message.last !== false}, reply);
     return true;
   }
   if (control && BACKUP_REQUESTS.has(message?.type)) {
-    const {type, offset, character, from, variable, slot, characters, firstFree, icon, name, text, follow, id, groups, apply, deleted, action, group, to, code} = message;
-    chrome.runtime.sendNativeMessage(HOST, {type, offset, character, from, variable, slot, characters, firstFree, icon, name, text, follow, id, groups, apply, deleted, action, group, to, code}, response => {
+    const {type, character, from, variable, slot, characters, firstFree, icon, name, text, follow, id, groups, apply, deleted, action, group, to, code} = message;
+    chrome.runtime.sendNativeMessage(HOST, {type, character, from, variable, slot, characters, firstFree, icon, name, text, follow, id, groups, apply, deleted, action, group, to, code}, response => {
       const error = chrome.runtime.lastError?.message || response?.error || (response?.ok ? null : 'Local bridge returned no confirmation');
       reply(error ? {ok:false,error} : response);
     });
@@ -347,7 +368,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (control && typeof message?.type === 'string' && message.type.startsWith('terminal-')) {
     const request = terminalRequest(message);
     if (!request) return;
-    terminalSend(request, reply);
+    terminal.send(request, reply);
     return true;
   }
   if (!shop || message?.type !== 'reward-confirmed') return;

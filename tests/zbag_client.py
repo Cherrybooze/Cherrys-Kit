@@ -348,7 +348,11 @@ end
 equipmentAsked = 0
 function GetEquipItemCooldown() equipmentAsked = equipmentAsked + 1; return 0, 0 end
 function CooldownFrame_SetTime(shown, duration, remaining) shown.duration, shown.remaining = duration, remaining end
-function GetInventorySlotInfo(name) return #name, "empty" end
+local bodySlots, bodySlotCount = {}, 0
+function GetInventorySlotInfo(name)
+  if not bodySlots[name] then bodySlots[name] = bodySlotCount; bodySlotCount = bodySlotCount + 1 end
+  return bodySlots[name], "empty"
+end
 function GetInventoryItemTexture() end
 function GetInventoryItemInvalid() return false end
 function GetInventoryItemQuality() return 0 end

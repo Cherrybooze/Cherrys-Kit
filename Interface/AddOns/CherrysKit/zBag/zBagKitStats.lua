@@ -86,7 +86,7 @@ function K.StatName(text)
   if text == "" then
     return nil
   end
-  return string.lower(text)
+  return K.Lower(text)
 end
 
 -- Every stat name on the tooltip the reader shows now, one per line ("" when it has none), and each
@@ -374,12 +374,12 @@ function FindBagItemByName(itemName)
   if type(itemName) ~= "string" then
     return nil
   end
-  local text = string.lower(itemName)
+  local text = K.Lower(itemName)
   local _, _, totalSlots = GetBagCount()
   local itemList = {}
   for i = 1, totalSlots do
     local index, _, name = GetBagItemInfo(i)
-    if name and name ~= "" and (string.find(string.lower(name), text, 1, true) or K.BagStatsMatch(index, text)) then
+    if name and name ~= "" and (string.find(K.Lower(name), text, 1, true) or K.BagStatsMatch(index, text)) then
       table.insert(itemList, i)
     end
   end
@@ -390,11 +390,11 @@ function FindBankItemByName(itemName)
   if type(itemName) ~= "string" then
     return nil
   end
-  local text = string.lower(itemName)
+  local text = K.Lower(itemName)
   local itemList = {}
   for i = 1, 200 do
     local _, name = GetBankItemInfo(i)
-    if name and name ~= "" and (string.find(string.lower(name), text, 1, true) or K.BankStatsMatch(i, text)) then
+    if name and name ~= "" and (string.find(K.Lower(name), text, 1, true) or K.BankStatsMatch(i, text)) then
       table.insert(itemList, i)
     end
   end
@@ -427,8 +427,7 @@ K.SHORT_STATS = {
   ["block rate"] = "block", ["movement speed"] = "move", ["healing"] = "heal", ["heal"] = "heal", ["resistance"] = "res",
 }
 
--- German client names, UTF-8 written as escapes (\195\164 is a with umlaut). StatName lower-cases
--- only ASCII letters, so umlauts stay as they are.
+-- German client names, UTF-8 written as escapes (\195\164 is a with umlaut), in small letters like all of StatName's.
 K.SHORT_STATS_DE = {
   ["st\195\164rke"] = "str", ["ausdauer"] = "stam", ["geschicklichkeit"] = "dex", ["intelligenz"] = "int",
   ["weisheit"] = "wis", ["alle attribute"] = "all", ["alle hauptattribute"] = "all",
@@ -768,13 +767,12 @@ function K.StatPrefix(owner, index, size, bagSlot, bankSlot)
     fs:SetSize(width - 10, height - 10)
   end
   size = K.FitLabelSize(text, size, width - 8, height - 8)
-  -- the client takes a font change only after the text changed; a thick black outline keeps the
-  -- label readable on any icon
-  fs:SetText("z")
-  fs:SetText(text)
+  -- the font first, as in K.Label; a thick black outline keeps the label readable on any icon
+  fs:SetText("")
   if not (fs.SetFont and pcall(fs.SetFont, fs, K.LABEL_FONT, size, "NORMAL", "THICK")) then
     fs:SetFontSize(size)
   end
+  fs:SetText(text)
   fs:Show()
 end
 

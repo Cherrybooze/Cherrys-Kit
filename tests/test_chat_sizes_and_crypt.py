@@ -32,6 +32,8 @@ class ChatSizeAndCryptTests(unittest.TestCase):
               local fs = MakeFrame(name, true)
               fs.size = 14
               function fs:SetFontSize(size) self.size = size end
+              -- a text that is there already is passed over, a new one is drawn in the size of now
+              function fs:SetText(text) if text ~= self.text then self.text, self.drawn = text, self.size end end
               function fs:GetWidth()
                 local _, n = string.gsub(CherrysChat.Plain(self.text), "[^\128-\191]", "")
                 return n * self.size / 2
@@ -131,6 +133,13 @@ class ChatSizeAndCryptTests(unittest.TestCase):
         self.c.ResetWindow(1)
         self.assertEqual(self.value("shown(1).size .. ' ' .. shown(1).h"), "14 17")
         self.assertEqual(self.win.VisibleCount(1), 10)
+
+    def test_a_new_font_size_shows_on_lines_that_stay_where_they_are(self):
+        self.log(*["[Say] [Cherry]: line %d" % k for k in range(1, 31)])
+        for size in (13, 14):  # both have room for ten lines
+            self.c.ChangeFont(1, size)
+            self.assertEqual(self.win.VisibleCount(1), 10)
+            self.assertEqual([self.value(f"shown({k}).drawn") for k in range(1, 11)], [size] * 10)
 
     def test_lines_wrap_and_clicks_land_by_the_size_of_the_text(self):
         self.lua.execute('''

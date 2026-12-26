@@ -20,7 +20,7 @@ Built for players with many characters and bank alts. Each character saves a sma
 
 ## Recent changes
 
-- **1.6.16**: the Chrome page keeps working after F5, and **Open Global Bank** goes to the page already open instead of opening another. Large Gameforge account lists reach the helper, not only Chrome. Saved times no longer follow the Windows region (08.12), which the transfer log couldn't read. Macros on the page have the same picture as in game. The cascade task asks for permission once more, because it now ignores your own Python settings.
+- **1.6.16**: the Chrome page keeps working after F5, and **Open Global Bank** goes to the page already open instead of opening another. Large Gameforge account lists reach the helper, not only Chrome. Saved times no longer follow the Windows region (08.12), which the transfer log couldn't read. Macros on the page have the same picture as in game. The cascade task asks for permission once more, because it now ignores your own Python settings. In game: gold and mail from right before a kick or a lost connection are saved; moves inside the bank are noticed; characters with one name on two servers, and characters who never opened a mailbox, keep their own data; mail that you deleted or returned leaves the list. Snapshots take a sixth of the time and wait until a fight is over, and the window takes a fifth of the memory with many characters.
 - **1.6.15**: the Chrome page groups characters by account with one heading for each Gameforge account and its RoM accounts under it (a RoM account's only character sits on one line with the account's name), copies a Gameforge account's name with a click and says in red when its password is missing, links characters the site showed with the same e-mail address to one Gameforge account, follows a character renamed in a transfer under its new name, and shows each server's gold on the Gold overview.
 - **1.6.14**: the Chrome page's Mail page puts the mails sent together on one line, with their items as pictures (hover for stats), its own search and a Compact switch; sent mail keeps its real time.
 - **1.6.12**: the Chrome page has a *Transfer log* page listing every character with a transfer still under way, with its route, maintenance and countdown. The Addons page no longer offers the older release as an update for an addon installed from a newer build; it says *Newer than the release*.
@@ -50,7 +50,7 @@ Built for players with many characters and bank alts. Each character saves a sma
 - **Right-click a row**: Copy name, Add/Edit note, or Remove an entry you no longer need (it comes back if that character logs in again).
 - **Resizable window**: drag the bottom right corner. Every character shares the size; `/gb size reset` goes back to the default.
 - **Global Bank button** on the backpack, and just above zBag's one-bag window.
-- Snapshots are taken at login, after your bags or gold change, and when you open the bank; gold is saved the moment it changes.
+- Snapshots are taken at login and logout, a few seconds after your bags or gold change, and when you close the bank. During a fight they wait until it's over.
 - Handles hundreds of characters (lists scroll, data is kept compact).
 - **Never uses the shared SaveVariables.lua**, so it works when you keep that file read-only. Only each character's own save file is used.
 

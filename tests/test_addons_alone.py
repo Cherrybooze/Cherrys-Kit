@@ -160,6 +160,7 @@ def kit_wide_names():
         elif path.suffix.lower() == ".xml" and path.is_file():
             text = path.read_text(encoding="utf-8", errors="replace")
             names.update(re.findall(r'\bname="([A-Za-z_]\w*)"', text))
+    names.update(("LibStub", "Sol"))  # the libraries of zBag and Ultimate Mail Mod, which write these through _G
     return names - {"GameTooltip", "UIParent", "ChatFrame1", "StaticPopupDialogs", "ChatFrame_OnEvent", "GetTime", "SlashCmdList"}
 
 

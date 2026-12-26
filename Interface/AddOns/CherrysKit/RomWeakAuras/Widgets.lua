@@ -205,7 +205,14 @@ function W.SetFont(fs, size, outline, font)
     font = RWA.media .. "Fonts/" .. font
   end
   font = (font ~= "" and font) or (s and s.font) or (RWA.media .. "Fonts/FiraSans-Medium.ttf")
+  -- The client goes on drawing a text in the font it was set with, and passes over a text the label already has: so
+  -- the text goes out before the font changes, and back in after it.
+  local ok, text = RWA.Try(fs, "GetText")
+  RWA.Try(fs, "SetText", "")
   RWA.Try(fs, "SetFont", font, size, "NORMAL", outline or "NORMAL")
+  if ok and text and text ~= "" then
+    RWA.Try(fs, "SetText", text)
+  end
 end
 
 function W.SetJustify(fs, h)

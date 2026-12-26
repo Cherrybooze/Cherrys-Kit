@@ -411,10 +411,12 @@ const GBAccounts = (() => {
       if (moved) save();
       return moved;
     }
+    let loads = 0;
     async function readFile() {
       let text = '';
+      const number = ++loads;
       for (;;) {
-        const response = await send({type: 'gf-load', offset: text.length});
+        const response = await send({type: 'gf-load', offset: text.length, load: number});
         text += response.json || '';
         if (!response.json || text.length >= response.total) break;
       }

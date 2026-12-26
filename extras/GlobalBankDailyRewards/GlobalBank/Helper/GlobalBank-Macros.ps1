@@ -156,21 +156,24 @@ function Save-MacroLibraryEntry([string]$saveFolder, [string]$dataDirectory, [st
             }
         }
         $known = @($entry.hashes)
+        $unreadable = New-Object 'Collections.Generic.List[string]'
         Set-MacroEntryContent $entry $name $icon $text
         if ($null -ne $groups) { $entry.groups = Get-MacroCleanGroups $library $groups }
-        if ($apply) { $changedCharacters = Set-MacroOnHolders $saveFolder $dataDirectory $known $name $icon $text }
+        if ($apply) { $changedCharacters = Set-MacroOnHolders $saveFolder $dataDirectory $known $name $icon $text $unreadable }
         Write-MacroLibrary $dataDirectory $library
-        return @{entry=$entry;groups=@($library.groups.ToArray());changedCharacters=$changedCharacters}
+        return @{entry=$entry;groups=@($library.groups.ToArray());changedCharacters=$changedCharacters;unreadable=@($unreadable.ToArray())}
     }
 }
 
-function Set-MacroOnHolders([string]$saveFolder, [string]$dataDirectory, $hashes, [string]$name, [int]$icon, [string]$text) {
+# Answers how many characters it changed. Those whose macro file can't be read go into $unreadable and stay as they are.
+function Set-MacroOnHolders([string]$saveFolder, [string]$dataDirectory, $hashes, [string]$name, [int]$icon, [string]$text, $unreadable) {
     $beforeFolder = $null
     $changed = 0
     foreach ($path in (Get-BackupFolders $saveFolder)) {
         $file = Join-Path $path 'Macro.bsd'
         if (-not [IO.File]::Exists($file)) { continue }
-        $bytes = [IO.File]::ReadAllBytes($file)
+        try { $bytes = [IO.File]::ReadAllBytes($file) } catch { $bytes = New-Object byte[] 0 }
+        if (-not (Test-MacroBytes $bytes)) { $unreadable.Add((Split-Path -Leaf $path)); continue }
         $touched = $false
         foreach ($macro in (Get-MacroEntries $bytes)) {
             if ($hashes -contains (Get-MacroHash $macro.name $macro.text)) {
@@ -237,7 +240,7 @@ function Edit-MacroGroupList([string]$dataDirectory, [string]$action, [string]$g
                 Test-MacroGroupName $to
                 $at = $library.groups.IndexOf($group)
                 if ($at -lt 0) { throw 'That group no longer exists.' }
-                if ($library.groups.Contains($to)) { $library.groups.RemoveAt($at) } else { $library.groups[$at] = $to }
+                if ($to -cne $group -and $library.groups.Contains($to)) { $library.groups.RemoveAt($at) } else { $library.groups[$at] = $to }
                 foreach ($macro in $library.macros) {
                     if ($macro.groups -ccontains $group) {
                         $macro.groups = @(@($macro.groups | ForEach-Object { if ($_ -ceq $group) { $to } else { $_ } }) | Select-Object -Unique)

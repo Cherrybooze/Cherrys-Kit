@@ -214,6 +214,98 @@ class BackupTests(SaveFolderCase):
         self.assertEqual((self.saves / 'Alice/Macro.bsd').read_bytes(), original)
 
 
+    def test_one_macro_file_that_cannot_be_read_does_not_stop_the_others(self):
+        good = (self.saves / 'Alice/Macro.bsd').read_bytes()
+        self.run_ps('Update-Backups $save $data | Out-Null')
+        for name in ('Cara', 'Dora', 'Zed'):
+            (self.saves / name).mkdir()
+            (self.saves / name / 'SaveVariables.lua').write_bytes(b'zBag_LOCAL = {\r\n}\r\n')
+        (self.saves / 'Alice/Macro.bsd').write_bytes(b'')
+        (self.saves / 'Cara/Macro.bsd').write_bytes(good[:5000])
+        (self.saves / 'Dora/Macro.bsd').write_bytes(macro_file({1: (3, 'Dora', '/run dora()')}))
+        (self.saves / 'Zed/Macro.bsd').write_bytes(macro_file({2: (4, 'Zed', '/run zed()')}))
+        out = self.run_ps(r"""
+$held = New-Object IO.FileStream("$save/Dora/Macro.bsd", [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+try {
+    [void](Update-Backups $save $data)
+    "$($script:BackupDamaged -join ',')|$([bool]$script:BackupError)"
+    (Get-BackupOverview $save $data).characters | ForEach-Object { "$($_.name) $($_.problem) $($_.macros.Count) $([bool]$_.newest)" }
+} finally { $held.Dispose() }
+[void](Update-Backups $save $data)
+"$($script:BackupDamaged -join ',')|$([bool]$script:BackupError)"
+""").splitlines()
+        self.assertEqual(out[0], 'Alice,Cara|True')
+        self.assertEqual(sorted(out[1:-1]), ['Alice damaged 0 True', 'Cara damaged 0 False', 'Dora busy 0 False', 'Zed  1 True'])
+        self.assertEqual(out[-1], 'Alice,Cara|False', 'the one that was in use is done now')
+        characters = self.backups() / 'Characters'
+        self.assertEqual((characters / 'Alice/newest/Macro.bsd').read_bytes(), good, 'the good copy stays')
+        self.assertFalse((characters / 'Cara/newest/Macro.bsd').exists())
+        self.assertTrue((characters / 'Cara/newest/SaveVariables.lua').exists())
+        self.assertTrue((characters / 'Dora/newest/Macro.bsd').exists())
+        self.assertIn('/run zed()', (self.data / 'MacroLibrary.json').read_text(encoding='utf-8'))
+        # And the good copy goes back over the damaged file, which is kept too
+        self.run_ps("Restore-BackupMacros $save $data 'Alice' -1 'newest'")
+        self.assertEqual((self.saves / 'Alice/Macro.bsd').read_bytes(), good)
+        self.assertEqual([f.read_bytes() for f in (self.backups() / 'Before restore').glob('*/Characters/Alice/Macro.bsd')], [b''])
+
+    def test_a_locked_settings_file_waits_and_the_rest_goes_on(self):
+        out = self.run_ps(r"""
+$held = New-Object IO.FileStream("$save/Alice/SaveVariables.lua", [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+try { [void](Update-Backups $save $data) } finally { $held.Dispose() }
+"$([bool]$script:BackupError) $([IO.File]::Exists("$data/Backups/Characters/Bob/newest/SaveVariables.lua")) $([IO.File]::Exists("$data/Backups/Characters/Alice/newest/Macro.bsd"))"
+[void](Update-Backups $save $data)
+"$([bool]$script:BackupError) $([IO.File]::Exists("$data/Backups/Characters/Alice/newest/SaveVariables.lua"))"
+""")
+        self.assertEqual(out.splitlines(), ['True True True', 'False True'])
+
+    def test_macro_files_are_only_read_when_something_is_new(self):
+        out = self.run_ps(r"""
+$real = ${function:Get-MacroFileState}
+$script:read = @()
+function Get-MacroFileState([string]$path) { $script:read += Split-Path -Leaf (Split-Path -Parent $path); return & $real $path }
+function Look([string]$what) { $script:read = @(); $n = Update-Backups $save $data; "${what}: $($script:read -join ',') $n" }
+Look 'first'
+Look 'nothing new'
+[IO.File]::SetLastWriteTimeUtc("$save/Bob/Macro.bsd", [DateTime]::UtcNow.AddMinutes(-1))
+Look 'Bob saved'
+[void](Edit-MacroGroupList $data 'add' 'Mine' '')
+Look 'the library was changed'
+Look 'and is as it was'
+[IO.Directory]::Delete("$data/Backups/Characters", $true)
+Look 'the backups were deleted'
+[IO.File]::WriteAllText("$data/MacroLibrary.json", 'broken')
+Look 'a library that cannot be read'
+Look 'still broken'
+""")
+        self.assertEqual(out.splitlines(), [
+            'first: Alice,Bob 5', 'nothing new:  0', 'Bob saved: Bob 0', 'the library was changed: Alice,Bob 1', 'and is as it was:  0',
+            'the backups were deleted:  3', 'a library that cannot be read: Alice,Bob 1', 'still broken: Alice,Bob 0'])
+
+    def test_a_change_that_was_none_costs_no_kept_copy(self):
+        before = self.backups() / 'Before restore'
+        for day in range(1, 31):
+            (before / f'202611{day:02}-100000-000/Shared').mkdir(parents=True)
+            (before / f'202611{day:02}-100000-000/Shared/SaveVariables.lua').write_bytes(b'%d' % day)
+        (self.saves / 'Alice/Macro.bsd').write_bytes(macro_file({i: (1, f'n{i}', 'x') for i in range(COUNT)}))
+        self.assertEqual(self.run_ps("Set-BackupMacro $save $data @('Alice') 0 $true 5 'New' '/run new()'"), 'Alice')
+        self.assertEqual(len(list(before.iterdir())), 30)
+        self.assertTrue((before / '20261101-100000-000').exists(), 'nothing was written, so none of them goes')
+        self.assertEqual(self.run_ps("Set-BackupMacro $save $data @('Alice', 'Bob') 0 $true 5 'New' '/run new()'"), 'Alice')
+        kept = sorted(folder.name for folder in before.iterdir())
+        self.assertEqual(len(kept), 30)
+        self.assertEqual(kept[0], '20261102-100000-000')
+        self.assertTrue((before / kept[-1] / 'Characters/Bob/Macro.bsd').exists())
+
+    def test_names_that_differ_only_in_capitals_are_two_variables(self):
+        (self.saves / 'SaveVariables.lua').write_bytes(b'MyAddon = 1\r\nmyaddon = 2\r\n')
+        self.run_ps('Update-Backups $save $data | Out-Null')
+        (self.saves / 'SaveVariables.lua').write_bytes(b'MyAddon = 1\r\nmyaddon = 3\r\n')
+        rows = {row['name']: row['newest'] for row in self.ps_json("Get-BackupSettings $save $data ''")['rows']}
+        self.assertEqual(rows, {'MyAddon': 'same', 'myaddon': 'changed'})
+        self.run_ps("Restore-BackupSettings $save $data '' 'myaddon' 'newest'")
+        self.assertEqual((self.saves / 'SaveVariables.lua').read_bytes(), b'MyAddon = 1\r\nmyaddon = 2\r\n')
+
+
 @unittest.skipUnless(POWERSHELL, 'needs PowerShell')
 class LibraryTests(SaveFolderCase):
     """The macro library, on the same small save folder."""
@@ -268,6 +360,19 @@ class LibraryTests(SaveFolderCase):
         self.assertEqual([(m['slot'], m['name'], m['icon'], m['text']) for m in bob], [(7, 'One', 4, '/run uno()')], 'in the slot it was in')
         self.assertEqual(self.ps_json("(Get-BackupBefore $data (Get-BackupTarget $save $data 'Bob' 'Macro.bsd')).Exists"), True)
 
+    def test_a_damaged_macro_file_is_named_and_left_alone(self):
+        (self.saves / 'Bob/Macro.bsd').write_bytes(macro_file({7: (1, '', '/run one()')}))
+        (self.saves / 'Cara').mkdir()
+        (self.saves / 'Cara/Macro.bsd').write_bytes(b'\x08\x05\x00\x00')
+        self.run_ps('Update-Backups $save $data | Out-Null')
+        entry = next(macro for macro in self.library()['macros'] if macro['text'] == '/run one()')
+        answer = self.message(type='macro-save', id=entry['id'], name='One', icon=4, text='/run uno()', apply=True)
+        self.assertEqual((answer['changedCharacters'], answer['unreadable']), (2, ['Cara']))
+        self.assertEqual(self.entry('One')['text'], '/run uno()')
+        self.assertEqual(self.run_ps("Set-BackupMacro $save $data @('Alice', 'Cara') 0 $true 5 'New' '/run new()'"), 'Cara')
+        self.assertIn('Cara has a layout', self.run_ps("Set-BackupMacro $save $data @('Cara') 0 $false 5 'New' '/run new()'", expect_error=True))
+        self.assertEqual((self.saves / 'Cara/Macro.bsd').read_bytes(), b'\x08\x05\x00\x00')
+
     def test_changing_characters_waits_for_the_game_but_the_library_does_not(self):
         self.run_ps('Update-Backups $save $data | Out-Null')
         entry = self.entry('Häus')
@@ -312,6 +417,11 @@ class LibraryTests(SaveFolderCase):
         self.assertEqual(self.library()['groups'][1], before[0])
         self.message(type='macro-group-list', action='add', group='Raid night')
         self.assertIn('Raid night', self.library()['groups'])
+
+    def test_a_group_renamed_to_its_own_name_stays(self):
+        self.run_ps('Update-Backups $save $data | Out-Null')
+        self.message(type='macro-group-list', action='rename', group='Tank', to='Tank')
+        self.assertIn('Tank', self.library()['groups'])
 
     def test_bad_input_is_refused(self):
         def refused(**fields):

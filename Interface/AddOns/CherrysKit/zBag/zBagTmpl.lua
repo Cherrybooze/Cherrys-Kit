@@ -176,17 +176,18 @@ function zEqItem_OnShow(this)
 end
 
 function zEqItem_OnEvent(this,event,arg1,arg2)
+	-- Every buff that comes or goes sends one event for each piece of equipment. A slot of the closed window
+	-- counts as visible, too; it is drawn anew when the window opens.
+	if (not (zBag:IsVisible() and this:IsVisible())) then return; end
 	if (event=="PLAYER_INVENTORY_CHANGED") then
 		if (arg1==this:GetID()) then
 			zEqItem_Update(this);
 		end
 	elseif (event=="EQUIPMENT_UPDATE_COOLDOWN") then
-		if (zBag:IsVisible() and this:IsVisible()) then -- a slot of the closed window counts as visible, too
-			local duration,remaining = GetEquipItemCooldown(this:GetID());
-			local cooldown = getglobal(this:GetName().."Cooldown");
-			if (cooldown) then
-				CooldownFrame_SetTime(cooldown, duration, remaining);
-			end
+		local duration,remaining = GetEquipItemCooldown(this:GetID());
+		local cooldown = getglobal(this:GetName().."Cooldown");
+		if (cooldown) then
+			CooldownFrame_SetTime(cooldown, duration, remaining);
 		end
 	end
 end

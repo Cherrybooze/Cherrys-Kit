@@ -105,14 +105,33 @@ function Get-ControlAuctionPage([string]$dataDirectory, [string]$search, [string
     return @{ rows=$page; total=$sorted.Count; offset=$offset; pageSize=$size }
 }
 
-# The character file, for the Bank tab. Chrome takes at most 1 MB in a message, so a big one goes in parts:
-# 300,000 characters is at most 900 KB of UTF-8. The page asks again from where it got to.
+# Chrome takes at most 1 MB in a message, so a big file goes in parts: 300,000 characters are at most 900 KB of UTF-8. The
+# page asks again from where it got to. The two halves of a character such as an emoji stay together.
+function Get-ControlPart([string]$text, [int]$offset) {
+    if ($offset -lt 0 -or $offset -gt $text.Length) { throw 'The file changed. Try again.' }
+    $length = [Math]::Min(300000, $text.Length - $offset)
+    if ($length -gt 1 -and [char]::IsHighSurrogate($text[$offset + $length - 1])) { $length-- }
+    return @{json=$text.Substring($offset, $length);total=$text.Length}
+}
+
+# Null when there is no such file. The helper swaps new files in, so one that can't be read is tried again for a moment.
+function Read-ControlText([string]$path) {
+    for ($try = 1; ; $try++) {
+        $text = Read-GBSharedText $path
+        if ($null -ne $text) { return $text }
+        if ($try -gt 1 -and -not [System.IO.File]::Exists($path)) { return $null }
+        if ($try -ge 5) { throw "$(Split-Path -Leaf $path) is in use. Try again in a moment." }
+        Start-Sleep -Milliseconds 100
+    }
+}
+
+# The character file, for the Bank tab. It's read for the first part and kept for the others, so while one connection
+# asks for them, they are all from the same version of it.
+$script:ControlBankText = $null
 function Get-ControlBankFile([string]$dataDirectory, [int]$offset = 0) {
-    $path = Join-Path $dataDirectory 'GlobalBank.json'
-    if (-not (Test-Path -LiteralPath $path)) { return @{json=$null;total=0} }
-    $text = [System.IO.File]::ReadAllText($path, [Text.Encoding]::UTF8)
-    if ($offset -lt 0 -or $offset -gt $text.Length) { throw 'The character file changed. Try again.' }
-    return @{json=$text.Substring($offset, [Math]::Min(300000, $text.Length - $offset));total=$text.Length}
+    if ($offset -eq 0 -or $null -eq $script:ControlBankText) { $script:ControlBankText = Read-ControlText (Join-Path $dataDirectory 'GlobalBank.json') }
+    if ($null -eq $script:ControlBankText) { return @{json=$null;total=0} }
+    return Get-ControlPart $script:ControlBankText $offset
 }
 
 # The encrypted Gameforge accounts file. This only ever sees what the page has already encrypted: nothing here can
@@ -130,41 +149,54 @@ function Save-ControlAccountsFile([string]$dataDirectory, [string]$text) {
     [IO.File]::WriteAllText($tmp, $text, (New-Object Text.UTF8Encoding($false)))
     Move-Item -LiteralPath $tmp -Destination $path -Force
 }
+$script:ControlAccountsText = $null
 function Get-ControlAccountsFile([string]$dataDirectory, [int]$offset = 0) {
-    $path = Join-Path $dataDirectory 'GameforgeAccounts.json'
-    if (-not (Test-Path -LiteralPath $path)) { return @{json=$null;total=0} }
-    $text = [System.IO.File]::ReadAllText($path, [Text.Encoding]::UTF8)
-    if ($offset -lt 0 -or $offset -gt $text.Length) { throw 'The accounts file changed. Try again.' }
-    return @{json=$text.Substring($offset, [Math]::Min(300000, $text.Length - $offset));total=$text.Length}
+    if ($offset -eq 0 -or $null -eq $script:ControlAccountsText) { $script:ControlAccountsText = Read-ControlText (Join-Path $dataDirectory 'GameforgeAccounts.json') }
+    if ($null -eq $script:ControlAccountsText) { return @{json=$null;total=0} }
+    return Get-ControlPart $script:ControlAccountsText $offset
 }
 
 # Item icons from the game's own interface.fdb, as base64. Only item icons can be asked for.
-# Its index has no names, so each entry's header is read until every asked-for icon has turned up.
+# Its index has no names, so each entry's header is read until every asked-for icon has turned up. Where the icons met
+# on the way are is kept for the next question: @{ table; count; next = the first entry not read yet; at = name -> place }.
+$script:ControlIconIndex = $null
 function Get-ControlIcons([string]$interfaceDirectory, $names) {
     $path = Join-Path (Split-Path -Parent $interfaceDirectory) 'fdb\interface.fdb'
     if (-not (Test-Path -LiteralPath $path)) { throw 'The game''s interface.fdb was not found.' }
-    $wanted = @{}
+    $wanted = @{}   # the entry's name -> every way it was asked for
     foreach ($name in $names) {
         $key = ([string]$name).Replace('/', '\').TrimStart('\').ToLowerInvariant()
-        if ($key -match '^interface\\icons\\[a-z0-9_\-\\. ]+$' -and -not $key.Contains('..')) { $wanted["$key.dds"] = [string]$name }
+        if ($key -match '^interface\\icons\\[a-z0-9_\-\\. ]+$' -and -not $key.Contains('..')) { $wanted["$key.dds"] = @($wanted["$key.dds"] | Where-Object { $_ }) + @([string]$name) }
     }
-    $icons = @{}
+    $icons = New-Object System.Collections.Hashtable ([StringComparer]::Ordinal)
     $later = New-Object 'System.Collections.Generic.List[string]'
     $total = 0
     $stream = New-Object System.IO.FileStream($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
     try {
         $reader = New-Object System.IO.BinaryReader($stream)
-        [void]$reader.ReadBytes(4)
-        $count = $reader.ReadUInt32()
-        $table = $reader.ReadBytes($count * 16)
+        $index = $script:ControlIconIndex
+        if (-not $index) {
+            [void]$reader.ReadBytes(4)
+            $count = $reader.ReadUInt32()
+            $index = $script:ControlIconIndex = @{table=$reader.ReadBytes($count * 16);count=$count;next=0;at=@{}}
+        }
         $head = New-Object byte[] 32
-        for ($i = 0; $i -lt $count -and $wanted.Count; $i++) {
-            $stream.Position = [BitConverter]::ToUInt32($table, $i * 16 + 12)
+        $missing = @($wanted.Keys | Where-Object { -not $index.at.ContainsKey($_) }).Count
+        while ($missing -gt 0 -and $index.next -lt $index.count) {
+            $at = [BitConverter]::ToUInt32($index.table, $index.next * 16 + 12)
+            $index.next++
+            $stream.Position = $at
             if ($stream.Read($head, 0, 32) -lt 32) { continue }
             $entry = [Text.Encoding]::ASCII.GetString($reader.ReadBytes([BitConverter]::ToInt32($head, 28))).TrimEnd([char]0).ToLowerInvariant()
-            if (-not $wanted.ContainsKey($entry)) { continue }
-            $original = $wanted[$entry]
-            $wanted.Remove($entry)
+            if (-not $entry.StartsWith('interface\icons\', [StringComparison]::Ordinal) -or $index.at.ContainsKey($entry)) { continue }
+            $index.at[$entry] = $at
+            if ($wanted.ContainsKey($entry)) { $missing-- }
+        }
+        foreach ($entry in $wanted.Keys) {
+            if (-not $index.at.ContainsKey($entry)) { continue }
+            $stream.Position = $index.at[$entry]
+            [void]$stream.Read($head, 0, 32)
+            [void]$reader.ReadBytes([BitConverter]::ToInt32($head, 28))
             $packed = [BitConverter]::ToInt32($head, 16)
             $method = [BitConverter]::ToInt32($head, 8)
             # Format, width, height and mip count, then the mips. Other packing methods are left out: the page shows initials.
@@ -196,9 +228,11 @@ function Get-ControlIcons([string]$interfaceDirectory, $names) {
             $bytes = $plain
             # Chrome takes at most 1 MB in a message; the page asks again for the rest.
             $encoded = [Convert]::ToBase64String($bytes)
-            if ($total + $encoded.Length -gt 800000) { $later.Add($original); continue }
-            $total += $encoded.Length
-            $icons[$original] = $encoded
+            foreach ($original in $wanted[$entry]) {
+                if ($total + $encoded.Length -gt 800000) { $later.Add($original); continue }
+                $total += $encoded.Length
+                $icons[$original] = $encoded
+            }
         }
     } finally { $stream.Dispose() }
     return @{icons=$icons;later=$later}

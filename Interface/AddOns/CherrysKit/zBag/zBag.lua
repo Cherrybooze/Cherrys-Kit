@@ -119,10 +119,10 @@ for i = 1, ZBAG_MAXBAG do
 		zBagConfig:GetNormalTexture():SetSize(46*ZBAG_SCALE,46*ZBAG_SCALE);
 		zBagConfig:GetPushedTexture():SetSize(46*ZBAG_SCALE,46*ZBAG_SCALE);
 		zBagConfig:GetHighlightTexture():SetSize(46*ZBAG_SCALE,46*ZBAG_SCALE);
-		--must change text before SetFontSize takes effect
-		zBagConfigzBText:SetText("z");
-		zBagConfigzBText:SetText(zBLocale.zBagStrings.zBagConfigzBText2Letters);
+		--a text is drawn in the size it was set with: empty the label, then the size, then the text
+		zBagConfigzBText:SetText("");
 		zBagConfigzBText:SetFontSize(14*ZBAG_SCALE);
+		zBagConfigzBText:SetText(zBLocale.zBagStrings.zBagConfigzBText2Letters);
 		zBagConfig:ClearAllAnchors();
 		zBagConfig:SetAnchor("TOPRIGHT","TOPLEFT",zBagInspectBank,0,0);	
 		
@@ -169,18 +169,18 @@ for i = 1, ZBAG_MAXBAG do
 		zBagSortFull:SetSize(24*ZBAG_SCALE,24*ZBAG_SCALE);
 		zBagSortFull:ClearAllAnchors();
 		
-		zBagSortFullSFText:SetText("F");
-		zBagSortFullSFText:SetText(zBLocale.zBagStrings.zBagSortFullSFText4Letters);
+		zBagSortFullSFText:SetText("");
 		zBagSortFullSFText:SetFontSize(14*ZBAG_SCALE);
+		zBagSortFullSFText:SetText(zBLocale.zBagStrings.zBagSortFullSFText4Letters);
 		
 		zBagSortFull:SetAnchor("TOPLEFT","TOPRIGHT",zBagSort,1,0);			
 
 		zBagQuickSell:SetSize(24*ZBAG_SCALE,24*ZBAG_SCALE);
 		zBagQuickSell:ClearAllAnchors();
 		
-		zBagQuickSellQSText:SetText("Q");
-		zBagQuickSellQSText:SetText(zBLocale.zBagStrings.zBagQuickSellQSText2Letters);
+		zBagQuickSellQSText:SetText("");
 		zBagQuickSellQSText:SetFontSize(14*ZBAG_SCALE);
+		zBagQuickSellQSText:SetText(zBLocale.zBagStrings.zBagQuickSellQSText2Letters);
 		
 		zBagQuickSell:SetAnchor("TOPLEFT","TOPRIGHT",zBagSortFull,1,0);			
 		
@@ -442,6 +442,8 @@ function zBag_Update()
 			
 			textWackyBag:SetText("");
 			textItemCount:SetText("");
+			textWackyBag:SetFontSize(16*ZBAG_SCALE);
+			textItemCount:SetFontSize(16*ZBAG_SCALE);
 			if (itemCount > 1) then
 				textItemCount:SetText(itemCount);
 			else
@@ -452,8 +454,6 @@ function zBag_Update()
 			else
 				textWackyBag:SetText("");
 			end
-			textWackyBag:SetFontSize(16*ZBAG_SCALE);
-			textItemCount:SetFontSize(16*ZBAG_SCALE);
 			
 			SetItemButtonLuminance(item,locked);
 			if (zBag_VAR["slotnumbers"] == 1) then

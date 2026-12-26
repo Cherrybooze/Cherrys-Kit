@@ -43,6 +43,7 @@
 		<Anchors><Anchor point="TOPLEFT" relativeTo="UIParent" relativePoint="TOPLEFT"><Offset><AbsDimension x="0" y="0" /></Offset></Anchor></Anchors>
 		<Scripts>
 			<OnEnter>CherrysBar.Bars.Reveal(&quot;top&quot;);</OnEnter>
+			<OnLeave>CherrysBar.Bars.Hover(&quot;top&quot;, false);</OnLeave>
 		</Scripts>
 	</Frame>
 	<Frame name="CBar_PinTop" parent="UIParent" frameStrata="BACKGROUND" frameLevel="1" enableMouse="true" hidden="true">
@@ -56,7 +57,7 @@
 		<Scripts>
 			<OnEnter>CherrysBar.Bars.HandleEnter(&quot;top&quot;, &quot;pin&quot;, this);</OnEnter>
 			<OnLeave>CherrysBar.Bars.HandleLeave(&quot;top&quot;);</OnLeave>
-			<OnMouseUp>CherrysBar.Bars.PinClick(&quot;top&quot;);</OnMouseUp>
+			<OnMouseUp>CherrysBar.Bars.HandleUp(&quot;top&quot;, &quot;pin&quot;, this);</OnMouseUp>
 		</Scripts>
 	</Frame>
 	<Frame name="CBar_LockTop" parent="UIParent" frameStrata="BACKGROUND" frameLevel="1" enableMouse="true" hidden="true">
@@ -70,7 +71,7 @@
 		<Scripts>
 			<OnEnter>CherrysBar.Bars.HandleEnter(&quot;top&quot;, &quot;lock&quot;, this);</OnEnter>
 			<OnLeave>CherrysBar.Bars.HandleLeave(&quot;top&quot;);</OnLeave>
-			<OnMouseUp>CherrysBar.Bars.SetLocked(true);</OnMouseUp>
+			<OnMouseUp>CherrysBar.Bars.HandleUp(&quot;top&quot;, &quot;lock&quot;, this);</OnMouseUp>
 		</Scripts>
 	</Frame>
 	<Frame name="CBar_BarBottom" parent="UIParent" frameStrata="BACKGROUND" enableMouse="true" hidden="true">
@@ -107,6 +108,7 @@
 		<Anchors><Anchor point="TOPLEFT" relativeTo="UIParent" relativePoint="TOPLEFT"><Offset><AbsDimension x="0" y="0" /></Offset></Anchor></Anchors>
 		<Scripts>
 			<OnEnter>CherrysBar.Bars.Reveal(&quot;bottom&quot;);</OnEnter>
+			<OnLeave>CherrysBar.Bars.Hover(&quot;bottom&quot;, false);</OnLeave>
 		</Scripts>
 	</Frame>
 	<Frame name="CBar_PinBottom" parent="UIParent" frameStrata="BACKGROUND" frameLevel="1" enableMouse="true" hidden="true">
@@ -120,7 +122,7 @@
 		<Scripts>
 			<OnEnter>CherrysBar.Bars.HandleEnter(&quot;bottom&quot;, &quot;pin&quot;, this);</OnEnter>
 			<OnLeave>CherrysBar.Bars.HandleLeave(&quot;bottom&quot;);</OnLeave>
-			<OnMouseUp>CherrysBar.Bars.PinClick(&quot;bottom&quot;);</OnMouseUp>
+			<OnMouseUp>CherrysBar.Bars.HandleUp(&quot;bottom&quot;, &quot;pin&quot;, this);</OnMouseUp>
 		</Scripts>
 	</Frame>
 	<Frame name="CBar_LockBottom" parent="UIParent" frameStrata="BACKGROUND" frameLevel="1" enableMouse="true" hidden="true">
@@ -134,7 +136,7 @@
 		<Scripts>
 			<OnEnter>CherrysBar.Bars.HandleEnter(&quot;bottom&quot;, &quot;lock&quot;, this);</OnEnter>
 			<OnLeave>CherrysBar.Bars.HandleLeave(&quot;bottom&quot;);</OnLeave>
-			<OnMouseUp>CherrysBar.Bars.SetLocked(true);</OnMouseUp>
+			<OnMouseUp>CherrysBar.Bars.HandleUp(&quot;bottom&quot;, &quot;lock&quot;, this);</OnMouseUp>
 		</Scripts>
 	</Frame>
 	<Frame name="CBar_D1" parent="UIParent" frameStrata="BACKGROUND" frameLevel="1" enableMouse="true" movable="true" hidden="true">
@@ -560,7 +562,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(1, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(1);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(1, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(1, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -579,7 +581,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(2, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(2);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(2, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(2, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -598,7 +600,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(3, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(3);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(3, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(3, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -617,7 +619,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(4, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(4);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(4, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(4, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -636,7 +638,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(5, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(5);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(5, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(5, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -655,7 +657,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(6, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(6);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(6, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(6, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -674,7 +676,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(7, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(7);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(7, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(7, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -693,7 +695,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(8, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(8);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(8, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(8, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -712,7 +714,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(9, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(9);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(9, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(9, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -731,7 +733,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(10, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(10);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(10, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(10, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -750,7 +752,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(11, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(11);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(11, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(11, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -769,7 +771,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(12, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(12);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(12, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(12, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -788,7 +790,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(13, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(13);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(13, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(13, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -807,7 +809,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(14, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(14);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(14, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(14, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -826,7 +828,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(15, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(15);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(15, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(15, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -845,7 +847,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(16, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(16);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(16, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(16, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -864,7 +866,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(17, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(17);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(17, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(17, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -883,7 +885,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(18, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(18);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(18, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(18, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -902,7 +904,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(19, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(19);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(19, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(19, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -921,7 +923,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(20, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(20);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(20, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(20, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -940,7 +942,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(21, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(21);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(21, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(21, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -959,7 +961,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(22, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(22);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(22, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(22, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -978,7 +980,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(23, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(23);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(23, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(23, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -997,7 +999,7 @@
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter(24, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave(24);</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick(24, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp(24, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>

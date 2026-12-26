@@ -15,9 +15,12 @@ P.SHOW_ENTRIES = 6
 -- Addons' per-frame functions, as their XML calls them. XML looks each one up on every call, so
 -- swapping the function here is enough. A name that is not loaded is skipped.
 P.ENTRIES = {
-  "CherrysBar.OnUpdate", "CherrysChat.OnUpdate", "CherrysGrid.OnUpdate", "CherrysQuests.OnUpdate",
-  "ZShop.OnUpdate", "GlobalBank.OnUpdate", "zBagKit.OnUpdate", "zBagB_OnUpdate", "Kitty.onUpdate", "RWA_Script",
-  "Lootomatic.Func.OnUpdate", "CherrysClock.OnUpdate", "CherrysClockProbe.OnUpdate",
+  "CherrysClock.OnUpdate", "CherrysBar.OnUpdate", "CherrysChat.OnUpdate", "CherrysGrid.OnUpdate", "Kitty.onUpdate", "RWA_Script",
+  "CherrysQuests.OnUpdate", "CherrysQuests.AllBuffs.OnUpdate", "TooltipIds.OnUpdate", "pbInfo.Kit.TooltipTick",
+  "pbInfo.BloodBars.Scripts.OnUpdate", "pbInfo.ChatLog.Scripts.OnUpdate", "pbInfo.CastingBar.KeepHiddenTick",
+  "GlobalBank.OnUpdate", "ZShop.OnUpdate", "zBagKit.OnUpdate", "zBagHandler_OnUpdate", "zBagB_OnUpdate", "BagSort_OnUpdate",
+  "UMMMasterFrame_OnUpdate", "UMMModern_On", "AAH.Browse.Frame_OnUpdate", "AAH.ToolsPriceHistoryTooltip_OnUpdate",
+  "Lootomatic.Func.OnUpdate",
 }
 
 local run -- the recording under way
