@@ -149,7 +149,9 @@ const GBIcons = (() => {
     return bytes;
   }
   // Fetches what isn't cached yet, a batch at a time, and calls show(name, url) for each icon as it arrives.
+  let loads = 0;
   async function load(names, send, show) {
+    const number = ++loads;
     const unique = [...new Set(names.filter(Boolean))];
     const keys = unique.map(name => CACHE + name.toLowerCase());
     await moveOldCache();
@@ -161,7 +163,7 @@ const GBIcons = (() => {
     });
     while (missing.length) {
       const batch = missing.splice(0, BATCH);
-      const response = await send({type: 'bank-icons', names: batch});
+      const response = await send({type: 'bank-icons', names: batch, load: number, last: !missing.length});
       if (Array.isArray(response.later)) missing.push(...response.later);
       const store = {};
       for (const [name, data] of Object.entries(response.icons || {})) {

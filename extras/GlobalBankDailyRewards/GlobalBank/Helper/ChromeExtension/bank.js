@@ -2022,11 +2022,13 @@ const GBBank = (() => {
     // A big file comes in parts, and the local host says how long the whole of it is. When it starts with the same
     // stamp and has the same length as last time, nothing changed and the rest isn't fetched. When its length
     // changes on the way, the helper rewrote it, and it's read again from the start.
+    let loads = 0;
     async function fetchData(ifChanged) {
       for (let attempt = 0; ; attempt++) {
         let json = '', total = 0, again = false, first = null;
+        const number = ++loads;
         for (;;) {
-          const response = await send({type: 'bank-data', offset: json.length});
+          const response = await send({type: 'bank-data', offset: json.length, load: number});
           const part = response.json || '';
           if (first === null) first = part;
           if (json && response.total && total && response.total !== total) { again = true; break; }

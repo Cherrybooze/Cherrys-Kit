@@ -1,6 +1,7 @@
 # Chrome native messaging host. Accepts confirmed rewards and fixed local queries, and the page's own backup and addons requests; never receives shop URLs.
 # Stdout carries only length-prefixed JSON frames: nothing here may print, and helper scripts run in their own process.
-# A terminal-* message keeps this process open for more of them, until Chrome closes the port (or, for a one-shot message, stdin).
+# A terminal-* message, and one for a big file, keep this process open for more of them, until Chrome closes the port (or, for a one-shot
+# message, stdin).
 # Each message also writes Windows' time for the game's addons (CherrysClock), which have no clock of their own.
 $ErrorActionPreference = 'Stop'
 $inputStream = [Console]::OpenStandardInput()
@@ -17,8 +18,9 @@ function Read-Bytes([int]$length) {
     }
     return ,$buffer
 }
-# Raised whenever the extension needs something new from this bridge; the extension asks for an update when it's lower.
-$BridgeVersion = 6
+# Raised with every change the extension has to know about. Below 6 it asks for an update; from 7 on, one connection answers
+# for all the parts of a big file, which older ones needed a process each for.
+$BridgeVersion = 7
 function Send-Frame([string]$text) {
     $bytes = $utf8.GetBytes($text)
     # Chrome ends the connection on anything over 1 MB, so the page gets a reason rather than a dead port.
@@ -210,29 +212,44 @@ try {
         Send-Response $info
         exit 0
     }
-    if ($message.type -eq 'gf-save' -or $message.type -eq 'gf-load' -or $message.type -eq 'gf-delete') {
+    if ($message.type -eq 'gf-save' -or $message.type -eq 'gf-delete') {
         . (Join-Path $PSScriptRoot 'GlobalBank-Control.ps1')
         $data = Get-HelperDataDirectory
-        if ($message.type -eq 'gf-save') { Save-ControlAccountsFile $data ([string]$message.text); Send-Response @{ok=$true} }
-        elseif ($message.type -eq 'gf-delete') { Remove-Item -LiteralPath (Join-Path $data 'GameforgeAccounts.json') -Force -ErrorAction SilentlyContinue; Send-Response @{ok=$true} }
-        else { $part = Get-ControlAccountsFile $data ([int]$message.offset); Send-Response @{ok=$true;json=$part.json;total=$part.total} }
+        if ($message.type -eq 'gf-save') { Save-ControlAccountsFile $data ([string]$message.text) }
+        else { Remove-Item -LiteralPath (Join-Path $data 'GameforgeAccounts.json') -Force -ErrorAction SilentlyContinue }
+        Send-Response @{ok=$true}
         exit 0
     }
-    if ($message.type -eq 'bank-data' -or $message.type -eq 'bank-icons' -or $message.type -eq 'bank-command') {
+    # The big files, in parts, and the item icons, some at a time: one process for all the page asks on this connection.
+    $partTypes = @('bank-data', 'gf-load', 'backup-overview', 'bank-icons')
+    if ($partTypes -contains [string]$message.type) {
         . (Join-Path $PSScriptRoot 'GlobalBank-Control.ps1')
         $data = Get-HelperDataDirectory
-        if ($message.type -eq 'bank-data') { $part = Get-ControlBankFile $data ([int]$message.offset); Send-Response @{ok=$true;json=$part.json;total=$part.total} }
-        elseif ($message.type -eq 'bank-icons') {
-            $found = Get-ControlIcons (Split-Path -Parent $data) @($message.names)
-            Send-Response @{ok=$true;icons=$found.icons;later=@($found.later)}
-        } else {
-            if ($message.command -isnot [string]) { throw 'Invalid command.' }
-            # The older route, same commands: the records come back as text too, and ok only says the bridge answered.
-            . (Join-Path $PSScriptRoot 'GlobalBank-Commands.ps1')
-            $answer = Invoke-GBTerminalCommand $PSScriptRoot $data '' $message.command
-            if ($answer -is [string]) { $answer = $answer | ConvertFrom-Json }
-            Send-Response @{ok=$true;output=(ConvertTo-GBPlainText $answer.records);result=$answer}
+        while ($null -ne $message) {
+            try {
+                if ($message.type -eq 'backup-overview' -and -not $script:BackupUtf8) { . (Join-Path $PSScriptRoot 'GlobalBank-Backups.ps1') }
+                $answer = switch ([string]$message.type) {
+                    'bank-data' { Get-ControlBankFile $data ([int]$message.offset) }
+                    'gf-load' { Get-ControlAccountsFile $data ([int]$message.offset) }
+                    'backup-overview' { Invoke-BackupMessage $message $data }
+                    'bank-icons' { Get-ControlIcons (Split-Path -Parent $data) @($message.names) }
+                    default { throw 'Unknown request for a file.' }
+                }
+                $answer.ok = $true
+            } catch { $answer = @{ok=$false;error=$_.Exception.Message} }
+            Send-Response $answer
+            $message = Read-NativeMessage
         }
+        exit 0
+    }
+    if ($message.type -eq 'bank-command') {
+        $data = Get-HelperDataDirectory
+        if ($message.command -isnot [string]) { throw 'Invalid command.' }
+        # The older route, same commands: the records come back as text too, and ok only says the bridge answered.
+        . (Join-Path $PSScriptRoot 'GlobalBank-Commands.ps1')
+        $answer = Invoke-GBTerminalCommand $PSScriptRoot $data '' $message.command
+        if ($answer -is [string]) { $answer = $answer | ConvertFrom-Json }
+        Send-Response @{ok=$true;output=(ConvertTo-GBPlainText $answer.records);result=$answer}
         exit 0
     }
     if (([string]$message.type) -match '^(backup|macro)-') {
@@ -274,12 +291,16 @@ try {
         -not $server.Trim() -or $server.Length -gt 120 -or
         -not [int]::TryParse([string]$message.day, [ref]$day) -or $day -lt 1 -or $day -gt 28) { throw 'Invalid reward record' }
     $data = Get-HelperDataDirectory
-    $json = Join-Path $data 'GlobalBank.json'
-    if (-not (Test-Path -LiteralPath $json)) { throw 'Run the Global Bank helper first to create character snapshots' }
-    $database = [System.IO.File]::ReadAllText($json, $utf8) | ConvertFrom-Json
-    $matches = @($database.characters | Where-Object { $_.name -ieq $name })
-    if ($matches.Count -ne 1) { throw 'Character name is missing or ambiguous in GlobalBank.json; update the helper first' }
-    if ([int]$matches[0].level -lt 100 -and @($matches[0].classes | Where-Object { [int]$_.level -ge 100 }).Count -eq 0) { throw 'The saved character level is below 100; update its snapshot first' }
+    . (Join-Path $PSScriptRoot 'GlobalBank-Data.ps1')
+    $database = Join-Path $data 'GlobalBankDatabase.lua'
+    if (-not (Test-Path -LiteralPath $database)) { throw 'Run the Global Bank helper first to create character snapshots' }
+    $entries = Read-GBDatabaseEntries $database
+    $found = @(foreach ($entry in $entries.Values) { if ($entry.folder -ieq $name) { ConvertFrom-GBSnapshot $entry.s $entry.saved } })
+    # The same name on several servers: the one on this shop's server
+    $shop = Get-GBServerKey $server
+    if ($found.Count -gt 1) { $found = @($found | Where-Object { (Get-GBServerKey $_.Server) -ceq $shop }) }
+    if ($found.Count -ne 1) { throw 'Global Bank has no saved character with this name on this server; log in and out with it, then update the helper' }
+    if ($found[0].Level -lt 100 -and @($found[0].Classes | Where-Object { $_.Level -ge 100 }).Count -eq 0) { throw 'The saved character level is below 100; update its snapshot first' }
     $path = Join-Path $data 'DailyRewards.json'
     $mutex = New-Object System.Threading.Mutex($false, 'Local\CherrysKitDailyRewards')
     $locked = $false
@@ -290,13 +311,13 @@ try {
         if (Test-Path -LiteralPath $path) {
             $prior = [System.IO.File]::ReadAllText($path, $utf8) | ConvertFrom-Json
             if ($prior.schemaVersion -ne 1 -or $null -eq $prior.records) { throw 'Unsupported reward data format' }
-            $records = @($prior.records | Where-Object { -not ($_.name -ieq $name -and $_.server -ieq $server) })
+            $records = @($prior.records | Where-Object { -not ($_.name -ieq $name -and (Get-GBServerKey ([string]$_.server)) -ceq $shop) })
         }
-        $records += [pscustomobject]@{name=$matches[0].name;server=$server;day=$day;collectedAt=[DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)}
+        $records += [pscustomobject]@{name=$found[0].Name;server=$server;day=$day;collectedAt=[DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)}
         $document = [ordered]@{schemaVersion=1;records=@($records)}
         $tmp = "$path.$PID.tmp"
         [System.IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject $document -Depth 8), $utf8)
-        Move-Item -LiteralPath $tmp -Destination $path -Force
+        Move-GBFile $tmp $path
     } finally {
         if ($locked) { $mutex.ReleaseMutex() }
         $mutex.Dispose()

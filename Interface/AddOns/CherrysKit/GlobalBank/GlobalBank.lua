@@ -996,6 +996,18 @@ function GB.Remove(name)
   end
   GB.removed[isShared(c) and fullName(c) or c.name] = c.saved or ""
   saveRemoved()
+  -- The snapshot of this name on another server is in this character's own save file: without it, nobody has to remember
+  -- for ever that it was removed. Its mail stays, since the game can't be asked for it again.
+  if c.name == GB.PlayerName() then
+    local keep = {}
+    for _, snapshot in ipairs(snapshots(GlobalBank_Others)) do
+      local _, server = owner(snapshot)
+      if server ~= c.server then
+        keep[#keep + 1] = snapshot
+      end
+    end
+    GlobalBank_Others = #keep > 0 and table.concat(keep, "`") or nil
+  end
   GB.chars[name] = nil
   if GB.selected == name then
     GB.selected = nil

@@ -234,6 +234,38 @@ try { Get-ControlBankFile $data 700001; 'accepted' } catch { 'refused' }
         # The mirror the game reads follows
         self.assertNotIn('live', (self.data / 'AAHBroadCache.lua').read_text(encoding='utf-8'))
 
+    def test_ended_auctions_are_looked_for_every_ten_minutes(self):
+        def ending(key, minutes):
+            entry = self.entry(key)
+            entry['data']['leftTime'] = minutes
+            return entry
+        self.write([ending('soon', 1), ending('later', 60)])
+        self.run_ps(r'''
+$script:reads=0
+function ConvertFrom-Json { param([Parameter(ValueFromPipeline=$true)]$InputObject) process { $script:reads++; Microsoft.PowerShell.Utility\ConvertFrom-Json $InputObject } }
+function Look { $script:reads=0; Import-AAHBroadOutbox -File '' -Text '' -DataFolder $data -SaveFolder $root; return $script:reads }
+$cache=Join-Path $data 'AAHBroadCache.json'; $mirror=Join-Path $data 'AAHBroadCache.lua'
+if ((Look) -ne 0) { throw 'Nothing to look through yet' }
+Import-AAHBroadOutbox $file ([IO.File]::ReadAllText($file,$script:AAHLatin1)) $data $root
+$minutes=($script:AAHNextLook.when-[DateTime]::UtcNow).TotalMinutes
+if ($minutes -lt 9.8 -or $minutes -gt 10) { throw "One ends in a minute, so ten minutes: $minutes" }
+if ((Look) -ne 0) { throw 'Read again right after the import' }
+$script:AAHNextLook.when=[DateTime]::UtcNow.AddSeconds(-1)
+if ((Look) -ne 1 -or (Look) -ne 0) { throw 'Ten minutes later: once' }
+# Changed by another helper, or the game's file is gone: at once
+[IO.File]::SetLastWriteTimeUtc($cache,[DateTime]::UtcNow.AddMinutes(-3))
+if ((Look) -ne 1 -or (Look) -ne 0) { throw 'A changed cache wasn''t read' }
+[IO.File]::Delete($mirror)
+if ((Look) -ne 1 -or -not [IO.File]::Exists($mirror) -or (Look) -ne 0) { throw 'The game''s file wasn''t made again' }
+''')
+        # Nothing ends for a while: no look before that
+        self.write([ending('later', 60)], 't2', [dict(id='r', key='scope', completedUTC=self.now + 5, all=True, scope={}, seenKeys=['later'])])
+        self.run_ps('''
+Import-AAHBroadOutbox $file ([IO.File]::ReadAllText($file,$script:AAHLatin1)) $data $root
+$minutes=($script:AAHNextLook.when-[DateTime]::UtcNow).TotalMinutes
+if ($minutes -lt 58 -or $minutes -gt 60) { throw "The first one ends in an hour: $minutes" }
+''')
+
     def test_invalid_or_uncommitted_outboxes_remain_and_ttl_is_helper_utc(self):
         self.write([self.entry('expired', self.now-172801), self.entry('fresh')])
         self.import_file()

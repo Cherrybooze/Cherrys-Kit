@@ -549,12 +549,12 @@ function Show-Character([string]$name) {
 
 # What the reward file says, or the reason it can't say.
 function Read-GBRewardRecords {
-    $answer = @{ records = @(); failed = $false }
+    $answer = @{ lookup = $null; failed = $false }
     try {
         if (Test-Path -LiteralPath $rewards) {
             $doc = ConvertFrom-GBJson ([IO.File]::ReadAllText($rewards, (New-Object System.Text.UTF8Encoding($false, $true))))
             if ($doc.schemaVersion -ne 1 -or $null -eq $doc.records) { throw 'Invalid reward file' }
-            $answer.records = @($doc.records)
+            $answer.lookup = New-GBRewardLookup $doc.records $script:Chars
         }
     } catch { $answer.failed = $true }
     return $answer
@@ -564,11 +564,10 @@ function Read-GBRewardRecords {
 function Get-GBDailyStatus($c, $rewardData) {
     if ($c.Level -lt 100 -and @($c.Classes | Where-Object { $_.Level -ge 100 }).Count -eq 0) { return $null }
     if ($rewardData.failed) { return @{ state = 'unknown'; text = 'Unknown (couldn''t read the local reward data)'; tone = 'warn' } }
-    $matching = @($rewardData.records | Where-Object { $_.name -ieq $c.Name })
-    $sameName = @($script:Chars | Where-Object { $_.Name -ieq $c.Name })
+    $reward = if ($rewardData.lookup) { Find-GBReward $c $rewardData.lookup }
     $when = [DateTimeOffset]::MinValue
-    if ($matching.Count -ne 1 -or $sameName.Count -ne 1 -or [string]$matching[0].collectedAt -notmatch '(Z|[+-]\d\d:\d\d)$' -or
-        -not [DateTimeOffset]::TryParse([string]$matching[0].collectedAt, $script:invariant, [Globalization.DateTimeStyles]::None, [ref]$when)) {
+    if (-not $reward -or [string]$reward.collectedAt -notmatch '(Z|[+-]\d\d:\d\d)$' -or
+        -not [DateTimeOffset]::TryParse([string]$reward.collectedAt, $script:invariant, [Globalization.DateTimeStyles]::None, [ref]$when)) {
         return @{ state = 'unknown'; text = 'Unknown (no unambiguous confirmation)'; tone = 'warn' }
     }
     $stamp = $when.LocalDateTime.ToString('yyyy-MM-dd HH:mm', $script:invariant)
@@ -589,7 +588,8 @@ function Show-Daily {
 
 function Set-HelperNote([string]$argsText) {
     $argsText = $argsText.Trim()
-    $target = [regex]::Match($argsText, '^(\S+ \([^)]*\))(?:\s+(.*))?$')
+    # Name, or Name (Server); a server can have brackets of its own: Aynara (PvE)
+    $target = [regex]::Match($argsText, '^(\S+ \((?:[^()]|\([^()]*\))*\))(?:\s+(.*))?$')
     if (-not $target.Success) { $target = [regex]::Match($argsText, '^(\S+)(?:\s+(.*))?$') }
     if (-not $target.Success) { Add-GBError 'usage' 'Use note <name> <text>; omit text to clear the note.' 'note <name> [text]'; return }
     $c = Get-OneCharacter $target.Groups[1].Value 'note <name> [text]'
@@ -610,7 +610,7 @@ function Set-HelperNote([string]$argsText) {
     $lines = @($lines[0..1]) + @($line) + @($lines[2..($lines.Count - 1)])
     $tmp = "$out.tmp"
     [IO.File]::WriteAllText($tmp, ($lines -join "`r`n") + "`r`n", $script:latin1)
-    Move-Item -LiteralPath $tmp -Destination $out -Force -ErrorAction Stop
+    Move-GBFile $tmp $out
     [void](Invoke-Update $null $false)
     Set-GBResultChanged
     Add-GBMessage $(if ($text) { "Note updated for $($c.Label)." } else { "Note cleared for $($c.Label)." }) 'ok'

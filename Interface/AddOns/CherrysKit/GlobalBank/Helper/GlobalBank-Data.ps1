@@ -8,17 +8,44 @@
 # Note, Items (filled bag + bank slots), Bag and Bank. Bag and Bank hold items with Slot, Count, Id, Name,
 # Icon and Where ("bag" or "bank").
 
+# With thousands of items for each character, a [pscustomobject] for each would need sixteen times the memory of these.
+class GBItem {
+    [int64]$Slot; [int64]$Count; [string]$Id; [string]$Name; [string]$Icon
+    [string]$Where   # bag or bank
+    [bool]$Bound
+    [GBGear]$Gear
+    $Stats
+}
+class GBGear { [int64]$Dura; [int64]$MaxDura; [int64]$Plus; [int64]$Tier; [int64]$FreeSlots; $Stats; $Runes; [string]$Color }
+
 $script:latin1 = [System.Text.Encoding]::GetEncoding(28591)
 $script:utf8Strict = New-Object System.Text.UTF8Encoding($false, $true)
 $script:entryPattern = [regex]'^  \{ saved = "([^"]*)", s = "(GB1~[^"]*)" \},\s*$'
 $script:notesLinePattern = [regex]'^  notes = "([^"]*)",\s*$'
-$script:serverPattern = [regex]'`S~([^`]*)'
+$script:controlLetters = [regex]'[\x00-\x1f]'
+# What JSON doesn't take as it is: control characters, " and \
+$script:jsonSpecial = [char[]]@(@(0..31) + 34 + 92 | ForEach-Object { [char]$_ })
 $script:invariant = [System.Globalization.CultureInfo]::InvariantCulture
+
+# Puts a finished file in another's place: whoever reads it (the game, the page) finds the old one or the new one, never none.
+# Move-Item -Force deletes the old one first, so it's only for what the swap can't do, such as a read-only file.
+function Move-GBFile([string]$from, [string]$to) {
+    if ([System.IO.File]::Exists($to)) { try { [System.IO.File]::Replace($from, $to, [NullString]::Value); return } catch { } }
+    Move-Item -LiteralPath $from -Destination $to -Force -ErrorAction Stop
+}
 
 # The save files are read byte for byte (Latin-1). Names the game wrote as UTF-8 are decoded here.
 function ConvertTo-GBText([string]$raw) {
     if (-not $raw) { return "" }
     try { return $script:utf8Strict.GetString($script:latin1.GetBytes($raw)) } catch { return $raw }
+}
+
+# The same for a whole list of records: read once, whole. The separators are plain letters, so what's valid as a whole is
+# valid in each part. Where a letter was cut in half (Global Bank before 1.6.16), only the part between two separators
+# that has it stays as it was.
+function ConvertTo-GBRecordText([string]$raw, [string]$separators) {
+    try { return $script:utf8Strict.GetString($script:latin1.GetBytes($raw)) } catch { }
+    return [regex]::Replace($raw, "[^$separators]+", { param($m) ConvertTo-GBText $m.Value })
 }
 
 function ConvertTo-GBNumber([string]$text) {
@@ -31,22 +58,33 @@ function Format-GBGold($amount) {
     return ([int64]$amount).ToString("N0", $script:invariant)
 }
 
+# The fields of a snapshot's first record: GB1, name, class, level, gold, bagSlots, bankSlots, bankSeen, time.
+function Get-GBHeader([string]$snapshot) {
+    $end = $snapshot.IndexOf([char]'`')
+    if ($end -ge 0) { $snapshot = $snapshot.Substring(0, $end) }
+    return ,$snapshot.Split([char]'~')
+}
+
 # What tells a character apart: the game has one save folder per name, and names repeat between servers.
 function Get-GBKey([string]$snapshot) {
-    $name = ConvertTo-GBText $snapshot.Split([char]'`')[0].Split([char]'~')[1]
-    $m = $script:serverPattern.Match($snapshot)
-    if ($m.Success -and $m.Groups[1].Value) { return "$name ($(ConvertTo-GBText $m.Groups[1].Value))" }
+    $name = ConvertTo-GBText (Get-GBHeader $snapshot)[1]
+    $start = $snapshot.IndexOf('`S~', [StringComparison]::Ordinal)
+    if ($start -lt 0) { return $name }
+    $server = $snapshot.Substring($start + 3)
+    $end = $server.IndexOf([char]'`')
+    if ($end -ge 0) { $server = $server.Substring(0, $end) }
+    if ($server) { return "$name ($(ConvertTo-GBText $server))" }
     return $name
 }
 
 # One snapshot string (GB1~name~class~level~gold~bagSlots~bankSlots~bankSeen~time, then
 # B/K~slot~count~id~name~icon records, all joined by backticks) into a character object.
 function ConvertFrom-GBSnapshot([string]$snapshot, [string]$saved) {
-    if (-not $snapshot -or -not $snapshot.StartsWith("GB1~")) { return $null }
-    $records = $snapshot.Split([char]'`')
-    $h = $records[0].Split([char]'~')
-    if ($h.Count -lt 2 -or -not $h[1]) { return $null }
-    $field = { param($i) if ($h.Count -gt $i) { $h[$i] } else { "" } }
+    if (-not $snapshot -or -not $snapshot.StartsWith("GB1~", [StringComparison]::Ordinal)) { return $null }
+    $records = (ConvertTo-GBRecordText $snapshot '~`;').Split([char]'`')
+    # name, class, level, gold, bagSlots, bankSlots, bankSeen, time; an old one may end earlier
+    $h = $records[0].Split([char]'~') + @('', '', '', '', '', '', '')
+    if (-not $h[1]) { return $null }
     $classes = New-Object 'System.Collections.Generic.List[object]'
     $currencies = New-Object 'System.Collections.Generic.List[object]'
     $server = ""
@@ -57,72 +95,72 @@ function ConvertFrom-GBSnapshot([string]$snapshot, [string]$saved) {
     $bank = New-Object 'System.Collections.Generic.List[object]'
     # What's worn, once a version that reads it has saved: W~count, then E~slot~count~slotName~name~icon~dura~maxDura~quality
     $equip = $null
+    $number = [int64]0
     for ($i = 1; $i -lt $records.Count; $i++) {
         $f = $records[$i].Split([char]'~')
-        if ($f[0] -ceq 'W') { if ($null -eq $equip) { $equip = New-Object 'System.Collections.Generic.List[object]' }; continue }
-        if ($f[0] -ceq 'E') {
+        $tag = $f[0]
+        if ($tag -eq "B" -or $tag -eq "K") {
+            # No function calls in here: one costs more than all the rest of an item
+            if ($f.Count -lt 4) { continue }
+            $item = [GBItem]::new()
+            [void][int64]::TryParse($f[1], [ref]$number); $item.Slot = $number
+            [void][int64]::TryParse($f[2], [ref]$number); $item.Count = $(if ($number -lt 1) { 1 } else { $number })
+            $item.Id = $f[3]
+            if ($f.Count -gt 4) { $item.Name = $f[4] } else { $item.Name = "" }
+            if ($f.Count -gt 5) { $item.Icon = $f[5] } else { $item.Icon = "" }
+            $item.Bound = $f.Count -gt 6 -and $f[6] -eq "1"
+            if ($f.Count -ge 9 -and $f[7] -ceq 'ST') { $item.Stats = @(if ($f[8]) { $f[8].Split([char]';') }) }
+            if ($f.Count -ge 15) {
+                $gear = [GBGear]::new()
+                [void][int64]::TryParse($f[7], [ref]$number); $gear.Dura = $number
+                [void][int64]::TryParse($f[8], [ref]$number); $gear.MaxDura = $number
+                [void][int64]::TryParse($f[9], [ref]$number); $gear.Plus = $number
+                [void][int64]::TryParse($f[10], [ref]$number); $gear.Tier = $number
+                [void][int64]::TryParse($f[11], [ref]$number); $gear.FreeSlots = $number
+                $gear.Stats = @(if ($f[12]) { $f[12].Split([char]';') })
+                $gear.Runes = @(if ($f[13]) { $f[13].Split([char]';') })
+                $gear.Color = $f[14]
+                $item.Gear = $gear
+            }
+            if ($tag -eq "B") { $item.Where = "bag"; $bag.Add($item) } else { $item.Where = "bank"; $bank.Add($item) }
+            continue
+        }
+        if ($tag -ceq 'W') { if ($null -eq $equip) { $equip = New-Object 'System.Collections.Generic.List[object]' }; continue }
+        if ($tag -ceq 'E') {
             if ($null -ne $equip -and $f.Count -ge 9) {
                 $equip.Add([pscustomobject]@{ Slot = ConvertTo-GBNumber $f[1]; Count = [Math]::Max([int64]1, (ConvertTo-GBNumber $f[2])); Where = $f[3]
-                    Name = ConvertTo-GBText $f[4]; Icon = $f[5]; Dura = ConvertTo-GBNumber $f[6]; MaxDura = ConvertTo-GBNumber $f[7]; Quality = ConvertTo-GBNumber $f[8] })
+                    Name = $f[4]; Icon = $f[5]; Dura = ConvertTo-GBNumber $f[6]; MaxDura = ConvertTo-GBNumber $f[7]; Quality = ConvertTo-GBNumber $f[8] })
             }
             continue
         }
-        if ($f.Count -ge 3 -and $f[0] -eq 'C' -and $f[1] -and (ConvertTo-GBNumber $f[2]) -gt 0) {
-            $classes.Add([pscustomobject]@{ Name = ConvertTo-GBText $f[1]; Level = ConvertTo-GBNumber $f[2] })
+        if ($f.Count -ge 3 -and $tag -eq 'C' -and $f[1] -and (ConvertTo-GBNumber $f[2]) -gt 0) {
+            $classes.Add([pscustomobject]@{ Name = $f[1]; Level = ConvertTo-GBNumber $f[2] })
             continue
         }
-        if ($f.Count -ge 2 -and $f[0] -eq 'S' -and $f[1]) { $server = ConvertTo-GBText $f[1]; continue }
-        if ($f.Count -ge 2 -and $f[0] -ceq 'T' -and $f[1]) { $classToken = $f[1]; continue }
-        if ($f.Count -ge 2 -and $f[0] -ceq 'R' -and $f[1]) { $roster = @($f[1].Split([char]';') | ForEach-Object { ConvertTo-GBText $_ }); continue }
-        if ($f.Count -ge 2 -and $f[0] -ceq 'L' -and $f[1] -ceq 'steam') { $steam = $true; continue }
-        if ($f.Count -ge 3 -and $f[0] -eq 'M' -and $f[1] -and (ConvertTo-GBNumber $f[2]) -gt 0) {
-            $currencies.Add([pscustomobject]@{ Key = $f[1]; Amount = ConvertTo-GBNumber $f[2]; Name = $(if ($f.Count -gt 3) { ConvertTo-GBText $f[3] } else { "" }) })
-            continue
+        if ($f.Count -ge 2 -and $tag -eq 'S' -and $f[1]) { $server = $f[1]; continue }
+        if ($f.Count -ge 2 -and $tag -ceq 'T' -and $f[1]) { $classToken = $f[1]; continue }
+        if ($f.Count -ge 2 -and $tag -ceq 'R' -and $f[1]) { $roster = $f[1].Split([char]';'); continue }
+        if ($f.Count -ge 2 -and $tag -ceq 'L' -and $f[1] -ceq 'steam') { $steam = $true; continue }
+        if ($f.Count -ge 3 -and $tag -eq 'M' -and $f[1] -and (ConvertTo-GBNumber $f[2]) -gt 0) {
+            $currencies.Add([pscustomobject]@{ Key = $f[1]; Amount = ConvertTo-GBNumber $f[2]; Name = $(if ($f.Count -gt 3) { $f[3] } else { "" }) })
         }
-        if ($f.Count -lt 4) { continue }
-        $where = $null
-        if ($f[0] -eq "B") { $where = "bag" } elseif ($f[0] -eq "K") { $where = "bank" } else { continue }
-        $count = ConvertTo-GBNumber $f[2]
-        if ($count -lt 1) { $count = 1 }
-        $item = [pscustomobject]@{
-            Slot  = ConvertTo-GBNumber $f[1]
-            Count = $count
-            Id    = $f[3]
-            Name  = if ($f.Count -gt 4) { ConvertTo-GBText $f[4] } else { "" }
-            Icon  = if ($f.Count -gt 5) { $f[5] } else { "" }
-            Where = $where
-            Bound = ($f.Count -gt 6 -and $f[6] -eq "1")
-            Gear  = $null
-            Stats = $null
-        }
-        if ($f.Count -ge 9 -and $f[7] -ceq 'ST') {
-            $item.Stats = @(if ($f[8]) { $f[8].Split([char]';') | ForEach-Object { ConvertTo-GBText $_ } })
-        }
-        if ($f.Count -ge 15) {
-            $names = { param($text) if ($text) { @($text.Split([char]';') | ForEach-Object { ConvertTo-GBText $_ }) } else { @() } }
-            $item.Gear = [pscustomobject]@{
-                Dura = ConvertTo-GBNumber $f[7]; MaxDura = ConvertTo-GBNumber $f[8]; Plus = ConvertTo-GBNumber $f[9]; Tier = ConvertTo-GBNumber $f[10]
-                FreeSlots = ConvertTo-GBNumber $f[11]; Stats = @(& $names $f[12]); Runes = @(& $names $f[13]); Color = $f[14]
-            }
-        }
-        if ($where -eq "bag") { $bag.Add($item) } else { $bank.Add($item) }
     }
     return [pscustomobject]@{
-        Name      = ConvertTo-GBText (& $field 1)
+        Name      = $h[1]
         Key       = Get-GBKey $snapshot
-        Label     = ConvertTo-GBText (& $field 1)
-        Class     = ConvertTo-GBText (& $field 2)
+        Label     = $h[1]
+        Class     = $h[2]
         Classes   = @($classes.ToArray())
         Currencies = @($currencies.ToArray())
         Server    = $server
         ClassToken = $classToken
         Roster    = $roster
         Steam     = $steam
-        Level     = ConvertTo-GBNumber (& $field 3)
-        Gold      = ConvertTo-GBNumber (& $field 4)
-        BagSlots  = ConvertTo-GBNumber (& $field 5)
-        BankSlots = ConvertTo-GBNumber (& $field 6)
-        BankSeen  = ((& $field 7) -eq "1")
+        Level     = ConvertTo-GBNumber $h[3]
+        Gold      = ConvertTo-GBNumber $h[4]
+        BagSlots  = ConvertTo-GBNumber $h[5]
+        BankSlots = ConvertTo-GBNumber $h[6]
+        BankSeen  = ($h[7] -eq "1")
         Saved     = $saved
         Note      = ""
         Items     = $bag.Count + $bank.Count
@@ -132,7 +170,7 @@ function ConvertFrom-GBSnapshot([string]$snapshot, [string]$saved) {
     }
 }
 
-# The raw entries of GlobalBankDatabase.lua: a hashtable of character key -> @{ name; folder; saved; s; line }.
+# The raw entries of GlobalBankDatabase.lua: a hashtable of character key -> @{ name; folder; saved; s }.
 function Read-GBDatabaseEntries([string]$path) {
     $entries = @{}
     if (-not (Test-Path -LiteralPath $path)) { return $entries }
@@ -142,7 +180,7 @@ function Read-GBDatabaseEntries([string]$path) {
         $s = $m.Groups[2].Value
         $key = Get-GBKey $s
         $saved = ConvertTo-GBStamp $m.Groups[1].Value
-        $entries[$key] = @{ name = $key; folder = ConvertTo-GBText $s.Split([char]'~')[1]; saved = $saved; s = $s; line = "  { saved = ""$saved"", s = ""$s"" }," }
+        $entries[$key] = @{ name = $key; folder = ConvertTo-GBText (Get-GBHeader $s)[1]; saved = $saved; s = $s }
     }
     return $entries
 }
@@ -265,10 +303,21 @@ function Group-GBItems($list) {
     return ,@($sum.Values | Sort-Object Name)
 }
 
-function ConvertTo-GBJsonString([string]$text) {
+# Text as it stands inside a JSON string, without the quotes around it.
+function ConvertTo-GBJsonText([string]$text) {
+    if ($text.IndexOfAny($script:jsonSpecial) -lt 0) { return $text }
     $text = $text.Replace('\', '\\').Replace('"', '\"')
-    $text = [regex]::Replace($text, '[\x00-\x1f]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })
-    return '"' + $text + '"'
+    if (-not $script:controlLetters.IsMatch($text)) { return $text }
+    return $script:controlLetters.Replace($text, { param($m) '\u{0:x4}' -f [int][char]$m.Value })
+}
+
+function ConvertTo-GBJsonString([string]$text) { return '"' + (ConvertTo-GBJsonText $text) + '"' }
+
+# Texts as a JSON list. Joined first and looked at once: hardly any of them has a letter JSON doesn't take.
+function ConvertTo-GBJsonList($texts) {
+    if (-not $texts.Count) { return '[]' }
+    if (($texts -join '').IndexOfAny($script:jsonSpecial) -lt 0) { return '["' + ($texts -join '","') + '"]' }
+    return '[' + (@(foreach ($text in $texts) { ConvertTo-GBJsonString $text }) -join ',') + ']'
 }
 
 # Everything as JSON (UTF-8), for tools outside the game:
@@ -280,36 +329,40 @@ function ConvertFrom-GBJson([string]$text) {
     return $text | ConvertFrom-Json -ErrorAction Stop
 }
 
-# The game's own tooltips, one line for each character: name, a tab, then its records as the addon saved them.
+# The game's own tooltips, one line for each character: name (UTF-8), a tab, then its records as the addon saved them.
 function Read-GBTips([string]$path) {
     $tips = @{}
     if (Test-Path -LiteralPath $path) {
         foreach ($line in [System.IO.File]::ReadAllLines($path, $script:latin1)) {
             $tab = $line.IndexOf([char]9)
-            if ($tab -gt 0) { $tips[$line.Substring(0, $tab)] = $line.Substring($tab + 1) }
+            if ($tab -gt 0) { $tips[(ConvertTo-GBText $line.Substring(0, $tab))] = $line.Substring($tab + 1) }
         }
     }
     return $tips
 }
 
 function Write-GBTips($tips, [string]$path) {
-    $lines = @($tips.Keys | Sort-Object | ForEach-Object { "$_`t$($tips[$_])" })
     $tmp = "$path.tmp"
-    [System.IO.File]::WriteAllLines($tmp, [string[]]$lines, $script:latin1)
-    Move-Item -LiteralPath $tmp -Destination $path -Force
+    $writer = New-Object System.IO.StreamWriter($tmp, $false, $script:latin1)
+    try {
+        foreach ($name in @($tips.Keys | Sort-Object)) {
+            $writer.Write($script:latin1.GetString([Text.Encoding]::UTF8.GetBytes($name)))
+            $writer.Write([char]9)
+            $writer.WriteLine([string]$tips[$name])
+        }
+    } finally { $writer.Dispose() }
+    Move-GBFile $tmp $path
 }
 
 # One character's records as slot -> a JSON list of [colour, text, colour, text] lines
 function ConvertTo-GBTipTable([string]$records) {
     $table = @{}
     if (-not $records) { return $table }
-    foreach ($record in $records.Split([char]'`')) {
+    # Made JSON text once, whole: that doesn't touch the separators, which then become JSON's own
+    foreach ($record in (ConvertTo-GBJsonText (ConvertTo-GBRecordText $records '~`^=')).Split([char]'`')) {
         $split = $record.IndexOf([char]'~')
         if ($split -lt 1) { continue }
-        $lines = foreach ($line in $record.Substring($split + 1).Split([char]'^')) {
-            '[' + (@($line.Split([char]'=') | ForEach-Object { ConvertTo-GBJsonString (ConvertTo-GBText $_) }) -join ',') + ']'
-        }
-        $table[$record.Substring(0, $split)] = '[' + (@($lines) -join ',') + ']'
+        $table[$record.Substring(0, $split)] = '[["' + $record.Substring($split + 1).Replace('=', '","').Replace('^', '"],["') + '"]]'
     }
     return $table
 }
@@ -323,147 +376,196 @@ function ConvertTo-GBMailJson([string]$records) {
     $read = '0'
     $inbox = $null
     $sent = New-Object 'System.Collections.Generic.List[string]'
-    foreach ($record in $records.Split([char]'`')) {
+    $n = [int64]0
+    foreach ($record in (ConvertTo-GBJsonText (ConvertTo-GBRecordText $records '~`')).Split([char]'`')) {
         $f = $record.Split([char]'~')
-        if ($f[0] -ceq 'I' -and $f.Count -ge 2) {
+        $kind = $f[0]
+        if ($kind -ceq 'I' -and $f.Count -ge 2) {
             $read = [string](ConvertTo-GBNumber $f[1])
             $inbox = New-Object 'System.Collections.Generic.List[string]'
-        } elseif ($f[0] -ceq 'N' -and $f.Count -ge 9 -and $null -ne $inbox) {
-            $inbox.Add('{"from":' + (ConvertTo-GBJsonString (ConvertTo-GBText $f[1])) + ',"subject":' + (ConvertTo-GBJsonString (ConvertTo-GBText $f[2])) +
-                ',"gold":' + (ConvertTo-GBNumber $f[3]) + ',"diamonds":' + (ConvertTo-GBNumber $f[4]) + ',"cod":' + (ConvertTo-GBNumber $f[5]) +
-                ',"items":' + (ConvertTo-GBNumber $f[6]) + ',"minutes":' + (ConvertTo-GBNumber $f[7]) +
-                ',"unread":' + $(if ($f[8].Contains('u')) { 'true' } else { 'false' }) + ',"returned":' + $(if ($f[8].Contains('r')) { 'true' } else { 'false' }) + '}')
-        } elseif ($f[0] -ceq 'O' -and $f.Count -ge 8) {
-            $sent.Add('{"at":' + (ConvertTo-GBNumber $f[1]) + ',"to":' + (ConvertTo-GBJsonString (ConvertTo-GBText $f[2])) + ',"subject":' + (ConvertTo-GBJsonString (ConvertTo-GBText $f[3])) +
-                ',"gold":' + (ConvertTo-GBNumber $f[4]) + ',"diamonds":' + (ConvertTo-GBNumber $f[5]) + ',"cod":' + (ConvertTo-GBNumber $f[6]) +
-                ',"items":' + (ConvertTo-GBJsonString (ConvertTo-GBText $f[7])) +
-                $(if ($f.Count -ge 10) { ',"send":' + (ConvertTo-GBNumber $f[8]) + ',"details":' + (ConvertTo-GBJsonString (ConvertTo-GBText $f[9])) } else { '' }) + '}')
+            continue
+        }
+        if ($kind -ceq 'N' -and $f.Count -ge 9 -and $null -ne $inbox) { $numbers = 3, 4, 5, 6, 7 }
+        elseif ($kind -ceq 'O' -and $f.Count -ge 10) { $numbers = 1, 4, 5, 6, 8 }
+        elseif ($kind -ceq 'O' -and $f.Count -ge 8) { $numbers = 1, 4, 5, 6 }
+        else { continue }
+        foreach ($i in $numbers) { [void][int64]::TryParse($f[$i], [ref]$n); $f[$i] = [string]$n }
+        if ($kind -ceq 'N') {
+            $inbox.Add('{"from":"' + $f[1] + '","subject":"' + $f[2] + '","gold":' + $f[3] + ',"diamonds":' + $f[4] + ',"cod":' + $f[5] +
+                ',"items":' + $f[6] + ',"minutes":' + $f[7] +
+                ',"unread":' + $(if ($f[8] -clike 'u*') { 'true' } else { 'false' }) + ',"returned":' + $(if ($f[8] -clike '*r') { 'true' } else { 'false' }) + '}')
+        } else {
+            $sent.Add('{"at":' + $f[1] + ',"to":"' + $f[2] + '","subject":"' + $f[3] + '","gold":' + $f[4] + ',"diamonds":' + $f[5] + ',"cod":' + $f[6] +
+                ',"items":"' + $f[7] + '"' + $(if ($f.Count -ge 10) { ',"send":' + $f[8] + ',"details":"' + $f[9] + '"' } else { '' }) + '}')
         }
     }
     $box = if ($null -ne $inbox) { '[' + ($inbox -join ',') + ']' } else { 'null' }
     return '{"read":' + $read + ',"inbox":' + $box + ',"sent":[' + ($sent -join ',') + ']}'
 }
 
-function Export-GBJson($chars, [string]$path, [string]$made) {
-    $rewardsPath = Join-Path (Split-Path -Parent $path) 'DailyRewards.json'
+# "Aynara (PvE)", as the shop writes it, and "Aynara", as the game does, are the same server.
+function Get-GBServerKey([string]$server) { return ($server -replace '\s*\(.*\)\s*$', '').Trim().ToLowerInvariant() }
+
+# The daily rewards by name, and how many characters have each name, so nobody has to search every list for each character.
+function New-GBRewardLookup($records, $chars) {
+    $byName = @{}
+    foreach ($record in $records) {
+        $name = [string]$record.name
+        if (-not $byName.ContainsKey($name)) { $byName[$name] = New-Object 'System.Collections.Generic.List[object]' }
+        $byName[$name].Add($record)
+    }
+    $count = @{}
+    foreach ($c in $chars) { $count[[string]$c.Name] = 1 + [int]$count[[string]$c.Name] }
+    return @{ byName = $byName; count = $count }
+}
+
+# The one reward that is certainly this character's: from its server, or the only one for a name nobody else has.
+function Find-GBReward($c, $lookup) {
+    $records = $lookup.byName[[string]$c.Name]
+    if (-not $records) { return $null }
+    if ($c.Server) {
+        $server = Get-GBServerKey $c.Server
+        $own = @(foreach ($record in $records) { if ((Get-GBServerKey ([string]$record.server)) -ceq $server) { $record } })
+        if ($own.Count -eq 1) { return $own[0] }
+        if ($own.Count) { return $null }
+    }
+    if ($records.Count -eq 1 -and $lookup.count[[string]$c.Name] -eq 1) { return $records[0] }
+    return $null
+}
+
+# The bag, the bank or what's worn, as JSON. $tag is the letter its tooltips are saved under.
+function Add-GBItemsJson($sb, $list, $tipTable, [string]$tag) {
+    $special = $script:jsonSpecial
+    $worn = $tag -ceq 'E'
+    $next = '{"slot":'
+    foreach ($it in $list) {
+        $name = [string]$it.Name
+        if ($name.IndexOfAny($special) -ge 0) { $name = ConvertTo-GBJsonText $name }
+        $icon = [string]$it.Icon
+        if ($icon.IndexOfAny($special) -ge 0) { $icon = ConvertTo-GBJsonText $icon }
+        $id = [string]$(if ($worn) { $it.Where } else { $it.Id })
+        if ($id.IndexOfAny($special) -ge 0) { $id = ConvertTo-GBJsonText $id }
+        [void]$sb.Append($next).Append($it.Slot)
+        $next = ',{"slot":'
+        if ($worn) { [void]$sb.Append(',"where":"').Append($id).Append('","count":').Append($it.Count) }
+        else { [void]$sb.Append(',"count":').Append($it.Count).Append(',"id":"').Append($id).Append('"') }
+        [void]$sb.Append(',"name":"').Append($name).Append('","icon":"').Append($icon).Append('"')
+        if ($worn) { [void]$sb.Append(',"dura":').Append($it.Dura).Append(',"maxDura":').Append($it.MaxDura).Append(',"quality":').Append($it.Quality) }
+        elseif ($it.Bound) { [void]$sb.Append(',"bound":true') }
+        $tip = $tipTable[$tag + $it.Slot]
+        if ($tip) { [void]$sb.Append(',"tip":').Append($tip) }
+        if (-not $worn) {
+            if ($null -ne $it.Stats) { [void]$sb.Append(',"stats":').Append((ConvertTo-GBJsonList $it.Stats)) }
+            $gear = $it.Gear
+            if ($gear) {
+                [void]$sb.Append(',"gear":{"dura":').Append($gear.Dura).Append(',"maxDura":').Append($gear.MaxDura).Append(',"plus":').Append($gear.Plus)
+                [void]$sb.Append(',"tier":').Append($gear.Tier).Append(',"freeSlots":').Append($gear.FreeSlots)
+                [void]$sb.Append(',"stats":').Append((ConvertTo-GBJsonList $gear.Stats)).Append(',"runes":').Append((ConvertTo-GBJsonList $gear.Runes))
+                [void]$sb.Append(',"color":').Append((ConvertTo-GBJsonString $gear.Color)).Append('}')
+            }
+        }
+        [void]$sb.Append('}')
+    }
+}
+
+# One character as JSON. $daily and $account are JSON already; $tips and $mail are its records as the addon saved them.
+function ConvertTo-GBCharacterJson($c, [string]$daily, [string]$account, [string]$tips, [string]$mail) {
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append('{"name":').Append((ConvertTo-GBJsonString $c.Name))
+    [void]$sb.Append(',"class":').Append((ConvertTo-GBJsonString $c.Class)).Append(',"level":').Append($c.Level)
+    [void]$sb.Append(',"classes":[').Append((@(foreach ($class in $c.Classes) { '{"name":' + (ConvertTo-GBJsonString $class.Name) + ',"level":' + $class.Level + '}' }) -join ','))
+    [void]$sb.Append('],"server":').Append((ConvertTo-GBJsonString $c.Server))
+    [void]$sb.Append(',"classToken":').Append((ConvertTo-GBJsonString $c.ClassToken))
+    [void]$sb.Append(',"roster":').Append((ConvertTo-GBJsonList $c.Roster))
+    if ($c.Steam) { [void]$sb.Append(',"steam":true') }
+    [void]$sb.Append(',"currencies":[').Append((@(foreach ($money in $c.Currencies) {
+        '{"key":' + (ConvertTo-GBJsonString $money.Key) + ',"amount":' + $money.Amount + ',"name":' + (ConvertTo-GBJsonString $money.Name) + '}' }) -join ','))
+    [void]$sb.Append('],"gold":').Append($c.Gold)
+    [void]$sb.Append(',"bagSlots":').Append($c.BagSlots).Append(',"bankSlots":').Append($c.BankSlots)
+    [void]$sb.Append(',"bankSeen":').Append($(if ($c.BankSeen) { 'true' } else { 'false' }))
+    [void]$sb.Append(',"saved":').Append((ConvertTo-GBJsonString $c.Saved))
+    [void]$sb.Append(',"note":').Append((ConvertTo-GBJsonString $c.Note))
+    [void]$sb.Append(',"dailyLogin":').Append($daily).Append(',"accountId":').Append($account)
+    $tipTable = ConvertTo-GBTipTable $tips
+    [void]$sb.Append(',"bag":[')
+    Add-GBItemsJson $sb $c.Bag $tipTable 'B'
+    [void]$sb.Append('],"bank":[')
+    Add-GBItemsJson $sb $c.Bank $tipTable 'K'
+    # What's worn: null until a version that reads it saves this character
+    if ($null -eq $c.Equip) { [void]$sb.Append('],"equip":null') }
+    else {
+        [void]$sb.Append('],"equip":[')
+        Add-GBItemsJson $sb $c.Equip $tipTable 'E'
+        [void]$sb.Append(']')
+    }
+    [void]$sb.Append(',"mail":').Append((ConvertTo-GBMailJson $mail)).Append('}')
+    return $sb.ToString()
+}
+
+# $kept, a table the helper window holds on to, has everyone's JSON from the last time, so only who changed is made again.
+# Whoever changes a character's tooltips or mail takes it out of that table.
+function Export-GBJson($chars, [string]$path, [string]$made, $kept = $null) {
+    $folder = Split-Path -Parent $path
+    $rewardsPath = Join-Path $folder 'DailyRewards.json'
     $rewards = @()
     if (Test-Path -LiteralPath $rewardsPath) {
         $rewardData = ConvertFrom-GBJson ([System.IO.File]::ReadAllText($rewardsPath, (New-Object System.Text.UTF8Encoding($false, $true))))
         if ($rewardData.schemaVersion -ne 1 -or $null -eq $rewardData.records) { throw 'Unsupported DailyRewards.json format' }
         $rewards = @($rewardData.records)
     }
-    $linksPath = Join-Path (Split-Path -Parent $path) 'CharacterLinks.json'
+    $linksPath = Join-Path $folder 'CharacterLinks.json'
     $links = @()
     if (Test-Path -LiteralPath $linksPath) {
         $linkData = [System.IO.File]::ReadAllText($linksPath, (New-Object System.Text.UTF8Encoding($false, $true))) | ConvertFrom-Json
         if ($linkData.schemaVersion -ne 1 -or $null -eq $linkData.characters) { throw 'Unsupported CharacterLinks.json format' }
         $links = @($linkData.characters)
     }
-    $tips = @{}
-    $savedTips = Read-GBTips (Join-Path (Split-Path -Parent $path) 'GlobalBankTips.txt')
-    foreach ($key in $savedTips.Keys) { $tips[(ConvertTo-GBText $key)] = $savedTips[$key] }
-    # Mail is kept the same way: one line for each character
-    $mail = @{}
-    $savedMail = Read-GBTips (Join-Path (Split-Path -Parent $path) 'GlobalBankMail.txt')
-    foreach ($key in $savedMail.Keys) { $mail[(ConvertTo-GBText $key)] = $savedMail[$key] }
-    # Looked up by name once, so thousands of characters don't each search every list.
-    $rewardsByName = @{}; foreach ($reward in $rewards) { $rewardsByName[[string]$reward.name] = @($rewardsByName[[string]$reward.name]) + @($reward) }
-    $linksByName = @{}; foreach ($link in $links) { $linksByName[[string]$link.name] = @($linksByName[[string]$link.name]) + @($link) }
-    $charCount = @{}; foreach ($c in $chars) { $charCount[[string]$c.Name] = 1 + [int]$charCount[[string]$c.Name] }
-    $sb = New-Object System.Text.StringBuilder
-    [void]$sb.Append('{"made":').Append((ConvertTo-GBJsonString $made)).Append(',"characters":[')
-    $firstChar = $true
-    foreach ($c in $chars) {
-        if (-not $firstChar) { [void]$sb.Append(',') }
-        $firstChar = $false
-        [void]$sb.Append("`r`n{""name"":").Append((ConvertTo-GBJsonString $c.Name))
-        [void]$sb.Append(',"class":').Append((ConvertTo-GBJsonString $c.Class))
-        [void]$sb.Append(',"level":').Append($c.Level).Append(',"classes":[')
-        $firstClass = $true
-        foreach ($class in $c.Classes) {
-            if (-not $firstClass) { [void]$sb.Append(',') }; $firstClass = $false
-            [void]$sb.Append('{"name":').Append((ConvertTo-GBJsonString $class.Name)).Append(',"level":').Append($class.Level).Append('}')
-        }
-        [void]$sb.Append('],"server":').Append((ConvertTo-GBJsonString $c.Server))
-        [void]$sb.Append(',"classToken":').Append((ConvertTo-GBJsonString $c.ClassToken))
-        [void]$sb.Append(',"roster":[').Append((@($c.Roster | ForEach-Object { ConvertTo-GBJsonString $_ }) -join ',')).Append(']')
-        if ($c.Steam) { [void]$sb.Append(',"steam":true') }
-        [void]$sb.Append(',"currencies":[')
-        $firstMoney = $true
-        foreach ($money in $c.Currencies) {
-            if (-not $firstMoney) { [void]$sb.Append(',') }; $firstMoney = $false
-            [void]$sb.Append('{"key":').Append((ConvertTo-GBJsonString $money.Key)).Append(',"amount":').Append($money.Amount).Append(',"name":').Append((ConvertTo-GBJsonString $money.Name)).Append('}')
-        }
-        [void]$sb.Append('],"gold":').Append($c.Gold)
-        [void]$sb.Append(',"bagSlots":').Append($c.BagSlots).Append(',"bankSlots":').Append($c.BankSlots)
-        [void]$sb.Append(',"bankSeen":').Append($(if ($c.BankSeen) { 'true' } else { 'false' }))
-        [void]$sb.Append(',"saved":').Append((ConvertTo-GBJsonString $c.Saved))
-        [void]$sb.Append(',"note":').Append((ConvertTo-GBJsonString $c.Note))
-        $matchingRewards = @($rewardsByName[[string]$c.Name] | Where-Object { $_ })
-        $sameName = $charCount[[string]$c.Name]
-        if (($c.Level -ge 100 -or @($c.Classes | Where-Object { $_.Level -ge 100 }).Count -gt 0) -and $matchingRewards.Count -eq 1 -and $sameName -eq 1) {
-            $reward = $matchingRewards[0]
-            [void]$sb.Append(',"dailyLogin":{"collectedAt":').Append((ConvertTo-GBJsonString $reward.collectedAt))
-            [void]$sb.Append(',"server":').Append((ConvertTo-GBJsonString $reward.server))
-            [void]$sb.Append(',"day":').Append([int]$reward.day).Append('}')
-        } else {
-            [void]$sb.Append(',"dailyLogin":null')
-        }
-        $matchingLinks = @($linksByName[[string]$c.Name] | Where-Object { $_ })
-        if ($matchingLinks.Count -eq 1 -and $sameName -eq 1) {
-            [void]$sb.Append(',"accountId":').Append((ConvertTo-GBJsonString $matchingLinks[0].accountId))
-        } else { [void]$sb.Append(',"accountId":null') }
-        $tipTable = ConvertTo-GBTipTable ([string]$(if ($tips.ContainsKey([string]$c.Key)) { $tips[[string]$c.Key] } else { $tips[[string]$c.Name] }))
-        foreach ($part in @(@("bag", $c.Bag), @("bank", $c.Bank))) {
-            [void]$sb.Append(',"').Append($part[0]).Append('":[')
-            $firstItem = $true
-            foreach ($it in $part[1]) {
-                if (-not $firstItem) { [void]$sb.Append(',') }
-                $firstItem = $false
-                [void]$sb.Append('{"slot":').Append($it.Slot).Append(',"count":').Append($it.Count)
-                [void]$sb.Append(',"id":').Append((ConvertTo-GBJsonString $it.Id))
-                [void]$sb.Append(',"name":').Append((ConvertTo-GBJsonString $it.Name))
-                [void]$sb.Append(',"icon":').Append((ConvertTo-GBJsonString $it.Icon))
-                if ($it.Bound) { [void]$sb.Append(',"bound":true') }
-                $tip = $tipTable[$(if ($part[0] -eq "bag") { "B" } else { "K" }) + $it.Slot]
-                if ($tip) { [void]$sb.Append(',"tip":').Append($tip) }
-                if ($null -ne $it.Stats) {
-                    [void]$sb.Append(',"stats":[').Append(((@($it.Stats) | ForEach-Object { ConvertTo-GBJsonString $_ }) -join ',')).Append(']')
-                }
-                if ($it.Gear) {
-                    $gear = $it.Gear
-                    [void]$sb.Append(',"gear":{"dura":').Append($gear.Dura).Append(',"maxDura":').Append($gear.MaxDura).Append(',"plus":').Append($gear.Plus)
-                    [void]$sb.Append(',"tier":').Append($gear.Tier).Append(',"freeSlots":').Append($gear.FreeSlots)
-                    [void]$sb.Append(',"stats":[').Append(((@($gear.Stats) | ForEach-Object { ConvertTo-GBJsonString $_ }) -join ','))
-                    [void]$sb.Append('],"runes":[').Append(((@($gear.Runes) | ForEach-Object { ConvertTo-GBJsonString $_ }) -join ','))
-                    [void]$sb.Append('],"color":').Append((ConvertTo-GBJsonString $gear.Color)).Append('}')
-                }
-                [void]$sb.Append('}')
-            }
-            [void]$sb.Append(']')
-        }
-        # What's worn: null until a version that reads it saves this character
-        if ($null -eq $c.Equip) { [void]$sb.Append(',"equip":null') }
-        else {
-            [void]$sb.Append(',"equip":[')
-            $firstWorn = $true
-            foreach ($it in $c.Equip) {
-                if (-not $firstWorn) { [void]$sb.Append(',') }
-                $firstWorn = $false
-                [void]$sb.Append('{"slot":').Append($it.Slot).Append(',"where":').Append((ConvertTo-GBJsonString $it.Where)).Append(',"count":').Append($it.Count)
-                [void]$sb.Append(',"name":').Append((ConvertTo-GBJsonString $it.Name)).Append(',"icon":').Append((ConvertTo-GBJsonString $it.Icon))
-                [void]$sb.Append(',"dura":').Append($it.Dura).Append(',"maxDura":').Append($it.MaxDura).Append(',"quality":').Append($it.Quality)
-                $tip = $tipTable["E" + $it.Slot]
-                if ($tip) { [void]$sb.Append(',"tip":').Append($tip) }
-                [void]$sb.Append('}')
-            }
-            [void]$sb.Append(']')
-        }
-        [void]$sb.Append(',"mail":').Append((ConvertTo-GBMailJson ([string]$(if ($mail.ContainsKey([string]$c.Key)) { $mail[[string]$c.Key] } else { $mail[[string]$c.Name] }))))
-        [void]$sb.Append('}')
-    }
-    [void]$sb.Append("`r`n]}`r`n")
+    $lookup = New-GBRewardLookup $rewards $chars
+    $linksByName = @{}
+    foreach ($link in $links) { $linksByName[[string]$link.name] = @($linksByName[[string]$link.name]) + @($link) }
+    # Read once a character needs them; mail is kept the same way as the tooltips
+    $tips = $null
+    $mail = $null
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    $seen = @{}
     $tmp = "$path.tmp"
-    [System.IO.File]::WriteAllText($tmp, $sb.ToString(), (New-Object System.Text.UTF8Encoding($false)))
-    Move-Item -LiteralPath $tmp -Destination $path -Force
+    $stream = New-Object System.IO.FileStream($tmp, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write)
+    $write = { param([string]$text) $bytes = $utf8.GetBytes($text); $stream.Write($bytes, 0, $bytes.Length) }
+    try {
+        & $write ('{"made":' + (ConvertTo-GBJsonString $made) + ',"characters":[')
+        $between = "`r`n"
+        foreach ($c in $chars) {
+            $daily = 'null'
+            if ($c.Level -ge 100 -or @(foreach ($class in $c.Classes) { if ($class.Level -ge 100) { 1 } }).Count) {
+                $reward = Find-GBReward $c $lookup
+                if ($reward) {
+                    $daily = '{"collectedAt":' + (ConvertTo-GBJsonString $reward.collectedAt) + ',"server":' + (ConvertTo-GBJsonString $reward.server) + ',"day":' + [int]$reward.day + '}'
+                }
+            }
+            $own = @($linksByName[[string]$c.Name] | Where-Object { $_ })
+            $account = if ($own.Count -eq 1 -and $lookup.count[[string]$c.Name] -eq 1) { ConvertTo-GBJsonString $own[0].accountId } else { 'null' }
+            $key = [string]$c.Key
+            $seen[$key] = $true
+            $last = if ($null -ne $kept) { $kept[$key] } else { $null }
+            if ($last -and [object]::ReferenceEquals($last.character, $c) -and [string]::Equals($last.saved, [string]$c.Saved) -and
+                [string]::Equals($last.note, [string]$c.Note) -and [string]::Equals($last.daily, $daily) -and [string]::Equals($last.account, $account)) {
+                $bytes = $last.bytes
+            } else {
+                if ($null -eq $tips) {
+                    $tips = Read-GBTips (Join-Path $folder 'GlobalBankTips.txt')
+                    $mail = Read-GBTips (Join-Path $folder 'GlobalBankMail.txt')
+                }
+                if ($script:GBWorkPulse) { & $script:GBWorkPulse }
+                $name = [string]$c.Name
+                $bytes = $utf8.GetBytes((ConvertTo-GBCharacterJson $c $daily $account $(if ($tips.ContainsKey($key)) { $tips[$key] } else { $tips[$name] }) $(if ($mail.ContainsKey($key)) { $mail[$key] } else { $mail[$name] })))
+                if ($null -ne $kept) { $kept[$key] = @{ character = $c; saved = [string]$c.Saved; note = [string]$c.Note; daily = $daily; account = $account; bytes = $bytes } }
+            }
+            & $write $between
+            $between = ",`r`n"
+            $stream.Write($bytes, 0, $bytes.Length)
+        }
+        & $write "`r`n]}`r`n"
+    } finally { $stream.Dispose() }
+    if ($null -ne $kept) { foreach ($key in @($kept.Keys)) { if (-not $seen.ContainsKey($key)) { $kept.Remove($key) } } }
+    Move-GBFile $tmp $path
 }

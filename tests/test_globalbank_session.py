@@ -1124,8 +1124,13 @@ class WindowTest(unittest.TestCase):
         self.assertEqual([bank.eval(f"GlobalBank.Note('{key}')") for key in ("Cherry", "Cherry (Aruna)")], ["there", "here"])
         bank.run("GlobalBank.OnServerTab(1)")
         # the other one goes, and stays away until it plays again
+        self.assertIn("Aruna", bank.g.GlobalBank_Others)
+        bank.run("GlobalBank_Others = GlobalBank_Others .. '`' .. string.gsub(GlobalBank_Others, 'Aruna', 'Kadmos')")
         bank.run("GlobalBank.Remove('Cherry (Aruna)')")
         self.assertNotIn("Cherry (Aruna)", bank.rows)
+        self.assertNotIn("Aruna", bank.g.GlobalBank_Others)
+        self.assertIn("Kadmos", bank.g.GlobalBank_Others)
+        bank.run("GlobalBank_Others = nil")
         bank.slash()
         bank.logout()
         bank.helper()

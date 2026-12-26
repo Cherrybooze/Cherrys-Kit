@@ -254,6 +254,11 @@ function Remove-AAHExpiredBackups { param($folder) $script:seen+='backups'; thro
 function Import-AAHBroadOutbox { param($File,$Text,$DataFolder,$SaveFolder) $script:seen+='import'; throw 'cache failure' }
 Invoke-HelperMaintenance
 if (($script:seen -join ',') -ne 'cleanup,backups,import') { throw 'Maintenance stopped early' }
+# Every character's folder is looked through for old backups once an hour, not every 30 seconds
+Invoke-HelperMaintenance
+if (($script:seen -join ',') -ne 'cleanup,backups,import,cleanup,import') { throw ('Second time: ' + ($script:seen -join ',')) }
+$script:NextBackupSweep=[DateTime]::UtcNow.AddSeconds(-1); Invoke-HelperMaintenance
+if (($script:seen -join ',') -ne 'cleanup,backups,import,cleanup,import,cleanup,backups,import') { throw 'An hour later' }
 $details=[IO.File]::ReadAllText($errorLog)
 foreach ($label in @('AAH cleanup retries','AAH expired backups','AAH cache maintenance','Exception:','ScriptStackTrace:','InvocationInfo:')) {
     if (-not $details.Contains($label)) { throw ('Missing diagnostic '+$label) }

@@ -19,7 +19,6 @@ $script:BackupLuaScan = New-Object regex('"(?:[^"\\]|\\[\s\S])*"|(?m:^([A-Za-z_]
 $script:MacroEntrySize = 1288
 $script:MacroNameOffset = 8
 $script:MacroTextOffset = 264
-$script:MacroEntryCount = 56
 
 function Get-BackupRoot([string]$dataDirectory) { return Join-Path $dataDirectory 'Backups' }
 
@@ -42,6 +41,11 @@ function Invoke-BackupLocked([scriptblock]$work) {
 }
 
 function Get-BackupMark([IO.FileInfo]$file) { return "$($file.Length) $($file.LastWriteTimeUtc.Ticks)" }
+function Get-BackupMarkOf([string]$path) {
+    $file = New-Object IO.FileInfo $path
+    if ($file.Exists) { return Get-BackupMark $file }
+    return ''
+}
 
 function Copy-BackupFile([string]$source, [string]$target) {
     [void][IO.Directory]::CreateDirectory((Split-Path -Parent $target))
@@ -92,28 +96,52 @@ function Get-BackupFolders([string]$saveFolder) {
 }
 
 # All the characters are looked at, but only the few whose files changed are copied. A character with no macros has none to keep.
+# One file that can't be read doesn't stop the others. $script:BackupDamaged then has the characters whose macro file isn't
+# one the game would write, whose backup stays as it is, and $script:BackupError the last file that has to wait for the next round.
+$script:BackupDamaged = @()
+$script:BackupError = $null
+# Macro files whose macros are all in the library: path -> @{mark; any}, as long as the library is the file it was then
+$script:BackupSeen = @{}
+$script:BackupSeenLibrary = ''
 function Update-Backups([string]$saveFolder, [string]$dataDirectory) {
     $root = Get-BackupRoot $dataDirectory
+    $script:BackupError = $null
     Invoke-BackupLocked {
         $copied = 0
+        $damaged = New-Object 'Collections.Generic.List[string]'
+        $copy = { param($source, $folder, $name) try { if (Update-BackupFile $source $folder $name) { return 1 } } catch { $script:BackupError = $_ }; return 0 }
         # A library that can't be read waits, and the page says why. It never stops the backups.
         $library = $null
-        try { $library = Read-MacroLibrary $dataDirectory } catch { }
+        $libraryFile = Get-MacroLibraryPath $dataDirectory
+        $libraryMark = Get-BackupMarkOf $libraryFile
+        if ($libraryMark -cne $script:BackupSeenLibrary) { $script:BackupSeen = @{} }
+        try { $library = Read-MacroLibrary $dataDirectory } catch { $script:BackupSeen = @{} }
         $index = if ($library) { Get-MacroLibraryIndex $library } else { @{} }
         $grew = $false
-        if (Update-BackupFile (Join-Path $saveFolder 'SaveVariables.lua') (Join-Path $root 'Shared') 'SaveVariables.lua') { $copied++ }
+        $copied += & $copy (Join-Path $saveFolder 'SaveVariables.lua') (Join-Path $root 'Shared') 'SaveVariables.lua'
         foreach ($path in (Get-BackupFolders $saveFolder)) {
-            $folder = Join-Path $root ('Characters\' + (Split-Path -Leaf $path))
-            if (Update-BackupFile (Join-Path $path 'SaveVariables.lua') $folder 'SaveVariables.lua') { $copied++ }
+            $name = Split-Path -Leaf $path
+            $folder = Join-Path $root "Characters\$name"
+            $copied += & $copy (Join-Path $path 'SaveVariables.lua') $folder 'SaveVariables.lua'
             $file = Join-Path $path 'Macro.bsd'
-            $macros = @(Read-MacroFile $file)
-            if ([IO.File]::Exists((Join-Path $folder 'newest\Macro.bsd')) -or $macros.Count) {
-                if (Update-BackupFile $file $folder 'Macro.bsd') { $copied++ }
+            $mark = Get-BackupMarkOf $file
+            if (-not $mark) { continue }
+            $seen = $script:BackupSeen[$file]
+            if (-not $seen -or $seen.mark -cne $mark) {
+                $script:BackupSeen.Remove($file)
+                $state = Get-MacroFileState $file
+                if ($state.problem -eq 'damaged') { $damaged.Add($name); continue }
+                if ($state.problem) { $script:BackupError = $state.error; continue }
+                if ($library) { foreach ($macro in $state.macros) { if (Add-MacroToLibrary $library $index $macro) { $grew = $true } } }
+                $seen = @{mark=$mark;any=($state.macros.Count -gt 0)}
+                if ($library) { $script:BackupSeen[$file] = $seen }
             }
-            if ($library) { foreach ($macro in $macros) { if (Add-MacroToLibrary $library $index $macro) { $grew = $true } } }
+            if ($seen.any -or [IO.File]::Exists((Join-Path $folder 'newest\Macro.bsd'))) { $copied += & $copy $file $folder 'Macro.bsd' }
         }
         if ($library -and ($grew -or -not [IO.File]::Exists((Get-MacroGamePath $dataDirectory)))) { Write-MacroLibrary $dataDirectory $library }
-        if (Update-BackupFile (Get-MacroLibraryPath $dataDirectory) (Join-Path $root 'Library') 'MacroLibrary.json') { $copied++ }
+        $script:BackupSeenLibrary = Get-BackupMarkOf $libraryFile
+        $copied += & $copy $libraryFile (Join-Path $root 'Library') 'MacroLibrary.json'
+        $script:BackupDamaged = $damaged.ToArray()
         return $copied
     }
 }
@@ -132,8 +160,8 @@ function Update-BackupsIfSaved([string]$saveFolder, [string]$dataDirectory) {
 # Macro.bsd: entry size and entry count (32 bits each), then per entry its index, its icon (-1 when empty),
 # a 256-byte name and a 1024-byte text, both ending in a zero byte.
 function Get-MacroField([byte[]]$bytes, [int]$start, [int]$length) {
-    $end = $start
-    while ($end -lt $start + $length -and $bytes[$end] -ne 0) { $end++ }
+    $end = [Array]::IndexOf($bytes, [byte]0, $start, $length)
+    if ($end -lt 0) { $end = $start + $length }
     if ($end -eq $start) { return '' }
     try { return $script:BackupUtf8.GetString($bytes, $start, $end - $start) } catch { return $script:BackupLatin1.GetString($bytes, $start, $end - $start) }
 }
@@ -156,20 +184,15 @@ function Get-MacroEntries([byte[]]$bytes) {
 
 function Read-MacroFile([string]$path) {
     if (-not [IO.File]::Exists($path)) { return @() }
-    $bytes = [IO.File]::ReadAllBytes($path)
-    if (-not $script:MacroEmptyFile) {
-        $empty = New-Object byte[] (8 + $script:MacroEntrySize * $script:MacroEntryCount)
-        [Array]::Copy([BitConverter]::GetBytes($script:MacroEntrySize), 0, $empty, 0, 4)
-        [Array]::Copy([BitConverter]::GetBytes($script:MacroEntryCount), 0, $empty, 4, 4)
-        for ($i = 0; $i -lt $script:MacroEntryCount; $i++) {
-            $at = 8 + $i * $script:MacroEntrySize
-            [Array]::Copy([BitConverter]::GetBytes($i), 0, $empty, $at, 4)
-            [Array]::Copy([BitConverter]::GetBytes(-1), 0, $empty, $at + 4, 4)
-        }
-        $script:MacroEmptyFile = [Convert]::ToBase64String($empty)
-    }
-    if ($bytes.Length -eq 8 + $script:MacroEntrySize * $script:MacroEntryCount -and [Convert]::ToBase64String($bytes) -ceq $script:MacroEmptyFile) { return @() }
-    return @(Get-MacroEntries $bytes)
+    return @(Get-MacroEntries ([IO.File]::ReadAllBytes($path)))
+}
+
+# The same for a character's own file, which may be cut short or open in the game: its macros, or what's wrong with it.
+function Get-MacroFileState([string]$path) {
+    if (-not [IO.File]::Exists($path)) { return @{macros=@();problem=$null} }
+    try { $bytes = [IO.File]::ReadAllBytes($path) } catch { return @{macros=@();problem='busy';error=$_} }
+    if (-not (Test-MacroBytes $bytes)) { return @{macros=@();problem='damaged'} }
+    return @{macros=@(Get-MacroEntries $bytes);problem=$null}
 }
 
 function Set-MacroEntry([byte[]]$bytes, [int]$slot, [int]$icon, [string]$name, [string]$text) {
@@ -191,7 +214,7 @@ function Get-LuaVariables([string]$text) {
         $group = $match.Groups[1]
         if ($group.Success) { $names.Add(@{name=$group.Value;start=$match.Index}) }
     }
-    $variables = [ordered]@{}
+    $variables = New-Object Collections.Specialized.OrderedDictionary ([StringComparer]::Ordinal)
     for ($i = 0; $i -lt $names.Count; $i++) {
         $end = if ($i + 1 -lt $names.Count) { $names[$i + 1].start } else { $text.Length }
         $variables[$names[$i].name] = @{start=$names[$i].start;length=$end - $names[$i].start}
@@ -261,19 +284,22 @@ function Assert-GameClosed([string]$dataDirectory) {
     if (Test-GameRunning $dataDirectory) { throw 'Close Runes of Magic first: the game saves over these files when a character logs out.' }
 }
 
-# One folder for each change. The oldest go once there are more than the kept number.
+# One folder for each change. The oldest go once there are more than the kept number. It's made when the first file goes
+# into it, so a change that turned out to be none doesn't push out one of those.
 function New-BackupBeforeFolder([string]$dataDirectory) {
-    $root = Get-BackupBeforeRoot $dataDirectory
-    $folder = Join-Path $root ([DateTime]::Now.ToString('yyyyMMdd-HHmmss-fff', [Globalization.CultureInfo]::InvariantCulture))
-    [void][IO.Directory]::CreateDirectory($folder)
-    foreach ($old in @([IO.Directory]::GetDirectories($root) | Sort-Object -Descending | Select-Object -Skip $script:BackupKeepBefore)) {
-        Remove-Item -LiteralPath $old -Recurse -Force
-    }
-    return $folder
+    return Join-Path (Get-BackupBeforeRoot $dataDirectory) ([DateTime]::Now.ToString('yyyyMMdd-HHmmss-fff', [Globalization.CultureInfo]::InvariantCulture))
 }
 
 function Write-BackupLive($target, [byte[]]$bytes, [string]$beforeFolder) {
-    if ([IO.File]::Exists($target.live)) { Copy-BackupFile $target.live (Join-Path $beforeFolder $target.before) }
+    if ([IO.File]::Exists($target.live)) {
+        $first = -not [IO.Directory]::Exists($beforeFolder)
+        Copy-BackupFile $target.live (Join-Path $beforeFolder $target.before)
+        if ($first) {
+            foreach ($old in @([IO.Directory]::GetDirectories((Split-Path -Parent $beforeFolder)) | Sort-Object -Descending | Select-Object -Skip $script:BackupKeepBefore)) {
+                Remove-Item -LiteralPath $old -Recurse -Force
+            }
+        }
+    }
     $temporary = "$($target.live).$PID.tmp"
     [IO.File]::WriteAllBytes($temporary, $bytes)
     Move-Item -LiteralPath $temporary -Destination $target.live -Force
@@ -290,13 +316,20 @@ function Get-BackupOverview([string]$saveFolder, [string]$dataDirectory) {
     $index = if ($library) { Get-MacroLibraryIndex $library } else { @{} }
     $withMacros = New-Object 'Collections.Generic.List[object]'
     $without = New-Object 'Collections.Generic.List[string]'
+    # Who has a copy from before a change, looked up once for everyone
+    $undo = @{}
+    $beforeRoot = Get-BackupBeforeRoot $dataDirectory
+    if ([IO.Directory]::Exists($beforeRoot)) {
+        foreach ($copy in [IO.Directory]::GetFiles($beforeRoot, 'Macro.bsd', [IO.SearchOption]::AllDirectories)) { $undo[(Split-Path -Leaf (Split-Path -Parent $copy))] = $true }
+    }
     foreach ($path in (Get-BackupFolders $saveFolder)) {
         $name = Split-Path -Leaf $path
         $file = New-Object IO.FileInfo (Join-Path $path 'Macro.bsd')
-        $macros = @(Read-MacroFile $file.FullName)
+        $state = Get-MacroFileState $file.FullName
+        $macros = @($state.macros)
         $folder = Join-Path $root "Characters\$name"
         $kept = New-Object IO.FileInfo (Join-Path $folder 'newest\Macro.bsd')
-        if (-not $macros.Count -and -not $kept.Exists) { $without.Add($name); continue }
+        if (-not $macros.Count -and -not $kept.Exists -and -not $state.problem) { $without.Add($name); continue }
         foreach ($macro in $macros) {
             $hash = Get-MacroHash $macro.name $macro.text
             $entry = $index[$hash]
@@ -306,8 +339,9 @@ function Get-BackupOverview([string]$saveFolder, [string]$dataDirectory) {
             }
         }
         $earlier = Get-BackupEarlier $folder 'Macro.bsd'
-        $before = Get-BackupBefore $dataDirectory (Get-BackupTarget $saveFolder $dataDirectory $name 'Macro.bsd')
-        $withMacros.Add(@{name=$name;time=(Get-BackupStamp $file);macros=@($macros);newest=(Get-BackupStamp $kept);earlier=(Get-BackupStamp $earlier);undo=$before.Exists})
+        $entry = @{name=$name;time=(Get-BackupStamp $file);macros=@($macros);newest=(Get-BackupStamp $kept);earlier=(Get-BackupStamp $earlier);undo=$undo.ContainsKey($name)}
+        if ($state.problem) { $entry.problem = $state.problem }
+        $withMacros.Add($entry)
     }
     $shared = Join-Path $root 'Shared'
     return @{
@@ -326,18 +360,23 @@ function Get-BackupOverview([string]$saveFolder, [string]$dataDirectory) {
     }
 }
 
-# In parts, for the same reason as the character file: Chrome takes at most 1 MB from the bridge at a time.
+# In parts, for the same reason as the character file: Chrome takes at most 1 MB from the bridge at a time. The list is made
+# for the first part and kept for the others. Its file is for an extension that starts a new process for each part.
+$script:BackupOverviewText = $null
 function Get-BackupOverviewPart([string]$saveFolder, [string]$dataDirectory, [int]$offset) {
     $path = Join-Path (Get-BackupRoot $dataDirectory) 'Overview.json'
     if ($offset -le 0) {
-        $json = ConvertTo-Json -InputObject (Get-BackupOverview $saveFolder $dataDirectory) -Depth 6 -Compress
+        $offset = 0
+        $script:BackupOverviewText = ConvertTo-Json -InputObject (Get-BackupOverview $saveFolder $dataDirectory) -Depth 6 -Compress
         [void][IO.Directory]::CreateDirectory((Split-Path -Parent $path))
-        [IO.File]::WriteAllText($path, $json, $script:BackupUtf8)
-    } else {
-        $json = [IO.File]::ReadAllText($path, $script:BackupUtf8)
-    }
+        [IO.File]::WriteAllText($path, $script:BackupOverviewText, $script:BackupUtf8)
+    } elseif (-not $script:BackupOverviewText) { $script:BackupOverviewText = [IO.File]::ReadAllText($path, $script:BackupUtf8) }
+    $json = $script:BackupOverviewText
     if ($offset -gt $json.Length) { throw 'The list changed. Try again.' }
-    return @{json=$json.Substring([Math]::Max(0, $offset), [Math]::Min(300000, $json.Length - [Math]::Max(0, $offset)));total=$json.Length}
+    $length = [Math]::Min(300000, $json.Length - $offset)
+    # The two halves of a character such as an emoji stay together
+    if ($length -gt 1 -and [char]::IsHighSurrogate($json[$offset + $length - 1])) { $length-- }
+    return @{json=$json.Substring($offset, $length);total=$json.Length}
 }
 
 function Get-BackupMacros([string]$saveFolder, [string]$dataDirectory, [string]$character, [string]$from) {
@@ -361,9 +400,9 @@ function Get-BackupSettings([string]$saveFolder, [string]$dataDirectory, [string
         $texts[$key] = Read-LuaText $files[$key].FullName
         $found[$key] = if ($null -ne $texts[$key]) { Get-LuaVariables $texts[$key] } else { $null }
     }
-    $names = New-Object 'Collections.Generic.SortedSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    $names = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
     foreach ($key in $files.Keys) { if ($found[$key]) { foreach ($name in $found[$key].Keys) { [void]$names.Add($name) } } }
-    $rows = foreach ($name in $names) {
+    $rows = foreach ($name in ($names | Sort-Object -CaseSensitive)) {
         $row = @{name=$name}
         $mine = if ($found.now -and $found.now.Contains($name)) { $found.now[$name] } else { $null }
         $row.size = if ($mine) { $mine.length } else { 0 }
@@ -427,7 +466,7 @@ function Restore-BackupSettings([string]$saveFolder, [string]$dataDirectory, [st
         }
         $after = Get-LuaVariables $result
         foreach ($name in $liveFound.Keys) {
-            if ($name -ne $variable -and -not $after.Contains($name)) { throw 'Putting that back would damage the file, so nothing was changed.' }
+            if ($name -cne $variable -and -not $after.Contains($name)) { throw 'Putting that back would damage the file, so nothing was changed.' }
         }
         Write-BackupLive $target ($script:BackupLatin1.GetBytes($result)) (New-BackupBeforeFolder $dataDirectory)
     }
@@ -464,7 +503,11 @@ function Set-BackupMacro([string]$saveFolder, [string]$dataDirectory, $character
             $target = Get-BackupTarget $saveFolder $dataDirectory ([string]$character) 'Macro.bsd'
             if (-not [IO.File]::Exists($target.live)) { $full.Add([string]$character); continue }
             $bytes = [IO.File]::ReadAllBytes($target.live)
-            if (-not (Test-MacroBytes $bytes)) { throw "The macro file of $character has a layout Global Bank does not know." }
+            if (-not (Test-MacroBytes $bytes)) {
+                # Of many characters, it's one more that couldn't take the macro
+                if ($firstFree) { $full.Add([string]$character); continue }
+                throw "The macro file of $character has a layout Global Bank does not know."
+            }
             $at = $slot
             if ($firstFree) {
                 $used = @{}
