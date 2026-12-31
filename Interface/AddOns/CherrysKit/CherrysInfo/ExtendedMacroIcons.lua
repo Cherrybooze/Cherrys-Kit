@@ -848,7 +848,7 @@ function EMI.Start()
   -- running both would fight. Let the old one run and say how to fix it.
   if EMI.OldVersionLoaded() then
     print("the old ExtendedMacroIcons 2.15 is still installed, so this version stays off. Run !setup_cherryskit.bat or move "
-      .. "Interface\\AddOns\\ExtendedMacroIcons out of AddOns, then Reload UI.")
+      .. "Interface\\AddOns\\ExtendedMacroIcons out of AddOns, then restart the game.")
     return
   end
   EMI.active = true

@@ -104,8 +104,8 @@ def origin_text(origin: dict) -> str:
     where = ", ".join(f"`Interface\\AddOns\\{item['folder']}`" for item in every)
     if len(every) > 1:
         where = f"any of {where}"
-    off = ("this version stays off, and the hub says so in chat and in its window. "
-           "Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.")
+    off = ("this version stays off, and the hub says so in chat and in its window. Keep only one of the two, because they get "
+           "in each other's way. To use this one, close the game and move that folder out of AddOns (`!setup_cherryskit.bat` offers to).")
     originals = [f"{item['name']} by {item['by']}" for item in every if item["kind"] == "original"]
     if len(every) > 1 and originals:
         text = f"**Original addons:** {join_names(originals)}. If {where} is still there, it takes precedence: {off}"
@@ -132,6 +132,8 @@ def origin_fields(origin: dict) -> list[str]:
     parts.append("files = { " + ", ".join(lua_text(item) for item in origin["files"]) + " }")
     if origin.get("fingerprint"):
         parts.append(f"fingerprint = {lua_text(origin['fingerprint'])}")
+    if origin.get("second_fingerprint"):
+        parts.append(f"second = {lua_text(origin['second_fingerprint'])}")
     return parts
 
 
@@ -160,7 +162,9 @@ def addon_map(all_packages: list[dict], names: dict[str, str]) -> str:
             "Each one runs with only the hub: what's listed under **Works with** is missing until you add that addon, and nothing else is. "
             "`tests/test_addons_alone.py` runs each one that way on a simulated client, and `tests/test_addon_map.py` fails if an addon reaches for another one that isn't listed here.", "",
             "If an addon's original, or an older separate copy, is in its own folder in `Interface\\AddOns`, that one takes precedence: "
-            "the kit's version stays off and the hub says so, one line for each, in chat and in its window. Both still load, because the game can't skip a file in a manifest. "
+            "the kit's version stays off and the hub says so, one line for each, in chat and in its window. Both still load, because the game can't skip a file in a manifest, "
+            "and an original that loads after the kit and names its windows the same can't find them. So keep only one of the two folders, and restart the game after moving one: "
+            "Reload UI keeps what an addon left in memory. "
             "`!setup_cherryskit.bat` offers to move such folders to `Interface\\offloaded_addons`, but only when the kit's own copy is installed. "
             "The Global Bank page's Addons page marks them too, with a **Switch with** button that installs the kit's addon "
             "if needed and then offloads the old folder.", "",

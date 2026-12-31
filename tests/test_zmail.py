@@ -85,6 +85,7 @@ class HubMailboxChoice(unittest.TestCase):
           realload = loadstring
           loadfile = function(path)
             if path == "Interface/AddOns/CherrysKit/Mailbox.txt" then return realload(mailbox_source) end
+            if zmail and path == "Interface/AddOns/zmail/core.toc" then return realload("## Title: zMail") end
             return nil, "cannot open " .. path
           end
         """)
