@@ -27,8 +27,8 @@ text between the quotes (several commands separated by spaces, "" for none), sav
 
 The hub lists only the kit's own addons. If an old copy of one of them is still installed in its
 own folder (for example Interface\AddOns\zBag next to Interface\AddOns\CherrysKit), the kit's
-version stays off, its row says "off: old copy in AddOns\<Folder>", and chat says the same once
-after loading. Delete that folder and Reload UI to use the kit's version.
+version stays off, and its row and one line in chat say so. Keep only one of the two: move the old
+folder out of AddOns with the game closed to use the kit's version. Reload UI isn't enough.
 Cherry's Addon LoadTimes (/ckload) lives in the kit folder (LoadTimes\) and loads first in it.
 An Interface\AddOns\!CherrysLoadTimes folder from an older kit can be deleted.
 

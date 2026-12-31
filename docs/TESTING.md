@@ -38,7 +38,7 @@ Install the Full ZIP into the game's Interface/AddOns folder, merge CherrysKit, 
 
 ## Raid frame position, profiles and class swaps (Cherry's Grid 1.1.7, not yet released)
 
-`tests/test_grid_layout_and_options.py` runs these in the simulated client: "Grow from" and the middle of the screen from each corner at two UI scales, the options pages when the group brings another profile, the Clicks page for all classes, the mana bar after a class swap, another player in a raid slot, and two pets with one name.
+`tests/test_grid_layout_and_options.py` runs these in the simulated client: "Grow from" and the middle of the screen from each corner at two UI scales, the options pages when the group brings another profile, the Clicks page for all classes, the mana bar after a class swap, another player in a raid slot, two pets with one name, and whether every line of the options fits its row, measured with letters as wide as on a screenshot of the hub's window.
 
 | # | Do this | Expected |
 | --- | --- | --- |
@@ -47,6 +47,8 @@ Install the Full ZIP into the game's Interface/AddOns folder, merge CherrysKit, 
 | CG3 | On the Profiles page make a profile, choose it under **In a party**, open the Debuffs page, then join a party. | The title shows the party's profile, and what you type into the lists is there only while you are in a party. |
 | CG4 | On the Clicks page set **Bindings for** to All classes and pick a button this class has a binding for. | The page shows the binding for all classes, with "(this class has its own)" in orange. A click on a member still does what this class has. |
 | CG5 | In a party with an augur or druid, have them swap to a class pair without either. | Their mana bar goes away, and comes back when they swap back. |
+| CG6 | Go through the nine pages of `/grid`, on Statuses through a few statuses and on Clicks with a kitty bound. | Lines of text use the whole row, and none ends in `...`. A long kitty or macro name may still be cut in the yellow line, and shows in full in its own row. |
+| CG7 | Drag the options window by an empty part of a row, then by its edge. | It follows the mouse both ways and stays where you let go. Tick boxes, buttons and lists work as before. |
 
 ## Searching, buying and selling at the auctioneer (Advanced AuctionHouse 6.2.7, not yet released)
 
@@ -187,6 +189,28 @@ Start the helper again and reload the extension first; the page's sidebar says V
 | BA12 | Turn groups on in the guild window and close one. | The Guild display counts members and not groups, with a **+** behind the number, and its tooltip says why. |
 | BA13 | `/cbar`: click - and + of **Text size**. | The text of every display changes with the click. |
 | BA14 | Pick Bags in `/cbar`, type something into its text box and tick **Icon** without pressing Enter. | What you typed is still there. |
+
+## An original addon next to the kit's version (hub 0.4.36, not yet released)
+
+`tests/test_addons_alone.py` loads every kit addon with its original beside it, before and after the kit in the client's order, reloads the interface with the original's folder gone or added, and hooks the kit's functions from another addon. Its frames follow the client's source: handlers are functions in the frame's own table, and `SetScripts` from Lua does nothing on a frame from XML.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| HU1 | With the original of a kit addon in its own folder, for example the old `Interface\AddOns\AdvancedAuctionHouse`, start the game and play for a few minutes, with an auction or the bags opened. | Chat says once that the original takes precedence, then once to keep only one of the two and how. The row in `/ck` says which folder takes precedence. No Lua error comes from the kit's copy. |
+| HU2 | Move that folder out of AddOns while the game runs, then Reload UI, twice. | The kit's version stays off both times. Chat says that the original has left its folder but is still in memory, and the row says "restart the game to use it". After a restart the kit's version works. |
+| HU3 | Rename the original's folder, for example to `zBag-old`, and start the game. | Chat says that another copy of zBag, in a folder with another name, takes precedence. |
+| HU4 | With `Mailbox = "auto"` in `CherrysKit\Mailbox.txt` and zMail installed, move the `zmail` folder out and Reload UI. | Ultimate Mail Mod opens at the mailbox. |
+| HU5 | Open `/ck`, close it, pass a loading screen and open it again. Turn an addon off, look at its row, and Reload UI. | The rows are right each time: names, versions, and what is off. |
+
+## Loading times that blame the right one (Addon LoadTimes 1.3.2, not yet released)
+
+`tests/test_loadtimes_report.py` loads made-up addons, and the whole kit with one more addon after it, the way the client's source does: two to four files between two pictures of the loading screen, addon files without a name, frame names and handlers as globals, and the saved settings at the end. Set `LoadTimes = true` in `CherrysKit\LoadTimes\Switch.txt` first, and back to `false` afterwards.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| L3 | With the full kit and some other addons installed, restart the game, log in and type `/ckload`. | One line for each installed kit addon with its time and memory, no memory below zero, then the kit's total and how much of it went into drawing the loading screen. Under **After the kit** the other addons, perhaps the wait for the server, and the saved settings each have their own time. **Slowest spots after the kit** names windows or functions of the other addons. |
+| L4 | Type `/ckload probe` right after. | "saved settings seen:" is followed by the end of a path with `SaveVariables.lua`, and the number of pictures is above 0. Send the lines if either isn't so. |
+| L5 | Reload UI and type `/ckload` again. | The second line says that memory and the slow spots only show after a restart, and no line has a memory figure. |
 
 ## New text sizes and fonts show at once (rom weakauras 0.9.35, Cherry's Chat 0.11.6, zBag 5.07-ck23, Cherry's Info 1.0.5, not yet released)
 
@@ -717,13 +741,13 @@ This runs in Chrome, not the game. It has run on real Chrome 155 with a test pro
 | G19 | On **Gameforge accounts**, choose a password and add an account. Close and reopen the page. Press **Copy encryption key**, and keep it. | `GameforgeAccounts.json` in `Interface\\GlobalBankHelper` holds no readable names. The page opens locked, and Gold overview shows "Accounts locked" until you enter the password under Connection. |
 | G18 | On **Gameforge accounts**, add an account, tick characters and press **Link ticked**, then right-click a linked character on Gold overview. | Passwords show as *** until **Reveal passwords** is ticked, and it's off again after reopening the page. The right-click menu stays open, so the account name and then the password are two clicks to copy. Linked characters group under the account. |
 | G20 | Log in and out on a character holding mana stones with stats. Open **Stats**, and switch between stats on items and on mana stones. In **Bank**, set **Search in** to each kind and search a stat. | The names and counts match the stones' tooltips in game, with a breakdown per character. Stones with different stats have their own slots. |
-| G21 | Put an addon's original in its own folder (for example `Interface\AddOns\zBag`), and start the game. | Chat has one line saying the kit's version is off because that folder takes precedence, and the hub's row says the same. The original runs and has its own commands. Delete the folder and Reload UI: the kit's version is back. |
+| G21 | Put an addon's original in its own folder (for example `Interface\AddOns\zBag`), and start the game. | Chat has one line saying that the original takes precedence and one that says to keep only one of the two, and the hub's row names the folder. The original's own commands answer. Close the game, delete the folder and start it again: the kit's version is back. |
 | G22 | Try one addon with only the hub (the hub's ZIP plus that addon's ZIP). | It works, with only the features that need another addon missing. Its description lists them. |
 | G23 | Log in and out on a character with gear and mana stones, then hover them in the **Bank** tab. | The tooltip matches the game's, line for line, with the same colours. |
 | G24 | Log in one character through LogNextChar's login screen, and out again. Open **Gameforge accounts** and **Gold overview**. | Its whole account is boxed together under Link characters, with even tickboxes and names in class colours, and the others on it have a server, even if they haven't logged in. Nothing is linked until you link it. |
 | G25 | In `/grid`, on the **Clicks** page, pick the mouse button **Mouse 4** and give it a 1st action. Press Mouse 4 over a member, then run `/grid probe`. | The action runs on that member, and the probe lists XBUTTON. |
 | G26 | With **Use Mouse 4 as a game keybind** unticked, as it is by default, open **Key Bindings**, click a slot, press Mouse 4, then press Esc. | The slot just keeps waiting. MOUSE4 shows nowhere, and windows behave as before. |
-| G27 | Tick it, and press Mouse 4 over Grid's options. Then open **Key Bindings**, click a slot of the first action bar button, press Mouse 4, then Okay. Press Mouse 4 over a window, and over the 3D world. | The Clicks page says it was seen. The slot and the hotbar show MOUSE4, and the skill fires over the window but not over the world. Windows still drag, and hotbar and bag clicks still work. |
+| G27 | Tick it, and press Mouse 4 over a row of Grid's options. Then open **Key Bindings**, click a slot of the first action bar button, press Mouse 4 over Grid's options, then Okay. Press Mouse 4 over Grid's options, over a bag slot and over the 3D world. | The Clicks page says it was seen. The slot and the hotbar show MOUSE4. The skill fires over Grid's options, and not over the bag slot or the world. Windows still drag, and hotbar and bag clicks still work. |
 | G28 | Type a slash command in the Ctrl row and press Enter. Press Mouse 4 with Ctrl and without it. Untick the box, then tick it again. | The command runs only with Ctrl. Unticking takes MOUSE4 out of Key Bindings and the button stops running anything. Ticking brings the bindings back, and they last through a relog. |
 | G29 | With the helper running, open the extension's button (its icon in the Chrome toolbar). | The helper card shows a green **Running** badge, how long it has been running, how it was started, and a red **Stop Global Bank helper** button. Press it: the helper stops within a couple of seconds (whichever way it was started) and automatic startup is unticked. |
 | G30 | Tick **Show its terminal window** (on the extension's page or its button) with the automatic helper on. | The helper restarts in a real PowerShell window titled "Cherrys Global Bank Helper". Untick it: the helper restarts without a window. |
@@ -800,8 +824,8 @@ Cherry's Bar is new, and none of it has run in the real client yet. Delete any o
 | B17 | Pick up loot, earn gold and XP, change zone, wait a minute. | Bag, Gold, XP, Location and the clock update within a second or so. Gold and XP per hour look right in their tooltips. |
 | B18 | Reload UI, then log in on another character. | Settings are kept on both. Frames are not moved twice. |
 | B19 | In `/ck` turn Cherry's Bar off and Reload UI. | No bars, and no frames moved. |
-| B20 | Put XBar back in `Interface/AddOns/XBar` and Reload UI, then delete it again. | Cherry's Bar stays off and the hub says to delete `AddOns\XBar`. |
-| B21 | Run `/ckload` after playing for a while, in and out of combat. | Cherry's Bar's memory stays small and does not keep growing. |
+| B20 | Put XBar back in `Interface/AddOns/XBar` and restart the game. Then move it out again, and restart once more. | Cherry's Bar stays off and the hub says to keep one of the two. After the second restart it's back. |
+| B21 | Run `/cbar perf` now and after playing for a while, in and out of combat. | The Lua memory it prints does not keep growing. |
 | B22 | With "Show current mode" ticked in Kitty, Reload UI. Click the Kitty mode display and pick a mode. Use a Change kitty mode action or `/kc mode aoe`. Then hide the display, and show it again. | Kitty's "Mode:" plate is gone from the top of the screen and the display shows the mode's picture and name. The pictures open at the display, and every way of changing the mode shows on the bar within a second. Hiding the display brings the plate back; showing it hides the plate again. |
 | B23 | Reload UI, then `/cbar perf` and play as usual for a minute where frames drop. Reload UI again and send the chat result. | The clock shows time online and counts up. The result lists fps, the longest frames, Lua memory and the costliest addons. Compare the frame drops with 0.11.96. |
 
@@ -875,7 +899,7 @@ Cherry's Quests is new, and none of it has run in the real client yet. Track thr
 | Q7 | In `/cq` change the font (with rom weakauras installed), outline, sizes, scale, width and background. Then go back to Game font. | Every change shows at once. Long quest names and objectives wrap without overlapping the next quest. Note whether the game font comes back without Reload UI. |
 | Q8 | Drag the title bar, lock it, Reload UI. Click the quest button next to the minimap twice. | The position is kept, a locked tracker cannot be dragged, and the button hides and shows the tracker. |
 | Q9 | Click, right-click and Shift+click a quest. | A click folds it, right-click opens it in the quest book, Shift+click puts its link in chat. |
-| Q10 | Run `/ckload` after playing for a while, in and out of combat. | Cherry's Quests' memory stays small and does not keep growing. |
+| Q10 | Run `/cbar perf` now and after playing for a while, in and out of combat. | The Lua memory it prints does not keep growing. |
 
 ## 0.11.85 review fixes
 

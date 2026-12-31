@@ -6,13 +6,21 @@
 >
 > **Alone or in the full kit:** the same. Installed alone, with just the hub, it does everything the full kit's copy does, and nothing on this page needs another addon.
 >
-> **Older copy:** this addon has no original to give way to, but if `Interface\AddOns\!CherrysLoadTimes` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
+> **Older copy:** this addon has no original to give way to, but if `Interface\AddOns\!CherrysLoadTimes` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Keep only one of the two, because they get in each other's way. To use this one, close the game and move that folder out of AddOns (`!setup_cherryskit.bat` offers to).
 >
-> **Other addons:** It times every addon the game loads, kit or not, and needs none of them.
+> **Other addons:** It also measures the addons that load after the kit, as one total and with their slowest spots by name, and needs none of them.
 
 **Find out which addons make your loading screen slow.**
 
 A small report of how long each addon took while the loading screen was up, and how much memory it added. It is a troubleshooting tool, so it comes switched off and then uses no memory at all.
+
+## New in 1.3.2
+
+- **The slow spots are back.** With Cherry's KittyCombo installed, or any other addon that runs its files itself, the report took the kit for the only addon folder there was and left out the list of slow spots after it.
+- **The game's own part has its own lines:** waiting for the server, and reading the saved settings of every addon. Both used to count as time of the other addons.
+- **Memory is what an addon keeps.** The figures used to include garbage, so an addon could show thousands of KB too many, or less than nothing.
+- **Fewer wrong hints:** kit addons you don't have get no line with 0 ms, a frame is named instead of its handler, and a report after a Reload UI or a change of character always says so.
+- **Drawing the loading screen:** the game draws it after every two to four files, and the report says how much of the kit's time that is at most.
 
 ## New in 1.3.1
 
@@ -35,13 +43,14 @@ While it is off, nothing of it loads except the switch check, and `/ckload` tell
 
 ## Features
 
-- **Per-addon times for Cherry's Kit addons**: exact load time and memory for every kit addon you have installed.
-- **Other addons**: the time spent outside the kit as one total, plus the 10 slowest spots during loading, each named by the first thing the addon created after the wait (usually its name).
-- Total loading time up to the end of the loading screen, and the time spent in the game's "variables loaded" step.
-- Notices when you used Reload UI, since times after a reload are not comparable.
-- Does nothing after loading; it only reports when you ask.
+- **Per-addon times for Cherry's Kit addons**: load time and memory for every kit addon you have installed.
+- **Other addons**: the time of the addons that load after the kit as one total, plus their 10 slowest spots (waits of 40 ms or more), each named by the first thing the addon created after the wait (usually its name).
+- **The game's own part**: waiting for the server, and reading the saved settings of every addon.
+- Total loading time from the kit's first file to the end of the loading screen, and the kit's own work once the settings are there.
+- Notices when you used Reload UI or changed the character: memory and slow spots only show after a restart of the game.
+- Does nothing after loading; it only reports when you ask. While it is switched on, loading can take up to about a second longer, because it clears out unused memory before each figure. That time is in none of the figures.
 
-**Why not a time for every addon?** The Runes of Magic client names every addon file "?", so there is no way to tell which non-kit addon a piece of loading belongs to. The slow spots list is the best the game allows.
+**Why not a time for every addon?** The Runes of Magic client runs every addon file without a name, so there is no way to tell which non-kit addon a piece of loading belongs to. The slow spots list is the best the game allows. Addons whose folder comes before `CherrysKit` in the alphabet, such as the original `AdvancedAuctionHouse`, load before the timer starts and are in no figure.
 
 ## Chat commands
 

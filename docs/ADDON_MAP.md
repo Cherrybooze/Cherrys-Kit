@@ -4,7 +4,7 @@ Written by `tools/curseforge_pages.py` from `release-packages.json`. Run it afte
 
 Every addon needs the hub and lives under `Interface\AddOns\CherrysKit`, because the hub's manifest is what loads it. Each one runs with only the hub: what's listed under **Works with** is missing until you add that addon, and nothing else is. `tests/test_addons_alone.py` runs each one that way on a simulated client, and `tests/test_addon_map.py` fails if an addon reaches for another one that isn't listed here.
 
-If an addon's original, or an older separate copy, is in its own folder in `Interface\AddOns`, that one takes precedence: the kit's version stays off and the hub says so, one line for each, in chat and in its window. Both still load, because the game can't skip a file in a manifest. `!setup_cherryskit.bat` offers to move such folders to `Interface\offloaded_addons`, but only when the kit's own copy is installed. The Global Bank page's Addons page marks them too, with a **Switch with** button that installs the kit's addon if needed and then offloads the old folder.
+If an addon's original, or an older separate copy, is in its own folder in `Interface\AddOns`, that one takes precedence: the kit's version stays off and the hub says so, one line for each, in chat and in its window. Both still load, because the game can't skip a file in a manifest, and an original that loads after the kit and names its windows the same can't find them. So keep only one of the two folders, and restart the game after moving one: Reload UI keeps what an addon left in memory. `!setup_cherryskit.bat` offers to move such folders to `Interface\offloaded_addons`, but only when the kit's own copy is installed. The Global Bank page's Addons page marks them too, with a **Switch with** button that installs the kit's addon if needed and then offloads the old folder.
 
 ## Why everything lives under CherrysKit
 
@@ -81,7 +81,7 @@ One folder, loaded and controlled by the hub, keeps the kit simple to develop an
 ### Cherry's Addon LoadTimes
 
 - No links to other addons.
-- **Other addons:** It times every addon the game loads, kit or not, and needs none of them.
+- **Other addons:** It also measures the addons that load after the kit, as one total and with their slowest spots by name, and needs none of them.
 
 ### ZShop
 

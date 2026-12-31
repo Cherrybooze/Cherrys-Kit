@@ -1,10 +1,22 @@
 # Cherry's Kit
 
-Version **0.4.35** · Kit release **0.11.119** · [Project overview](https://github.com/Cherrybooze/Cherrys-Kit#readme)
+Version **0.4.36** · Kit release **0.11.121** · [Project overview](https://github.com/Cherrybooze/Cherrys-Kit#readme)
 
 **The control hub for Cherry's addons: one window to open, turn on or off, and reload every Cherry's Kit addon.**
 
 Cherry's Kit is the base package that every Cherry's Kit addon needs. On its own it does nothing visible except the hub window and a minimap button; install the addons you want and they show up in it.
+
+## Hub 0.4.36
+
+**An original addon next to the kit's version.** The kit's version stays off while the original has its own folder in `Interface\AddOns`, but its windows went on running behind the scenes and could throw Lua errors. They are switched off for real now. Keep only one of the two all the same: both still load, and an original that loads after the kit can't find windows of its own that have the same names as the kit's. Chat says so, and what to do for either choice.
+
+**After moving an original out, restart the game.** Reload UI keeps what the original left in memory, so the kit's version waits for a restart, and chat and the row in `/ck` say that instead of leaving you guessing.
+
+**Fewer mix-ups.** An addon that puts its own function in front of zBag's or TooltipIds' is no longer taken for the original, which switched the kit's zBag or Cherry's Info off. A copy in a folder with another name is called that. With the mail addon on `auto` in `Mailbox.txt`, Ultimate Mail Mod comes back once zMail's folder is gone.
+
+**The closed window rests.** It was redrawn a dozen times at login and at every loading screen; now it only is while it's open.
+
+This has simulated-client coverage and still needs an in-game check.
 
 ## Hub 0.4.35
 
@@ -129,7 +141,7 @@ All of this still needs testing in the game client.
 - **Resizable**: the - and + buttons next to the close button, or drag the bottom right corner (right for bigger, left for smaller). The size is saved.
 - **Your own chat commands**: every command is listed in `Interface\AddOns\CherrysKit\Commands.lua`. Open it in Notepad, change the text between the quotes, save and Reload UI. Commands an addon already owns keep working with extra words (`/kc <class>`, `/rwa unlock`).
 - **Why everything lives under `CherrysKit`**: One folder, loaded and controlled by the hub, keeps the kit simple to develop and lets the hub's switches cover every addon in it. It also keeps the kit out of the way of anyone who'd rather run their own version of an addon. Compatibility with addons managed separately can't be guaranteed, so when one is there, the kit's version stays off instead of clashing with it.
-- **Original addons**: if the addon a kit addon came from, or an older separate copy, is still in its own folder (for example `Interface\AddOns\zBag` next to `Interface\AddOns\CherrysKit`), it takes precedence. The kit's version stays off, and the hub says so for each one, in chat and in its window. Delete that folder and Reload UI to use the kit's version.
+- **Original addons**: if the addon a kit addon came from, or an older separate copy, is still in its own folder (for example `Interface\AddOns\zBag` next to `Interface\AddOns\CherrysKit`), it takes precedence. The kit's version stays off, and the hub says so for each one, in chat and in its window. Keep only one of the two, because both still load and get in each other's way. For the kit's version, close the game and run `!setup_cherryskit.bat`, which moves such folders to `Interface\offloaded_addons` when the kit's own copy is installed, or move the folder out yourself. For the original, move the kit's one out of `Interface\AddOns\CherrysKit`.
 - Only lists the kit addons you actually have installed.
 
 ## The addons
