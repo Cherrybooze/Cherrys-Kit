@@ -2,11 +2,15 @@
 from pathlib import Path
 import importlib.util
 import json
+import os
 import sys
 import re
 import shutil
 import subprocess
+import tempfile
 import unittest
+
+from node_script import to_the_end
 
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / 'Interface/AddOns/CherrysKit/GlobalBank/Helper'
@@ -82,9 +86,31 @@ class CascadeWiringTests(unittest.TestCase):
 
 
 @unittest.skipUnless(NODE, 'Node required')
+@unittest.skipUnless(shutil.which('pwsh') and os.name != 'nt', 'needs PowerShell, and programs that are shell scripts')
+class PythonTests(unittest.TestCase):
+    def test_the_first_python_that_is_one_counts(self):
+        # Windows' own python.exe comes first on the PATH and only opens the Microsoft Store
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        places = []
+        for place, name, body in (('store', 'python', 'exit 49'), ('old', 'python', 'echo 2'), ('real', 'python', 'echo 3'), ('last', 'python3', 'echo 3')):
+            (root / place).mkdir()
+            (root / place / name).write_text(f'#!/bin/sh\n{body}\n')
+            (root / place / name).chmod(0o755)
+            places.append(str(root / place))
+        def found(path):
+            script = f". '{HELPER / 'GlobalBank-Windows.ps1'}'\n$env:PATH = '{path}'\n$found = Get-GBPython\nif ($found) {{ $found.exe }} else {{ 'none' }}"
+            result = subprocess.run([shutil.which('pwsh'), '-NoProfile', '-NonInteractive', '-Command', script], capture_output=True, text=True, timeout=60)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            return result.stdout.strip()
+        self.assertEqual(found(os.pathsep.join(places)), str(root / 'real/python'))
+        self.assertEqual(found(os.pathsep.join(places[:2] + places[3:])), str(root / 'last/python3'))
+        self.assertEqual(found(os.pathsep.join(places[:2])), 'none')
+
+
 class CascadeExtensionTests(unittest.TestCase):
     def run_js(self, source):
-        result = subprocess.run([NODE, '-e', source, str(EXTENSION)], capture_output=True, text=True, timeout=30)
+        result = subprocess.run([NODE, '-e', to_the_end(source), str(EXTENSION)], capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_background_gates_cascade_and_keeps_it_off_the_clock(self):
@@ -145,7 +171,7 @@ for (const file of ['control.js', 'popup.js']) {
   assert.deepEqual(cascadeSuggest(2160), {width:1701, height:1227}, file);
 }
 '''
-        result = subprocess.run([NODE, '-e', source, str(EXTENSION)], capture_output=True, text=True, timeout=30)
+        result = subprocess.run([NODE, '-e', to_the_end(source), str(EXTENSION)], capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 

@@ -240,17 +240,20 @@ const GBAddons = (() => {
           button(`Switch to ${MAIL_NAMES[use]}`, () => switchMail(use), {className: 'gb-button--sm'})) : [
           el('span', {className: 'hint', textContent: 'Update the hub to switch between them here.'})]));
     }
-    // The install window writes how it went; the page asks until it's done.
-    function watchJob() {
+    // The install window writes how it went; the page asks until it's done. Without its end it goes on asking for a
+    // minute: Windows' permission prompt may have been open for longer than a job may take to start, and while Global
+    // Bank itself is replaced nobody answers.
+    function watchJob(seen = Date.now(), ran = false) {
       clearTimeout(polling);
       polling = setTimeout(async () => {
-        try {
-          await load();
-          const job = list.job;
-          const age = job ? Date.now() - new Date(job.startedAt).getTime() : Infinity;
-          if (job && (job.state === 'running' || (job.state === 'starting' && age < 60000))) { watchJob(); return; }
-          if (job?.state === 'done') { toast(job.text || 'Installed.'); check = null; await checkNow(); }
-        } catch (error) { problem(error); }
+        let state = '', trouble = null;
+        try { state = (await load()).job?.state; } catch (error) { trouble = error; }
+        if (state === 'running') { watchJob(Date.now(), true); return; }
+        if (state === 'done') { toast(list.job.text || 'Installed.'); check = null; await checkNow(); return; }
+        const over = state === 'failed' || (state === 'stopped' && ran);
+        if (!over && Date.now() - seen < 60000) watchJob(seen, ran);
+        else if (trouble) problem(trouble);
+        else say('');
       }, 2500);
     }
     async function act(type, row, where, name) {

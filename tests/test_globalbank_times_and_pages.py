@@ -12,6 +12,8 @@ import subprocess
 import unittest
 import uuid
 
+from node_script import to_the_end
+
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / 'Interface/AddOns/CherrysKit/GlobalBank/Helper'
 EXTENSION = HELPER / 'ChromeExtension'
@@ -26,7 +28,7 @@ def quote(path):
 @unittest.skipUnless(NODE, 'Node required')
 class PageAddressTests(unittest.TestCase):
     def run_js(self, source):
-        result = subprocess.run([NODE, '-e', source, str(EXTENSION)], capture_output=True, text=True, timeout=30)
+        result = subprocess.run([NODE, '-e', to_the_end(source), str(EXTENSION)], capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_the_page_is_answered_on_any_of_its_tabs(self):

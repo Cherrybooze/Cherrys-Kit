@@ -136,6 +136,13 @@ function Read-AddonsMailbox($paths) {
     return ''
 }
 
+# Puts a finished file in another's place, so whoever reads it finds the old one or the new one. GlobalBank-Bridge.ps1 has
+# the same for the helper; this script also runs on its own, from a temporary folder.
+function Move-AddonsFile([string]$from, [string]$to) {
+    if ([IO.File]::Exists($to)) { try { [IO.File]::Replace($from, $to, [NullString]::Value); return } catch { } }
+    Move-Item -LiteralPath $from -Destination $to -Force
+}
+
 function Write-AddonsMailbox($paths, [string]$choice) {
     $choice = @($script:AddonsMailboxChoices | Where-Object { $_ -eq $choice })[0]
     if (-not $choice) { throw 'Invalid mailbox choice.' }
@@ -149,7 +156,7 @@ function Write-AddonsMailbox($paths, [string]$choice) {
     if (-not $found) { $lines += 'Mailbox = "' + $choice + '"' }
     $tmp = "$path.$PID.tmp"
     [IO.File]::WriteAllText($tmp, (($lines -join "`r`n") + "`r`n"), [Text.Encoding]::ASCII)
-    Move-Item -LiteralPath $tmp -Destination $path -Force
+    Move-AddonsFile $tmp $path
 }
 
 function Get-AddonsMailbox($paths) {
@@ -249,7 +256,7 @@ function Write-AddonsStatus($paths, [hashtable]$status) {
     $path = Join-Path $paths.data $script:AddonsStatusName
     $tmp = "$path.$PID.tmp"
     [IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject $status -Depth 6 -Compress), (New-Object Text.UTF8Encoding($false)))
-    Move-Item -LiteralPath $tmp -Destination $path -Force
+    Move-AddonsFile $tmp $path
 }
 
 function Test-AddonsGameRunning($paths) {
@@ -670,6 +677,7 @@ function Invoke-AddonsInstallWindow([string]$names, [string]$addons, [string]$of
             $status.state = 'done'
             $status.done = @($items | ForEach-Object { @{ package = [string]$_.package.package; title = $_.title; from = $_.from; to = $_.to } })
             $status.text = 'Installed: ' + (@($items | ForEach-Object { $_.title + ' ' + $_.to }) -join ', ') + '. Reload the UI in game (or start it) to load them.'
+            if (@($items | Where-Object { $_.folder -eq 'GlobalBank' }).Count -gt 0) { $status.text += ' This page came with Global Bank too: click the extension''s button in Chrome, then Reload extension.' }
             Write-Good $status.text
         }
         # A switch: the folders the new addon replaces leave Interface\AddOns only now it is in place.

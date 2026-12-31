@@ -148,32 +148,70 @@ const GBIcons = (() => {
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     return bytes;
   }
-  // Fetches what isn't cached yet, a batch at a time, and calls show(name, url) for each icon as it arrives.
+  // Names the archive has no picture for that shows here. Each look for one goes through the whole archive, so a name is
+  // looked for once while the page is open.
+  const without = new Set();
+  // Names being looked for: {tell: everyone who wants to know, look: the look itself, url: once it's there}. A page drawn
+  // again meanwhile waits for that look.
+  const coming = new Map();
   let loads = 0;
-  async function load(names, send, show) {
+  // Fetches what isn't cached yet, a batch at a time, and calls show(name, url) for each icon as it arrives.
+  function load(names, send, show) {
+    const own = [], looks = new Set();
+    for (const name of new Set(names)) {
+      if (!name || without.has(name)) continue;
+      const known = coming.get(name);
+      if (known?.url) show(name, known.url);
+      else if (known) {
+        known.tell.push(show);
+        looks.add(known.look);
+      } else {
+        coming.set(name, {tell: [show], look: null, url: ''});
+        own.push(name);
+      }
+    }
+    if (own.length) {
+      const look = fetchIcons(own, send).finally(() => { for (const name of own) coming.delete(name); });
+      for (const name of own) coming.get(name).look = look;
+      looks.add(look);
+    }
+    return Promise.all(looks);
+  }
+  function arrived(name, url) {
+    const wanted = coming.get(name);
+    wanted.url = url;
+    for (const show of wanted.tell) show(name, url);
+  }
+  async function fetchIcons(names, send) {
     const number = ++loads;
-    const unique = [...new Set(names.filter(Boolean))];
-    const keys = unique.map(name => CACHE + name.toLowerCase());
+    const keys = names.map(name => CACHE + name.toLowerCase());
     await moveOldCache();
     const cached = await readCached(keys).catch(() => ({}));
     const missing = [];
-    unique.forEach((name, i) => {
-      if (cached[keys[i]]) show(name, cached[keys[i]]);
+    names.forEach((name, i) => {
+      if (cached[keys[i]]) arrived(name, cached[keys[i]]);
       else missing.push(name);
     });
     while (missing.length) {
       const batch = missing.splice(0, BATCH);
       const response = await send({type: 'bank-icons', names: batch, load: number, last: !missing.length});
-      if (Array.isArray(response.later)) missing.push(...response.later);
-      const store = {};
-      for (const [name, data] of Object.entries(response.icons || {})) {
+      // There's no local host, and no game folder is chosen: that can still come
+      if (response.noArchive) return;
+      const found = Object.entries(response.icons || {});
+      // What didn't fit into this answer. When nothing did, each of them is too big for any.
+      const later = new Set(found.length && Array.isArray(response.later) ? response.later : []);
+      missing.push(...later);
+      const store = {}, shown = new Set();
+      for (const [name, data] of found) {
         // The local host sends base64, folders.js the bytes themselves.
         const picture = decode(typeof data === 'string' ? fromBase64(data) : data);
         if (!picture) continue;
         const url = toDataUrl(picture);
         store[CACHE + name.toLowerCase()] = url;
-        show(name, url);
+        shown.add(name);
+        arrived(name, url);
       }
+      for (const name of batch) if (!shown.has(name) && !later.has(name)) without.add(name);
       // A cache that can't be written only means icons are read again next time.
       await writeCached(store).catch(() => {});
     }

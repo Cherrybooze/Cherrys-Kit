@@ -206,7 +206,14 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id === chrome.runtime.id && !!sender.tab && message?.type === 'depot-items' && validDepot(sender.url || '')) {
     const depot = cleanDepot(message);
     if (!depot) return;
-    chrome.storage.local.set({depot}).then(() => reply({ok:true}), error => reply({ok:false,error:String(error)}));
+    // An empty list on a page that shows no login, such as an expired link, doesn't empty the depot seen last. The
+    // page's layout is still kept, for Copy page layout.
+    const keep = async () => {
+      if (depot.items.length || depot.server) return depot;
+      const {depot: seen} = await chrome.storage.local.get('depot');
+      return seen?.items?.length ? {...seen, outline: depot.outline} : depot;
+    };
+    keep().then(depot => chrome.storage.local.set({depot})).then(() => reply({ok:true}), error => reply({ok:false,error:String(error)}));
     return true;
   }
   // The character transfer page and the account page: the transfers listed, the characters offered or listed, and the

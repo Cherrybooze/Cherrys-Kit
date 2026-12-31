@@ -168,14 +168,19 @@ start.addEventListener('click', async event => {
       start.disabled = false;
       start.textContent = 'Start helper';
     }
-    refreshTimer = setTimeout(poll, 30000);
+    pollLater();
   }
 });
+// One timer, also when Start was pressed while a look was on its way
+function pollLater() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(poll, 30000);
+}
 async function poll() {
   showResetTime(new Date());
   showRewardNote();
   await refresh();
-  refreshTimer = setTimeout(poll, 30000);
+  pollLater();
 }
 // Off unless the player turns it on: the daily page then clicks the reward by itself.
 const autoCollect = document.getElementById('auto-collect');

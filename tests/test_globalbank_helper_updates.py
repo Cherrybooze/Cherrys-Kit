@@ -352,6 +352,15 @@ Same (Answer 'note Same (Kadmos) old') 'Note updated for Same (Kadmos).' 'the se
 Same (Answer 'note Ann (Aynara (PvE)) (away)') 'Note updated for Ann.' 'one name only'
 Same ((Page | ForEach-Object { "$($_.name) $($_.server)=$($_.note)" }) -join ', ') 'Ann Aynara (PvE)=(away), Same Aynara (PvE)=bank (gold) twink, Same Kadmos=old' 'each its own'
 Same (Answer 'note Same (Aynara (PvE))') 'Note cleared for Same (Aynara (PvE)).' 'cleared'
+# The page leaves out what kind of server it is
+Same (Answer 'note Same (aynara) from the page') 'Note updated for Same (Aynara (PvE)).' 'the first, by the page''s name for it'
+Same (Answer 'note Same (Kadmos (PvE)) old one') 'Note updated for Same (Kadmos).' 'the second, with more than it was saved with'
+if ((Answer 'show Same (Aynara)') -notmatch '111') { throw 'show takes the page''s name for it too' }
+# Brackets that hold no server start the note's text. With a server the character isn't on, it's a mistake
+Same (Answer 'note Ann (mats) for sale') 'Note updated for Ann.' 'a note that starts with a bracket'
+Same (Answer 'note Ann (Kadmos) moved') 'No character called Ann (Kadmos). Type list to see them all.' 'not on that server'
+Same ((Page | ForEach-Object { "$($_.name) $($_.server)=$($_.note)" }) -join ', ') 'Ann Aynara (PvE)=(mats) for sale, Same Aynara (PvE)=from the page, Same Kadmos=old one' 'each its own again'
+Same (Answer 'note Same (aynara)') 'Note cleared for Same (Aynara (PvE)).' 'cleared again'
 if ((Answer 'note Same what') -notmatch '^Several characters are called Same') { throw 'Which one was not asked' }
 if ((Answer 'daily') -notmatch 'Same \(Aynara \(PvE\)\) Unknown \(no unambiguous') { throw 'No reward file yet' }
 $record = '{"name":"Same","server":"Aynara","day":4,"collectedAt":"2026-12-01T23:30:00Z"},{"name":"Same","server":"Kadmos (PvE)","day":4,"collectedAt":"2026-12-01T22:30:00Z"}'

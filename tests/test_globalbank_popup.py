@@ -14,6 +14,8 @@ import unittest
 import uuid
 import zlib
 
+from node_script import to_the_end
+
 ROOT = Path(__file__).resolve().parents[1]
 EXTENSION = ROOT / 'Interface/AddOns/CherrysKit/GlobalBank/Helper/ChromeExtension'
 NATIVE = EXTENSION.parent / 'GlobalBank-NativeHost.ps1'
@@ -25,7 +27,7 @@ SHELL = shutil.which('powershell') or shutil.which('pwsh')
 class PopupTests(unittest.TestCase):
     def run_js(self, source, zone='Europe/Helsinki'):
         env = dict(os.environ, TZ=zone)
-        result = subprocess.run([NODE, '-e', source, str(EXTENSION)], capture_output=True,
+        result = subprocess.run([NODE, '-e', to_the_end(source), str(EXTENSION)], capture_output=True,
                                 text=True, env=env, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
@@ -229,7 +231,7 @@ async function change(state, autoHelper) {
     chrome:{storage:{local:{get:async key => (typeof key === 'string' ? {[key]: stored[key]} : Object.assign({}, stored)),
       set:async values => Object.assign(stored, values)}},
       runtime:{sendMessage:async message => { sent.push(message); return {ok:true,lastCollected:null,...state}; }}},
-    setTimeout:() => 0, clearTimeout:() => {}, console});
+    setTimeout:(run, ms) => { if (ms === 3000) setImmediate(run); return 0; }, clearTimeout:() => {}, console});
   vm.runInContext(source, context);
   await flush();
   assert.equal(elements['auto-helper'].checked, autoHelper);   // Restored from storage.
@@ -1107,6 +1109,12 @@ assert.equal(ports[7].closed, true);
 part(4, 4);
 assert.deepEqual([ports.length, plain(ports[8].posted)], [9, [{type:'bank-data',offset:4}]]);
 
+// Two loads of one file at a time: each keeps to its own version of it
+part(0, 5); part(0, 6);
+assert.equal(ports.length, 11);
+ports[9].answer({ok:true,json:'abcd',total:4,bridge:7}); ports[10].answer({ok:true,json:'efgh',total:4,bridge:7});
+ports.splice(9);
+
 // Icons, some at a time, until the page says which are the last; a page that doesn't say has one question each
 const names = ['interface/icons/x'], icons = {ok:true,icons:{},later:[],bridge:7};
 ask({type:'bank-icons',names,load:1,last:false}); ports[9].answer(icons);
@@ -1124,6 +1132,9 @@ assert.equal(ports[11].closed, false);
 ports[11].answer(icons);
 wait();
 assert.equal(ports[11].closed, true);
+// Nobody asks for the rest after an error
+ask({type:'bank-icons',names,load:3,last:false}); ports[12].answer({ok:false,error:'The game\'s interface.fdb was not found.',bridge:7});
+assert.equal(ports[12].closed, true);
 ''')
 
     def test_background_stamps_the_clock_when_chrome_starts_or_the_extension_loads(self):
@@ -1704,6 +1715,39 @@ const geared = bank.statEffects([{stats: ['Keeper'], stone: false, tip: [['', 'S
 assert.deepEqual([...geared.effects.get('Keeper')], ['+442 Stamina']);
 """)
 
+    def test_sent_mail_without_a_time_went_before_the_next_one(self):
+        # The game doesn't always know the time, so the addon keeps such mail with 0
+        self.run_js(r"""
+const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm'), path = require('node:path');
+const context = vm.createContext({console, Intl});
+for (const [file, name] of [['roster.js', 'GBRoster'], ['mail.js', 'GBMail']]) vm.runInContext(fs.readFileSync(path.join(process.argv[1], file), 'utf8') + `;this.${name} = ${name};`, context);
+const now = 1800000000, read = now - 3600, two = value => String(value).padStart(2, '0');
+const stamp = time => { const at = new Date(time * 1000); return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}`; };
+const mail = (subject, at) => ({at, to: 'Bank', subject, gold: 10, diamonds: 0, cod: 0, items: ''});
+// The mails Bank waits for that Alt sent, with when each runs out, when Alt was saved then
+function waiting(saved, ...sent) {
+  const people = [{name: 'Bank', server: 'Aynara', mail: {read, inbox: [], sent: []}}, {name: 'Alt', server: 'Aynara', saved, mail: {read: 0, inbox: null, sent}}];
+  context.GBRoster.prepare(people, null, null);
+  const box = context.GBMail.mailboxes(people, now).get(people[0].key);
+  assert.equal(box.gold, box.waiting.length * 10);
+  return box.waiting.map(item => item.subject + ':' + item.expires).join(' ');
+}
+const month = 30 * 86400;
+// Before one that went before the mailbox was open: it was in there. After it, only the save says when it went at the latest
+assert.equal(waiting(stamp(now - 600), mail('A', 0), mail('B', read - 60), mail('C', 0), mail('D', read + 60), mail('E', 0)), `D:${read + 60 + month} C:0 E:0`);
+assert.equal(waiting(stamp(read - 600), mail('A', 0), mail('B', 0)), '');
+assert.equal(waiting(stamp(now - 600), mail('A', 0)), 'A:0');
+// Two that know no time, and a sender whose save has none either
+assert.equal(waiting('', mail('A', 0), mail('B', 0)), 'A:0 B:0');
+assert.equal(waiting(undefined, mail('A', 0), mail('B', read - 1)), '');
+// Sent back after 30 days, and that long ago at least
+const people = [{name: 'Bank', server: 'Aynara', mail: null}, {name: 'Alt', server: 'Aynara', saved: stamp(now - month - 600), mail: {read: 0, inbox: null, sent: [mail('A', 0)]}}];
+context.GBRoster.prepare(people, null, null);
+assert.equal(context.GBMail.mailboxes(people, now).get(people[0].key).count, 0);
+people[1].saved = stamp(now - month + 600);
+assert.equal(context.GBMail.mailboxes(people, now).get(people[0].key).count, 1);
+""")
+
     def test_mailboxes_sent_mail_and_the_gold_overview_regions(self):
         self.run_js(r"""
 const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm'), path = require('node:path');
@@ -1745,6 +1789,10 @@ const sent = mail.sentLog(people);
 assert.deepEqual([...sent.map(m => m.subject)], ['Away', 'Since', 'Before', 'Too old']);
 assert.equal(sent[1].toKey, people[0].key);
 assert.equal(sent[0].toKey, '');
+// Only as many as are asked for, the newest, and all there is about each
+assert.deepEqual(JSON.parse(JSON.stringify(mail.sentLog(people, 2))), JSON.parse(JSON.stringify(sent.slice(0, 2))));
+assert.deepEqual({...sent[1], list: sent[1].list.length}, {at: now - 60, from: 'Alt', fromKey: people[1].key, to: 'bank', toKey: people[0].key, subject: 'Since', gold: 250000, diamonds: 0, cod: 0,
+  items: 'Herb x3', list: 1, send: '', order: 1});
 // Sends: the mails that went together. A send number says so; older mail goes by name and time.
 const sender = {name: 'Mass', server: 'Aynara', mail: {read: 0, inbox: null, sent: [
   {at: 0, to: 'Zuu', subject: 'Mana Stone Tier 6', gold: 0, diamonds: 0, cod: 0, items: 'Mana Stone Tier 6'},
@@ -2054,6 +2102,29 @@ class NativeStatusTests(unittest.TestCase):
         self.assertEqual(base64.b64decode(response['icons']['/interface/Icons/A']), head + plain)
         self.assertEqual(base64.b64decode(response['icons']['interface/icons/raw']), head + plain)
 
+    def test_a_picture_too_big_for_any_message_is_left_out(self):
+        head = struct.pack('<IIII', 4, 400, 400, 1)
+        small = struct.pack('<IIII', 4, 1, 1, 1)
+        big = bytes(400 * 400 * 4)
+        self.fdb([('interface\\icons\\big.dds', 3, head, zlib.compress(big)), ('interface\\icons\\a.dds', 0, small, bytes(4))])
+        response = self.send({'type':'bank-icons','names':['interface/icons/big', 'interface/icons/a']})
+        self.assertEqual((response['ok'], set(response['icons']), response['later']), (True, {'interface/icons/a'}, []))
+
+    def test_an_accounts_file_that_cannot_be_deleted_says_so(self):
+        accounts = self.data / 'GameforgeAccounts.json'
+        accounts.write_text('{}')
+        self.assertTrue(self.send({'type':'gf-delete'})['ok'])
+        self.assertFalse(accounts.exists())
+        # There's none to delete
+        self.assertTrue(self.send({'type':'gf-delete'})['ok'])
+        # A folder by that name can't be deleted as a file, like one another program has open on Windows
+        accounts.mkdir()
+        (accounts / 'x').write_text('')
+        response = self.send({'type':'gf-delete'})
+        self.assertFalse(response['ok'])
+        self.assertTrue(response['error'])
+        self.assertTrue(accounts.exists())
+
     def test_bank_data_returns_the_character_file(self):
         self.assertIsNone(self.send({'type':'bank-data'})['json'])
         (self.data / 'GlobalBank.json').write_text(json.dumps({'characters':[{'name':'Fixture'}]}))
@@ -2069,14 +2140,22 @@ class NativeStatusTests(unittest.TestCase):
         first = ask({'type':'bank-data','offset':0})
         self.assertEqual((first['json'], first['total'], first['bridge']), ('ä' * 299999, 700001, 7))
         bank.write_text('a new version', encoding='utf-8')
-        self.assertEqual(ask({'type':'bank-data','offset':299999})['json'], '\U0001f43e' + 'ö' * 299998)
+        os.utime(bank, (1800000000, 1800000000))
+        second = ask({'type':'bank-data','offset':299999})
+        self.assertEqual((second['json'], second['written']), ('\U0001f43e' + 'ö' * 299998, first['written']))
         # A question that can't be answered only answers for itself
         self.assertFalse(ask({'type':'bank-data','offset':700002})['ok'])
         self.assertFalse(ask({'type':'helper-status'})['ok'])
         self.assertEqual(ask({'type':'gf-load'})['json'], 'the accounts')
         self.assertEqual(ask({'type':'bank-data','offset':599999})['json'], 'ö' * 100002)
         self.assertEqual(ask({'type':'bank-data','offset':700001})['json'], '')
-        self.assertEqual(ask({'type':'bank-data','offset':0}), {'ok':True,'json':'a new version','total':13,'bridge':7})
+        # A file written over with one just as long is told apart by when that was
+        renewed = ask({'type':'bank-data','offset':0})
+        self.assertNotEqual(renewed['written'], first['written'])
+        self.assertEqual(renewed, {'ok':True,'json':'a new version','total':13,'bridge':7,'written':renewed['written']})
+        self.assertEqual(ask({'type':'bank-data','offset':0}), renewed)
+        os.utime(bank, (1800000001, 1800000001))
+        self.assertNotIn(ask({'type':'bank-data','offset':0})['written'], (first['written'], renewed['written']))
         bank.unlink()
         self.assertEqual(ask({'type':'bank-data','offset':0}), {'ok':True,'json':None,'total':0,'bridge':7})
         host.stdin.close()
@@ -2095,9 +2174,19 @@ class NativeStatusTests(unittest.TestCase):
         shown = lambda answer: {name: base64.b64decode(data)[16] for name, data in answer['icons'].items()}
         # c lies behind a and b, so those were met on the way; then d, which nobody read yet
         self.assertEqual(shown(ask({'type':'bank-icons','names':['interface/icons/c']})), {'interface/icons/c': 2})
+        # Neither is read twice, nor d before it's wanted: other names in the file from here on show that
+        file = self.root / 'fdb/interface.fdb'
+        names_now = file.read_bytes()
+        for old, new in ((b'icons\\a.dds', b'icons\\y.dds'), (b'icons\\d.dds', b'icons\\e.dds')):
+            self.assertEqual(names_now.count(old), 1)
+            names_now = names_now.replace(old, new)
+        with file.open('r+b') as same:
+            same.write(names_now)
+        self.assertEqual(shown(ask({'type':'bank-icons','names':['interface/icons/a']})), {'interface/icons/a': 0})
+        self.assertEqual(shown(ask({'type':'bank-icons','names':['interface/icons/e']})), {'interface/icons/e': 3})
         # The game writes the same icon in capitals too: each way it was asked for gets its answer
-        self.assertEqual(shown(ask({'type':'bank-icons','names':['Interface/Icons/A', 'interface/icons/a', 'interface/icons/none', 'interface/icons/d', 'interface/icons/c']})),
-                         {'Interface/Icons/A': 0, 'interface/icons/a': 0, 'interface/icons/d': 3, 'interface/icons/c': 2})
+        self.assertEqual(shown(ask({'type':'bank-icons','names':['Interface/Icons/A', 'interface/icons/a', 'interface/icons/none', 'interface/icons/e', 'interface/icons/c']})),
+                         {'Interface/Icons/A': 0, 'interface/icons/a': 0, 'interface/icons/e': 3, 'interface/icons/c': 2})
         self.assertEqual(shown(ask({'type':'bank-icons','names':['interface/icons/none', 'interface/icons/b', 'interface/other/x']})), {'interface/icons/b': 1})
         host.stdin.close()
         self.assertEqual(host.wait(20), 0)

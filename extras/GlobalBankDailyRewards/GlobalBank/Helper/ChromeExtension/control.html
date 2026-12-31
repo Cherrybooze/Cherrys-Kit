@@ -330,7 +330,7 @@
       </section>
       <section id="gf-need-key" class="panel" aria-labelledby="key-title" hidden>
         <h2 id="key-title">Enter your encryption key</h2>
-        <p class="hint">There's an encrypted accounts file, but this Chrome doesn't have its key. Paste the key you copied on your old PC. Your password opens them after that.</p>
+        <p class="hint">The encrypted accounts file opens with your password and the key it was made with. Paste the key you copied on your old PC. Your password opens them after that.</p>
         <form id="gf-key-form" class="command" autocomplete="off">
           <input id="gf-key-input" maxlength="100" placeholder="Encryption key" autocomplete="off" aria-label="Encryption key">
           <button type="submit" class="gb-button--primary">Use this key</button>
@@ -342,6 +342,7 @@
         <span class="ico" data-ui-icon="lock"></span>
         <p>Your Gameforge accounts are locked. Your items, gold and characters don't need them.</p>
         <button id="gf-open-unlock" type="button" class="gb-button--primary">Unlock accounts</button>
+        <button id="gf-other-key" type="button" class="gb-button--ghost" title="For an accounts file from another PC, or when the key entered here was another file's">Enter another encryption key</button>
       </section>
       <div id="gf-open" hidden>
       <section class="panel" aria-labelledby="accounts-title">
@@ -386,6 +387,7 @@
         </div>
         <form id="gf-change" class="command" autocomplete="off">
           <input id="gf-change-password" type="password" placeholder="New password" autocomplete="new-password" aria-label="New password">
+          <input id="gf-change-again" type="password" placeholder="The same again" autocomplete="new-password" aria-label="The same password again">
           <button type="submit">Change password</button>
         </form>
         <p id="gf-move-status" class="hint" role="status"></p>
@@ -476,9 +478,10 @@
 
     <div id="tab-macros" class="tab-panel" hidden>
       <h1 class="page-title" id="macros-title">Macros</h1>
-      <details class="help-note"><summary>How this works</summary><p class="hint">Every macro your characters have, read from their save folders, so no character needs to log in. Group them, search them, and write new ones. In game, the Import button in the macro window (<code>/emi</code>) brings in any of them with no need to close anything. Changing a character's own macros from here needs the game closed, and keeps a copy of the file it replaces.</p></details>
+      <details class="help-note"><summary>How this works</summary><p class="hint">Every macro your characters have, read from their save folders, so no character needs to log in. Group them, search them, and write new ones. In game, the Import button in the macro window (<code>/emi</code>) brings in any of them with no need to close anything. Changing a character's own macros from here needs the game closed, and keeps a copy of the file it replaces. A character that keeps its interface settings on the game's server (an option in the game) gets its macros from there, so changes made here don't reach it.</p></details>
       <p id="macro-summary" class="hint"></p>
       <p id="macro-status" class="hint" role="status"></p>
+      <div id="macro-trouble" class="settings-warning" role="alert"></div>
       <div class="macro-layout">
         <section class="panel macro-library" aria-label="Macro library">
           <h2>Library</h2>
@@ -522,6 +525,7 @@
         <div class="filter-row">
           <label class="filter-select">Saved for <select id="settings-who"><option value="">Shared by all characters</option></select></label>
           <label class="bank-check"><input id="settings-kit" type="checkbox" checked> Only Cherry's Kit addons</label>
+          <button id="settings-refresh" type="button" class="gb-button--sm">Read the save files again</button>
         </div>
         <p id="settings-times" class="hint"></p>
         <p id="settings-warning" class="settings-warning" role="alert"></p>

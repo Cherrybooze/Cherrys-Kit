@@ -589,12 +589,17 @@ function Show-Daily {
 function Set-HelperNote([string]$argsText) {
     $argsText = $argsText.Trim()
     # Name, or Name (Server); a server can have brackets of its own: Aynara (PvE)
-    $target = [regex]::Match($argsText, '^(\S+ \((?:[^()]|\([^()]*\))*\))(?:\s+(.*))?$')
-    if (-not $target.Success) { $target = [regex]::Match($argsText, '^(\S+)(?:\s+(.*))?$') }
+    $target = [regex]::Match($argsText, '^(\S+ \(((?:[^()]|\([^()]*\))*)\))(?:\s+(?<text>.*))?$')
+    # Brackets that hold no server anyone is on start the note's text: Ann (mats) for sale
+    if ($target.Success) {
+        $server = Get-GBServerKey $target.Groups[2].Value
+        if (@($script:Chars | Where-Object { $_.Server -and (Get-GBServerKey $_.Server) -ceq $server }).Count -eq 0) { $target = [regex]::Match('', 'x') }
+    }
+    if (-not $target.Success) { $target = [regex]::Match($argsText, '^(\S+)(?:\s+(?<text>.*))?$') }
     if (-not $target.Success) { Add-GBError 'usage' 'Use note <name> <text>; omit text to clear the note.' 'note <name> [text]'; return }
     $c = Get-OneCharacter $target.Groups[1].Value 'note <name> [text]'
     if (-not $c) { return }
-    $text = $target.Groups[2].Value.Trim()
+    $text = $target.Groups['text'].Value.Trim()
     if ($text -match '[\x00-\x1f"~`|\\]' -or [Text.Encoding]::UTF8.GetByteCount($text) -gt 80) { Add-GBError 'invalid' 'Notes must be at most 80 UTF-8 bytes and cannot contain quotes, backslashes, |, ~ or backticks.'; return }
     if (-not (Test-Path -LiteralPath $out)) { Add-GBError 'failed' 'Update the character database first.'; return }
     $notes = Read-GBDatabaseNotes $out

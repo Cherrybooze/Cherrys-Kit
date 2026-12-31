@@ -216,7 +216,8 @@ try {
         . (Join-Path $PSScriptRoot 'GlobalBank-Control.ps1')
         $data = Get-HelperDataDirectory
         if ($message.type -eq 'gf-save') { Save-ControlAccountsFile $data ([string]$message.text) }
-        else { Remove-Item -LiteralPath (Join-Path $data 'GameforgeAccounts.json') -Force -ErrorAction SilentlyContinue }
+        # One that's in use fails, so that the page can say it's still there
+        else { [IO.File]::Delete((Join-Path $data 'GameforgeAccounts.json')) }
         Send-Response @{ok=$true}
         exit 0
     }

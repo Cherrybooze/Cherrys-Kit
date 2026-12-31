@@ -126,12 +126,20 @@ function Read-ControlText([string]$path) {
 }
 
 # The character file, for the Bank tab. It's read for the first part and kept for the others, so while one connection
-# asks for them, they are all from the same version of it.
+# asks for them, they are all from the same version of it. written: when it was, which tells the page that it's another
+# one. Taken before the text: a file swapped in between only makes the page read it once more.
 $script:ControlBankText = $null
+$script:ControlBankWritten = ''
 function Get-ControlBankFile([string]$dataDirectory, [int]$offset = 0) {
-    if ($offset -eq 0 -or $null -eq $script:ControlBankText) { $script:ControlBankText = Read-ControlText (Join-Path $dataDirectory 'GlobalBank.json') }
+    $path = Join-Path $dataDirectory 'GlobalBank.json'
+    if ($offset -eq 0 -or $null -eq $script:ControlBankText) {
+        $script:ControlBankWritten = [string][System.IO.File]::GetLastWriteTimeUtc($path).Ticks
+        $script:ControlBankText = Read-ControlText $path
+    }
     if ($null -eq $script:ControlBankText) { return @{json=$null;total=0} }
-    return Get-ControlPart $script:ControlBankText $offset
+    $part = Get-ControlPart $script:ControlBankText $offset
+    $part.written = $script:ControlBankWritten
+    return $part
 }
 
 # The encrypted Gameforge accounts file. This only ever sees what the page has already encrypted: nothing here can
@@ -144,10 +152,7 @@ function Save-ControlAccountsFile([string]$dataDirectory, [string]$text) {
         [string]$file.data -cnotmatch '^[A-Za-z0-9+/]+={0,2}$' -or [string]$file.iv -cnotmatch '^[A-Za-z0-9+/]+={0,2}$' -or [string]$file.salt -cnotmatch '^[A-Za-z0-9+/]+={0,2}$') {
         throw 'That is not an encrypted accounts file.'
     }
-    $path = Join-Path $dataDirectory 'GameforgeAccounts.json'
-    $tmp = "$path.tmp"
-    [IO.File]::WriteAllText($tmp, $text, (New-Object Text.UTF8Encoding($false)))
-    Move-Item -LiteralPath $tmp -Destination $path -Force
+    Write-GBAtomicText (Join-Path $dataDirectory 'GameforgeAccounts.json') $text
 }
 $script:ControlAccountsText = $null
 function Get-ControlAccountsFile([string]$dataDirectory, [int]$offset = 0) {
@@ -226,8 +231,9 @@ function Get-ControlIcons([string]$interfaceDirectory, $names) {
             $source.Dispose()
             if ($at -lt $plain.Length) { continue }
             $bytes = $plain
-            # Chrome takes at most 1 MB in a message; the page asks again for the rest.
+            # Chrome takes at most 1 MB in a message; the page asks again for the rest. One too big for any message is left out.
             $encoded = [Convert]::ToBase64String($bytes)
+            if ($encoded.Length -gt 800000) { continue }
             foreach ($original in $wanted[$entry]) {
                 if ($total + $encoded.Length -gt 800000) { $later.Add($original); continue }
                 $total += $encoded.Length

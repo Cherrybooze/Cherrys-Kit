@@ -356,7 +356,7 @@ function Save-Exclusions($names) {
     $doc = @{schemaVersion = 1; names = @($names.Keys | Sort-Object)}
     $tmp = "$excludedPath.tmp"
     [IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject $doc -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
-    Move-Item -LiteralPath $tmp -Destination $excludedPath -Force -ErrorAction Stop
+    Move-GBFile $tmp $excludedPath
 }
 
 function Is-Excluded([string]$name) { return $script:Excluded.ContainsKey($name) }

@@ -40,30 +40,31 @@
   const start = byId('start-helper');
   const stopButton = byId('stop-helper');
   let starting = false;
+  // How many buttons are starting or stopping the helper right now. They say how it goes themselves.
+  let changing = 0;
   async function send(message) {
     const response = await chrome.runtime.sendMessage(message);
     if (!response?.ok) throw new Error(response?.error || 'No response from the local bridge.');
     return response;
   }
+  // Asks the local host how the helper is, and shows it. Null when nothing answers. This starts a process, so it's for a
+  // button and for what the Terminal's feed can't say: that one tells every few seconds.
   async function checkHelper() {
+    let info;
     try {
-      const response = await send({type:'helper-status'});
-      status.textContent = response.running ? 'Helper is running.' : 'Helper is not running.';
-      start.disabled = !!response.running || starting;
-      start.hidden = !!response.running;
-      stopButton.hidden = !response.running;
-      return !!response.running;
+      info = await send({type:'helper-info'});
     } catch (error) {
-      status.textContent = 'Cannot reach the local bridge. Run Install Chrome extension.bat in the installed GlobalBank Helper folder. ' + String(error.message || error);
-      start.disabled = true;
-      stopButton.hidden = true;
-      return false;
+      await showNoHost(error);
+      return null;
     }
+    showHelperInfo(info);
+    return info;
   }
   byId('check-helper').addEventListener('click', checkHelper);
   async function startHelper() {
     if (starting) return;
     starting = true;
+    changing++;
     start.disabled = true;
     status.textContent = 'Starting the helper…';
     let running = false;
@@ -71,7 +72,7 @@
       await send({type:'helper-start'});
       for (let i = 0; i < 10 && !running; i++) {
         if (i) await new Promise(resolve => setTimeout(resolve, 500));
-        running = await checkHelper();
+        running = !!(await checkHelper())?.running;
       }
       if (!running) status.textContent = 'The helper did not report ready. Check its window, then try again.';
     } catch (error) {
@@ -79,7 +80,7 @@
     } finally {
       starting = false;
       start.disabled = running;
-      refreshStatus();
+      changing--;
     }
   }
   start.addEventListener('click', event => { if (event.isTrusted) startHelper(); });
@@ -87,17 +88,20 @@
   stopButton.addEventListener('click', async event => {
     if (!event.isTrusted) return;
     stopButton.disabled = true;
+    changing++;
     status.textContent = 'Stopping the helper\u2026';
+    let problem = '';
     try {
       autoHelper.checked = false;
       await chrome.storage.local.set({autoHelper: false});
       await send({type:'helper-stop'});
     } catch (error) {
-      status.textContent = 'Could not stop the helper: ' + String(error.message || error);
+      problem = 'Could not stop the helper: ' + String(error.message || error);
     } finally {
       stopButton.disabled = false;
       await checkHelper();
-      refreshStatus();
+      if (problem) status.textContent = problem;
+      changing--;
     }
   });
   // Pages. Only the open one is drawn; one whose data changed while hidden is drawn when you open it.
@@ -960,6 +964,8 @@
       markSelected();
       accounts.showSelected();
       if (currentTab === 'servers') renderServerPick();
+      // Its list can hold only the selected characters' macros
+      if (currentTab === 'macros') backups.redrawMacros();
     }
   });
   GBRoster.attach(roster, byId('char-tooltip'), {
@@ -1364,7 +1370,11 @@
     pages.onmessage = event => {
       if (event.data === 'here?') pages.postMessage('here');
       if (event.data === 'here' || event.data === 'here?') byId('page-twice').hidden = false;
-      if (event.data === 'gone') byId('page-twice').hidden = true;
+      // Another one may still be open: it answers
+      if (event.data === 'gone') {
+        byId('page-twice').hidden = true;
+        pages.postMessage('here?');
+      }
     };
     pages.postMessage('here?');
     window.addEventListener('pagehide', () => pages.postMessage('gone'));
@@ -1414,8 +1424,8 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (changes.depot) { depot = changes.depot.newValue || null; renderDepot(); }
-    if (changes.autoHelper) { autoHelper.checked = !!changes.autoHelper.newValue; refreshStatus(); }
-    if (changes.showTerminal) { showTerminal.checked = !!changes.showTerminal.newValue; refreshStatus(); }
+    if (changes.autoHelper) autoHelper.checked = !!changes.autoHelper.newValue;
+    if (changes.showTerminal) showTerminal.checked = !!changes.showTerminal.newValue;
     transfers.stored(changes);
     // The site showed an account with its characters: their RoM account's name, and Gameforge links
     if (changes[GBRoster.SITE_STORE]) {
@@ -1434,24 +1444,43 @@
     byId('connection-dot').dataset.state = state;
     byId('connection-dot').title = text;
   }
-  async function refreshStatus() {
-    try {
-      const info = await send({type:'helper-info'});
-      if (info.stopping) {
-        showHelperState('busy', 'Helper stopping…');
-      } else if (!info.running) {
-        showHelperState('stopped', 'Helper stopped', 'The helper is stopped. Your saved data is still readable.');
-      } else {
-        const ran = info.since ? ` · ${GBBank.formatDuration((Date.now() - Date.parse(info.since)) / 1000)}` : '';
-        const how = info.auto ? (info.hidden === false ? 'Started automatically, with its window.' : 'Started automatically, in the background.') : 'Running in its own window.';
-        showHelperState('running', `Helper running${ran}`, how);
-      }
-      // Older helper files don't say their version.
-      if ((Number(info.bridge) || 0) < 6) showHelperState('error', 'Helper files out of date', 'Its files are older than this extension: update Cherry\u2019s Kit, then run Install Chrome extension.bat again.');
-    } catch (error) {
-      if (await GBFolders.usable('saves').catch(() => null)) showHelperState('stopped', 'Reading your folders', 'The helper isn\u2019t installed on this PC. The Bank page is reading your chosen folders.');
-      else showHelperState('error', 'Helper not set up', 'Cannot reach the local bridge. Run Install Chrome extension.bat in the installed GlobalBank Helper folder, or choose your folders under Connection.');
+  // How the helper is, as the feed or the local host says it: at the top of the page and in the Connection panel
+  function showHelperInfo(info) {
+    // Older helper files don't say their version.
+    if ((Number(info.bridge) || 0) < 6) {
+      showHelperState('error', 'Helper files out of date', 'Its files are older than this extension: update Cherry\u2019s Kit, then run Install Chrome extension.bat again.');
+    } else if (info.stopping) {
+      showHelperState('busy', 'Helper stopping…');
+    } else if (!info.running) {
+      showHelperState('stopped', 'Helper stopped', 'The helper is stopped. Your saved data is still readable.');
+    } else {
+      const ran = info.since ? ` · ${GBBank.formatDuration((Date.now() - Date.parse(info.since)) / 1000)}` : '';
+      const how = info.auto ? (info.hidden === false ? 'Started automatically, with its window.' : 'Started automatically, in the background.') : 'Running in its own window.';
+      showHelperState('running', `Helper running${ran}`, how);
     }
+    status.textContent = info.running ? 'Helper is running.' : 'Helper is not running.';
+    start.disabled = !!info.running || starting;
+    start.hidden = !!info.running;
+    stopButton.hidden = !info.running;
+  }
+  async function showNoHost(error) {
+    status.textContent = 'Cannot reach the local bridge. Run Install Chrome extension.bat in the installed GlobalBank Helper folder. ' + String(error.message || error);
+    start.disabled = true;
+    stopButton.hidden = true;
+    if (await GBFolders.usable('saves').catch(() => null)) showHelperState('stopped', 'Reading your folders', 'The helper isn\u2019t installed on this PC. The Bank page is reading your chosen folders.');
+    else showHelperState('error', 'Helper not set up', 'Cannot reach the local bridge. Run Install Chrome extension.bat in the installed GlobalBank Helper folder, or choose your folders under Connection.');
+  }
+  // What the feed says, every few seconds while this page shows. It doesn't know a helper from before the bridge, or why
+  // nothing answers: the local host is asked about those, once.
+  let feedSays = '', asked = null;
+  function followHelper(info) {
+    if (changing) return;
+    const says = !info ? 'nothing' : info.running && !info.bridged ? 'an older helper' : 'how it is';
+    if (says === 'how it is') showHelperInfo(info);
+    else if (says !== feedSays) asked = checkHelper();
+    // The time it has been running goes on
+    else if (info) asked.then(older => { if (older && feedSays === says) showHelperInfo(older); });
+    feedSays = says;
   }
   const showTerminal = byId('show-terminal');
   chrome.storage.local.get('autoHelper').then(({autoHelper: on}) => { autoHelper.checked = !!on; });
@@ -1459,6 +1488,7 @@
   autoHelper.addEventListener('change', async () => {
     const on = autoHelper.checked;
     autoHelper.disabled = true;
+    changing++;
     showHelperState('busy', on ? 'Helper starting…' : 'Helper stopping…');
     try {
       await chrome.storage.local.set({autoHelper: on});
@@ -1469,13 +1499,14 @@
       bankStatus('The helper could not be changed: ' + String(error.message || error));
     } finally {
       autoHelper.disabled = false;
-      refreshStatus();
-      checkHelper();
+      await checkHelper();
+      changing--;
     }
   });
   showTerminal.addEventListener('change', async () => {
     const on = showTerminal.checked;
     showTerminal.disabled = true;
+    changing++;
     try {
       await chrome.storage.local.set({showTerminal: on});
       // A running automatic helper keeps the look it started with, so it restarts with the new one. A stopped helper
@@ -1491,11 +1522,10 @@
       bankStatus('The terminal setting could not be applied: ' + String(error.message || error));
     } finally {
       showTerminal.disabled = false;
-      refreshStatus();
+      await checkHelper();
+      changing--;
     }
   });
-  refreshStatus();
-  setInterval(refreshStatus, 30000);
   // Game windows: the local host cascades them when the button is pressed, with the choice stored here.
   const cascadeCorner = byId('cascade-corner'), cascadeFit = byId('cascade-fit');
   const cascadeMonitor = byId('cascade-monitor'), cascadeSize = byId('cascade-size'), cascadeTop = byId('cascade-top');
@@ -1587,14 +1617,14 @@
       }
       await showFolders();
       await tryReload();
-      refreshStatus();
+      checkHelper();
     });
   }
   allow.addEventListener('click', async () => {
     await GBFolders.allowAgain().catch(error => { foldersStatus.textContent = String(error.message || error); });
     await showFolders();
     await tryReload();
-    refreshStatus();
+    checkHelper();
   });
   showFolders().catch(() => {});
   // The saved region, ticks, selection and transfers first, so the first drawing already uses them
@@ -1626,7 +1656,7 @@
       const all = roster.characters();
       return all.length ? {characters: all.length, gold: all.reduce((sum, character) => sum + (Number(character.gold) || 0), 0)} : null;
     },
-    onHelper: () => refreshStatus(),
+    onHelper: followHelper,
     toast,
     startHelper,
   });
@@ -1700,11 +1730,9 @@
   });
   prev.addEventListener('click', () => { if (query && !loading) { query.pageOptions.offset = Math.max(0, query.pageOptions.offset - pageSize); showPage(); } });
   next.addEventListener('click', () => { if (query && !loading && query.pageOptions.offset + pageSize < total) { query.pageOptions.offset += pageSize; showPage(); } });
-  checkHelper();
 
   // The panels at the side, and what opens them
   function openConnection(focus) {
-    checkHelper();
     const panel = byId('connection-panel');
     if (!panel.open) panel.showModal();
     if (focus) byId(focus).focus();

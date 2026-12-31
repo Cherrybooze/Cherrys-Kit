@@ -7,18 +7,22 @@ const GBFolders = (() => {
   const HEADS_AT_ONCE = 256;
   const HEAD_BYTES = 320;
 
-  // The save files are read byte for byte. Names the game wrote as UTF-8 are decoded when they are shown.
+  // The save files are read byte for byte (Latin-1). Names the game wrote as UTF-8 are decoded here.
   function bytesToRaw(bytes) {
     const parts = [];
     for (let at = 0; at < bytes.length; at += 32768) parts.push(String.fromCharCode.apply(null, bytes.subarray(at, at + 32768)));
     return parts.join('');
   }
-  function readable(raw) {
-    if (!raw) return '';
+  const utf8 = new TextDecoder('utf-8', {fatal: true});
+  function readable(raw, otherwise = () => raw) {
+    if (!raw || !/[\x80-\xff]/.test(raw)) return raw || '';
     const bytes = new Uint8Array(raw.length);
     for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-    try { return new TextDecoder('utf-8', {fatal: true}).decode(bytes); } catch { return raw; }
+    try { return utf8.decode(bytes); } catch { return otherwise(); }
   }
+  // The same for a whole list of records at once. The separators are plain letters, so what's valid as a whole is valid in
+  // each part. Where a letter was cut in half (Global Bank before 1.6.16), only the part that has it stays as it was.
+  const readableRecords = (raw, separators) => readable(raw, () => raw.replace(new RegExp(`[^${separators}]+`, 'g'), part => readable(part)));
   function number(text) {
     const value = Number(text);
     return Number.isSafeInteger(value) ? value : 0;
@@ -36,97 +40,138 @@ const GBFolders = (() => {
     }
     return null;
   }
-    // GB1~name~class~level~gold~bagSlots~bankSlots~bankSeen~time, then C~class~level, M~key~amount~name and
-  // B/K~slot~count~id~name~icon[~1 if bound][~gear details] records,
-  // records, all joined by backticks, into the character GlobalBank.json would hold.
+  const list = text => (text ? text.split(';') : []);
+  // GB1~name~class~level~gold~bagSlots~bankSlots~bankSeen~time, then these records, all joined by backticks, into the
+  // character GlobalBank.json would hold:
+  //   C~class~level, S~server, T~class token, R~the account's characters, L~steam, M~currency~amount~name
+  //   B or K~slot~count~id~name~icon[~1 if bound][~ST~stats, or a piece of gear's details]
+  //   W~how many are worn, then E~slot~count~place~name~icon~durability~most~quality for each
   function snapshot(text, saved) {
     if (!text || !text.startsWith('GB1~')) return null;
-    const records = text.split('`');
+    const records = readableRecords(text, '~`;').split('`');
     const head = records[0].split('~');
     if (!head[1]) return null;
-    const character = {name: readable(head[1]), class: readable(head[2]), classes: [], currencies: [], level: number(head[3]), gold: number(head[4]),
-      bagSlots: number(head[5]), bankSlots: number(head[6]), bankSeen: head[7] === '1', saved, note: '', bag: [], bank: []};
+    const character = {name: head[1], class: head[2] || '', classes: [], server: '', classToken: '', roster: [], currencies: [], level: number(head[3]), gold: number(head[4]),
+      bagSlots: number(head[5]), bankSlots: number(head[6]), bankSeen: head[7] === '1', saved, note: '', dailyLogin: null, accountId: null, bag: [], bank: [], equip: null, mail: null};
     for (const record of records.slice(1)) {
       const field = record.split('~');
-      if (field[0] === 'C' && field[1] && number(field[2]) > 0) {
-        character.classes.push({name: readable(field[1]), level: number(field[2])});
-      } else if (field[0] === 'S' && field[1]) {
-        character.server = readable(field[1]);
-      } else if (field[0] === 'T' && field[1]) {
-        character.classToken = field[1];
-      } else if (field[0] === 'R' && field[1]) {
-        character.roster = field[1].split(';').map(readable);
-      } else if (field[0] === 'M' && field[1] && number(field[2]) > 0) {
-        character.currencies.push({key: field[1], amount: number(field[2]), name: readable(field[3])});
-      } else if ((field[0] === 'B' || field[0] === 'K') && field.length >= 4) {
-        (field[0] === 'B' ? character.bag : character.bank).push({slot: number(field[1]), count: Math.max(1, number(field[2])), id: field[3],
-          name: readable(field[4]), icon: field[5] || '', ...(field[6] === '1' ? {bound: true} : {}),
-          ...(field[7] === 'ST' ? {stats: field[8] ? field[8].split(';').map(readable) : []} : {}),
+      const [tag, first] = field;
+      if ((tag === 'B' || tag === 'K') && field.length >= 4) {
+        (tag === 'B' ? character.bag : character.bank).push({slot: number(first), count: Math.max(1, number(field[2])), id: field[3],
+          name: field[4] || '', icon: field[5] || '', ...(field[6] === '1' ? {bound: true} : {}),
+          ...(field.length >= 9 && field[7] === 'ST' ? {stats: list(field[8])} : {}),
           ...(field.length >= 15 ? {gear: {dura: number(field[7]), maxDura: number(field[8]), plus: number(field[9]), tier: number(field[10]), freeSlots: number(field[11]),
-            stats: field[12] ? field[12].split(';').map(readable) : [], runes: field[13] ? field[13].split(';').map(readable) : [], color: field[14]}} : {})});
-      }
+            stats: list(field[12]), runes: list(field[13]), color: field[14]}} : {})});
+      } else if (tag === 'W') character.equip ||= [];
+      else if (tag === 'E' && character.equip && field.length >= 9) {
+        character.equip.push({slot: number(first), where: field[3], count: Math.max(1, number(field[2])), name: field[4], icon: field[5],
+          dura: number(field[6]), maxDura: number(field[7]), quality: number(field[8])});
+      } else if (tag === 'C' && first && number(field[2]) > 0) character.classes.push({name: first, level: number(field[2])});
+      else if (tag === 'S' && first) character.server = first;
+      else if (tag === 'T' && first) character.classToken = first;
+      else if (tag === 'R' && first) character.roster = list(first);
+      else if (tag === 'L' && first === 'steam') character.steam = true;
+      else if (tag === 'M' && first && number(field[2]) > 0) character.currencies.push({key: first, amount: number(field[2]), name: field[3] || ''});
     }
     return character;
   }
-  // <B or K><slot>~<lines> joined by backticks; lines joined by ^, and fields by =
+  // <B, K or E><slot>~<lines> joined by backticks; lines joined by ^, and fields by =
   function tipsFrom(text) {
     const tips = {};
-    for (const record of String(text || '').split('`')) {
+    for (const record of readableRecords(text || '', '~`^=').split('`')) {
       const at = record.indexOf('~');
-      if (at > 0) tips[record.slice(0, at)] = record.slice(at + 1).split('^').map(line => line.split('=').map(readable));
+      if (at > 0) tips[record.slice(0, at)] = record.slice(at + 1).split('^').map(line => line.split('='));
     }
     return tips;
+  }
+  // The mailbox when it was last open (I~when, then an N record for each mail) and the mail this character sent (O records)
+  function mailFrom(text) {
+    if (!text) return null;
+    const mail = {read: 0, inbox: null, sent: []};
+    for (const record of readableRecords(text, '~`').split('`')) {
+      const field = record.split('~');
+      if (field[0] === 'I' && field.length >= 2) {
+        mail.read = number(field[1]);
+        mail.inbox = [];
+      } else if (field[0] === 'N' && field.length >= 9 && mail.inbox) {
+        mail.inbox.push({from: field[1], subject: field[2], gold: number(field[3]), diamonds: number(field[4]), cod: number(field[5]), items: number(field[6]),
+          minutes: number(field[7]), unread: field[8].startsWith('u'), returned: field[8].endsWith('r')});
+      } else if (field[0] === 'O' && field.length >= 8) {
+        mail.sent.push({at: number(field[1]), to: field[2], subject: field[3], gold: number(field[4]), diamonds: number(field[5]), cod: number(field[6]), items: field[7],
+          ...(field.length >= 10 ? {send: number(field[8]), details: field[9]} : {})});
+      }
+    }
+    return mail;
   }
   function localTime(milliseconds) {
     const date = new Date(milliseconds);
     const two = value => String(value).padStart(2, '0');
     return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}`;
   }
-  // Each save as {folder, text, time}. The same rules as the helper: notes with the highest version win, then the
-  // newest file, and a snapshot someone removed in game stays out unless the character has saved a newer one since.
-  function charactersFrom(saves, excluded = new Set()) {
-    const notes = new Map();
-    const removed = new Map();
-    const found = [];
-    for (const save of saves) {
-      if (excluded.has(save.folder)) continue;
-      const saved = localTime(save.time);
-      const character = snapshot(savedString(save.text, 'GlobalBank_Char'), saved);
-      // The game has one save folder per name, so this name on other servers shares this file
-      for (const raw of (savedString(save.text, 'GlobalBank_Others') || '').split(/`(?=GB1~)/)) {
-        const other = snapshot(raw, raw.split('`')[0].split('~')[8] || saved);
-        if (other && other.server && other.server !== character?.server && !excluded.has(other.name)) {
-          found.push({folder: save.folder, saved: other.saved || saved, character: other});
-        }
+  // What tells a character apart: the game has one save folder per name, and names repeat between servers
+  const keyOf = character => (character.server ? `${character.name} (${character.server})` : character.name);
+  // What a save file, {folder, text, time}, holds: its characters, notes and removals
+  function readSave({folder, text, time}) {
+    const read = {folder, time, characters: [], notes: [], removed: []};
+    const saved = localTime(time);
+    const add = (character, undated) => {
+      const key = keyOf(character);
+      if (!read.characters.some(entry => entry.key === key)) read.characters.push({key, folder, saved: character.saved, undated, character});
+    };
+    const own = snapshot(savedString(text, 'GlobalBank_Char'), saved);
+    if (own) {
+      const tips = tipsFrom(savedString(text, 'GlobalBank_Tips'));
+      for (const [place, tag] of [['bag', 'B'], ['bank', 'K'], ['equip', 'E']]) {
+        for (const item of own[place] || []) if (tips[tag + item.slot]) item.tip = tips[tag + item.slot];
       }
-      if (character && !excluded.has(character.name)) {
-        const tips = tipsFrom(savedString(save.text, 'GlobalBank_Tips'));
-        for (const [place, tag] of [['bag', 'B'], ['bank', 'K']]) {
-          for (const item of character[place]) if (tips[tag + item.slot]) item.tip = tips[tag + item.slot];
-        }
-        found.push({folder: save.folder, saved, character});
-      }
-      for (const record of (savedString(save.text, 'GlobalBank_Notes') || '').split('`')) {
-        const [name, version, note] = record.split('~');
-        if (!name || !/^\d+$/.test(version || '')) continue;
-        const have = notes.get(readable(name));
-        if (!have || Number(version) > have.version || (Number(version) === have.version && save.time > have.time)) {
-          notes.set(readable(name), {version: Number(version), time: save.time, text: readable(note)});
-        }
-      }
-      for (const record of (savedString(save.text, 'GlobalBank_Removed') || '').split('`')) {
-        const [name, stamp] = record.split('~');
-        // A database written on a Finnish Windows before Global Bank 1.6.16 said 08.12, and the game kept that
-        const date = (stamp || '').replace(/^(\d{4}-\d\d-\d\d \d\d)\.(\d\d)$/, '$1:$2');
-        if (name && date && (!removed.has(name) || date > removed.get(name))) removed.set(name, date);
-      }
+      own.mail = mailFrom(savedString(text, 'GlobalBank_Mail'));
+      add(own, false);
     }
-    return found.filter(entry => !(removed.has(entry.folder) && entry.saved <= removed.get(entry.folder))).map(entry => {
-      const {name, server} = entry.character;
-      entry.character.note = (notes.get(`${name} (${server})`) || notes.get(name))?.text || '';
-      return entry.character;
-    }).sort((a, b) => a.name.localeCompare(b.name));
+    // The same name on other servers shares this file. A copy that doesn't say when it was made has only the file's
+    // time, and that is the time of the character above.
+    for (const raw of (savedString(text, 'GlobalBank_Others') || '').split(/`(?=GB1~)/)) {
+      const made = raw.split('`', 1)[0].split('~')[8] || '';
+      const undated = !/^\d{4}-\d\d-\d\d /.test(made);
+      const other = snapshot(raw, undated ? saved : made);
+      if (other) add(other, undated);
+    }
+    for (const record of (savedString(text, 'GlobalBank_Notes') || '').split('`')) {
+      const [name, version, note] = record.split('~');
+      if (name && /^\d+$/.test(version || '')) read.notes.push({name: readable(name), version: Number(version), text: readable(note)});
+    }
+    for (const record of (savedString(text, 'GlobalBank_Removed') || '').split('`')) {
+      const [name, stamp] = record.split('~');
+      // A database written on a Finnish Windows before Global Bank 1.6.16 said 08.12, and the game kept that
+      if (name && stamp) read.removed.push({name: readable(name), stamp: stamp.replace(/^(\d{4}-\d\d-\d\d \d\d)\.(\d\d)$/, '$1:$2')});
+    }
+    return read;
   }
+  // What readSave() found in every file, into the characters to show. The same rules as the helper: notes with the highest
+  // version win, then the newest file; a character comes from its own file before another one's, then from the newest; and
+  // one that was removed in game stays out unless it has saved since.
+  function together(files, excluded = new Set()) {
+    const small = name => name.toLowerCase();
+    const hidden = new Set([...excluded].map(small));
+    const notes = new Map(), removed = new Map(), best = new Map();
+    const isOwn = entry => small(entry.folder) === small(entry.character.name);
+    for (const file of files) {
+      if (hidden.has(small(file.folder))) continue;
+      for (const entry of file.characters) {
+        if (hidden.has(small(entry.character.name))) continue;
+        const have = best.get(entry.key);
+        if (!have || (isOwn(entry) === isOwn(have) ? entry.saved > have.saved : isOwn(entry))) best.set(entry.key, entry);
+      }
+      for (const {name, version, text} of file.notes) {
+        const have = notes.get(small(name));
+        if (!have || version > have.version || (version === have.version && file.time > have.time)) notes.set(small(name), {version, time: file.time, text});
+      }
+      for (const {name, stamp} of file.removed) if (!removed.has(small(name)) || stamp > removed.get(small(name))) removed.set(small(name), stamp);
+    }
+    const isGone = entry => [entry.key, entry.folder].some(name => removed.has(small(name)) && (entry.undated || entry.saved <= removed.get(small(name))));
+    return [...best.values()].filter(entry => !isGone(entry)).map(({key, character}) =>
+      ({...character, note: (notes.get(small(key)) || notes.get(small(character.name)))?.text || ''})).sort((a, b) => a.name.localeCompare(b.name));
+  }
+  const charactersFrom = (saves, excluded) => together(saves.map(readSave), excluded);
 
   function iconKey(name) {
     const key = String(name).replaceAll('/', '\\').replace(/^\\+/, '').toLowerCase();
@@ -270,39 +315,59 @@ const GBFolders = (() => {
       const helper = await (await game.getDirectoryHandle('interface')).getDirectoryHandle('GlobalBankHelper');
       const file = await (await helper.getFileHandle('ExcludedCharacters.json')).getFile();
       const names = JSON.parse(await file.text()).names;
-      return new Set(Array.isArray(names) ? names : []);
-    } catch { return new Set(); }
+      return new Set(Array.isArray(names) ? names.map(String) : []);
+    } catch (error) {
+      // Without that file nobody is excluded; with one that can't be read, nobody knows who
+      if (error.name === 'NotFoundError') return new Set();
+      throw new Error('Cannot read ExcludedCharacters.json, the characters you stopped tracking. Try again in a moment.');
+    }
   }
-  // A file the game is writing right now can't be read; it counts as busy and the next read picks it up.
-  // While no save file's size or date changed, the last read is used again: with thousands of characters, coming
-  // back to the page then only looks at each file's date instead of reading them all.
+  // What each save file held, by folder. A file is read again only when its size or date changed: with thousands of
+  // characters, coming back to the page only looks at those. One the game is writing right now counts as busy: what it
+  // held before stays, and the next read picks it up.
+  const files = new Map();
+  const AT_ONCE = 16;
+  const WRITING = 2000;
   let lastRead = null;
+  let reads = 0;
   async function readCharacters() {
     const folder = await usable('saves');
-    const files = [];
+    if (!folder) throw new Error('Chrome needs your OK to read your save folder: use the buttons under Connection.');
+    const waiting = [];
+    for await (const [name, entry] of folder.entries()) if (entry.kind === 'directory') waiting.push([name, entry]);
+    const here = new Set();
     let busy = 0;
-    for await (const [name, entry] of folder.entries()) {
-      if (entry.kind !== 'directory') continue;
-      let handle;
-      try { handle = await entry.getFileHandle('SaveVariables.lua'); } catch { continue; }
-      try { files.push({folder: name, file: await handle.getFile()}); } catch { busy++; }
-    }
+    const next = async () => {
+      for (let item; (item = waiting.pop());) {
+        const [name, entry] = item;
+        let handle;
+        try { handle = await entry.getFileHandle('SaveVariables.lua'); } catch { continue; }
+        here.add(name);
+        try {
+          const file = await handle.getFile();
+          const stamp = `${file.size}:${file.lastModified}`, have = files.get(name);
+          if (have?.stamp === stamp) continue;
+          const age = Date.now() - file.lastModified;
+          if (have && age >= 0 && age < WRITING) { busy++; continue; }
+          files.set(name, {stamp, ...readSave({folder: name, text: bytesToRaw(new Uint8Array(await file.arrayBuffer())), time: file.lastModified})});
+        } catch { busy++; }
+      }
+    };
+    await Promise.all(Array.from({length: AT_ONCE}, next));
+    for (const name of [...files.keys()]) if (!here.has(name)) files.delete(name);
     const excluded = await readExcluded(await usable('game'));
-    const stamp = files.map(({folder: name, file}) => `${name}:${file.size}:${file.lastModified}`).join('|') + '#' + [...excluded].join(',');
-    if (lastRead && lastRead.stamp === stamp && !busy) return lastRead;
-    const saves = [];
-    for (const {folder: name, file} of files) {
-      try { saves.push({folder: name, text: bytesToRaw(new Uint8Array(await file.arrayBuffer())), time: file.lastModified}); } catch { busy++; }
+    const all = [...files.values()].sort((a, b) => (a.folder < b.folder ? -1 : 1));
+    const stamp = JSON.stringify([all.map(file => [file.folder, file.stamp]), [...excluded].sort()]);
+    if (lastRead?.stamp !== stamp) {
+      const characters = together(all, excluded);
+      lastRead = {stamp, count: characters.length, written: String(++reads), json: JSON.stringify({made: localTime(Date.now()), characters})};
     }
-    const characters = charactersFrom(saves, excluded);
-    const read = {stamp, busy, count: characters.length, json: JSON.stringify({made: localTime(Date.now()), characters})};
-    lastRead = busy ? null : read;
-    return read;
+    return {...lastRead, busy};
   }
   let icons = null;
   async function readIcons(names) {
     const game = await usable('game');
-    if (!game) return {};
+    if (!game) return null;
     const file = await iconFile(game);
     const stamp = `${file.size}:${file.lastModified}`;
     if (!icons || icons.stamp !== stamp) {
@@ -321,10 +386,14 @@ const GBFolders = (() => {
   }
   // Takes the same requests the local host does, for the Bank tab's needs.
   async function answer(message) {
-    if (message.type === 'bank-icons') return {ok: true, icons: await readIcons(message.names)};
-    const {json, count, busy} = await readCharacters();
-    if (message.type === 'bank-data') return {ok: true, json, total: json.length};
-    return {ok: true, output: `Read ${count} characters from your save files.${busy ? ` ${busy} were busy, so try again in a moment.` : ''}`};
+    if (message.type === 'bank-icons') {
+      const found = await readIcons(message.names);
+      return found ? {ok: true, icons: found} : {ok: true, icons: {}, noArchive: true};
+    }
+    const {json, count, busy, written} = await readCharacters();
+    if (message.type === 'bank-data') return {ok: true, json, total: json.length, written};
+    const some = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+    return {ok: true, output: `Read ${some(count, 'character', 'characters')} from your save files.${busy ? ` The game is still writing ${some(busy, 'file', 'files')}, so try again in a moment.` : ''}`};
   }
-  return {choose, state, allowAgain, usable, answer, bytesToRaw, savedString, snapshot, charactersFrom, tipsFrom, iconKey, iconIndex, readIcon};
+  return {choose, state, allowAgain, usable, answer, bytesToRaw, savedString, snapshot, charactersFrom, tipsFrom, mailFrom, iconKey, iconIndex, readIcon};
 })();

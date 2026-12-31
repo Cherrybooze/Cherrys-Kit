@@ -20,6 +20,15 @@ const GBMail = (() => {
   // Something to collect: gold, diamonds or items. A letter with nothing on it isn't waiting for anyone.
   const holds = mail => Number(mail.gold) > 0 || Number(mail.diamonds) > 0 || Number(mail.items) > 0 || !!String(mail.itemText || '').trim();
 
+  // When each of a character's sent mails went at the latest, in seconds, 0 when not known: its own time, or for one that
+  // has none (sent before the game knew the time) the next one's that has, or the character's last save
+  function sentBy(character) {
+    const sent = Array.isArray(character.mail?.sent) ? character.mail.sent : [];
+    let latest = Date.parse(String(character.saved || '').replace(' ', 'T')) / 1000 || 0;
+    const times = [];
+    for (let i = sent.length - 1; i >= 0; i--) times[i] = latest = Number(sent[i].at) || latest;
+    return times;
+  }
   // Every character's mailbox now: {character, read, recorded, waiting: [mail], gold, diamonds, count, expiring, soonest,
   // estimated}. Each waiting mail is {from, subject, gold, diamonds, cod, items, itemText, expires, sent: the time it was
   // sent when it comes from the sent mail, seen: whether a mailbox showed it}. now: seconds.
@@ -41,12 +50,13 @@ const GBMail = (() => {
     }
     // Mail sent to one of your own characters after its mailbox was last open is in it now, until it's taken or sent back
     for (const sender of characters) {
-      for (const item of Array.isArray(sender.mail?.sent) ? sender.mail.sent : []) {
+      const times = sentBy(sender);
+      for (const [index, item] of (Array.isArray(sender.mail?.sent) ? sender.mail.sent : []).entries()) {
         const box = byKey.get(keyOf(item.to, serverOf(sender)));
-        const at = Number(item.at) || 0;
-        if (!box || box.character === sender || (box.read && at && at <= box.read)) continue;
+        const at = Number(item.at) || 0, latest = times[index];
+        if (!box || box.character === sender || (box.read && latest && latest <= box.read)) continue;
         const expires = at ? at + MAIL_DAYS * 86400 : 0;
-        if ((expires && expires <= now) || !holds({...item, itemText: item.items, items: 0})) continue;
+        if ((latest && latest + MAIL_DAYS * 86400 <= now) || !holds({...item, itemText: item.items, items: 0})) continue;
         box.waiting.push({from: String(sender.name || ''), fromKey: sender.key || '', subject: String(item.subject || ''), gold: Number(item.cod) > 0 ? 0 : Number(item.gold) || 0,
           diamonds: Number(item.diamonds) || 0, cod: Number(item.cod) || 0, items: 0, itemText: String(item.items || ''), expires, sent: at, seen: false, returned: false});
       }
@@ -106,16 +116,17 @@ const GBMail = (() => {
     const known = new Set(characters.map(character => character.key));
     const list = [];
     for (const sender of characters) {
-      const sent = Array.isArray(sender.mail?.sent) ? sender.mail.sent : [];
-      sent.forEach((item, order) => {
-        const toKey = keyOf(item.to, serverOf(sender));
-        list.push({at: Number(item.at) || 0, from: String(sender.name || ''), fromKey: sender.key || '', to: String(item.to || ''), toKey: known.has(toKey) ? toKey : '',
-          subject: String(item.subject || ''), gold: Number(item.gold) || 0, diamonds: Number(item.diamonds) || 0, cod: Number(item.cod) || 0, items: String(item.items || ''),
-          list: sentItems(item), send: Number(item.send) > 0 ? Number(item.send) : '', order});
-      });
+      const from = String(sender.name || '');
+      (Array.isArray(sender.mail?.sent) ? sender.mail.sent : []).forEach((item, order) => list.push({at: Number(item.at) || 0, from, order, item, sender}));
     }
-    // Mail of unknown time keeps its order within each sender, newest first, after everything with a time
-    return list.sort((a, b) => b.at - a.at || a.from.localeCompare(b.from) || b.order - a.order).slice(0, limit);
+    // Mail of unknown time keeps its order within each sender, newest first, after everything with a time. Only what
+    // stays is read further: hundreds of characters can have sent hundreds of thousands.
+    return list.sort((a, b) => b.at - a.at || a.from.localeCompare(b.from) || b.order - a.order).slice(0, limit).map(({at, from, order, item, sender}) => {
+      const toKey = keyOf(item.to, serverOf(sender));
+      return {at, from, fromKey: sender.key || '', to: String(item.to || ''), toKey: known.has(toKey) ? toKey : '',
+        subject: String(item.subject || ''), gold: Number(item.gold) || 0, diamonds: Number(item.diamonds) || 0, cod: Number(item.cod) || 0, items: String(item.items || ''),
+        list: sentItems(item), send: Number(item.send) > 0 ? Number(item.send) : '', order};
+    });
   }
 
   // A subject without the "(2/5)" the mail window adds to a long letter's parts

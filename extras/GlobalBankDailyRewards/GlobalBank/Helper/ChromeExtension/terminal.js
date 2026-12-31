@@ -63,8 +63,8 @@ const GBTerminal = (() => {
   let requests = 0;
   const newRequestId = () => `page-${Date.now().toString(36)}-${(++requests).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
-  // options: {onChanged(): saved data changed, onHelper(): the helper started, stopped or began stopping,
-  // savedTotals(): {characters, gold} from the Bank's data, for when no helper knows them, toast(text), startHelper()}
+  // options: {onChanged(): saved data changed, onHelper(info): how the helper is, at every look: {running, stopping, auto,
+  // hidden, since, bridged, bridge}, or null when nothing answered, savedTotals(): {characters, gold} from the Bank's data, for when no helper knows them, toast(text), startHelper()}
   function create(options = {}) {
     const byId = id => document.getElementById(id);
     const output = byId('term-output');
@@ -284,7 +284,6 @@ const GBTerminal = (() => {
       else byId('term-run').removeAttribute('aria-busy');
     }
     function showHelper(state) {
-      if (state && (state.running !== helper?.running || state.stopping !== helper?.stopping) && helper) options.onHelper?.();
       if (state) helper = state;
       const box = byId('term-helper');
       const name = bridgeDown ? 'unknown' : helper?.stopping ? 'loading' : helper?.state || 'unknown';
@@ -572,6 +571,7 @@ const GBTerminal = (() => {
         }
       }
       showHelper(reply.helper);
+      options.onHelper?.(reply.ok && reply.helper ? {...reply.helper, bridge: reply.bridge} : null);
       if (!catalogueAsked) getCatalogue();
       if ((shown || watching) && !document.hidden) timer = setTimeout(poll, shown ? again : Math.max(again, WATCH_MS));
     }

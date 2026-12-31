@@ -10,6 +10,8 @@ import sys
 import tempfile
 import unittest
 
+from node_script import to_the_end
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 HELPER = ROOT / 'Interface/AddOns/CherrysKit/GlobalBank/Helper'
 SCRIPT = HELPER / 'GlobalBank-Backups.ps1'
@@ -53,7 +55,7 @@ class SaveFolderCase(unittest.TestCase):
         (self.saves / 'Bob/SaveVariables.lua').write_bytes(b'zBag_LOCAL = {\r\n}\r\n')
 
     def run_ps(self, body, expect_error=False):
-        script = (f". '{SCRIPT}'\n$save='{self.saves}'\n$data='{self.data}'\n"
+        script = (f". '{HELPER / 'GlobalBank-Bridge.ps1'}'\n. '{SCRIPT}'\n$save='{self.saves}'\n$data='{self.data}'\n"
                   "function Test-GameRunning($d) { return [bool]$env:GB_TEST_GAME }\n" + body)
         path = self.tmp / 'run.ps1'
         path.write_text(script, encoding='utf-8-sig')
@@ -116,6 +118,14 @@ class BackupTests(SaveFolderCase):
         self.assertEqual((folder / 'newest/SaveVariables.lua').read_bytes(), SHARED + b'-- fourth\r\n')
         # Nothing saved since: the same file costs nothing
         self.assertEqual(self.run_ps('Update-Backups $save $data'), '0')
+
+    def test_a_copy_carries_the_saves_own_time_whatever_the_swap_does(self):
+        # Otherwise each round would take every save for a new one and push the older copies out
+        swap = 'function Move-GBFile($from, $to) { [IO.File]::Copy($from, $to, $true); [IO.File]::Delete($from); [IO.File]::SetLastWriteTimeUtc($to, [DateTime]::UtcNow) }\n'
+        self.age(self.saves / 'SaveVariables.lua', 1)
+        out = self.run_ps(swap + 'Update-Backups $save $data; Update-Backups $save $data')
+        self.assertEqual(out.split(), ['5', '0'])
+        self.assertEqual((self.backups() / 'Shared/newest/SaveVariables.lua').stat().st_mtime, (self.saves / 'SaveVariables.lua').stat().st_mtime)
 
     def test_a_damaged_looking_save_does_not_replace_the_earlier_copy_for_a_week(self):
         folder = self.backups() / 'Shared'
@@ -189,6 +199,57 @@ class BackupTests(SaveFolderCase):
         macros = self.ps_json(f"@(Read-MacroFile '{self.saves / 'Bob' / 'Macro.bsd'}')")
         self.assertEqual([(m['slot'], m['text']) for m in macros], [(0, 'keep'), (1, '/run c()')])
 
+    def test_a_copied_macro_only_goes_where_it_is_missing(self):
+        # A long list goes in parts, so after a failure half-way the same button is pressed again
+        message = self.tmp / 'message.json'
+        message.write_text(json.dumps({'type': 'backup-macro-set', 'characters': ['Alice', 'Bob'], 'slot': 0, 'firstFree': True, 'icon': 9, 'name': '', 'text': '/run one()'}), encoding='utf-8')
+        call = f"Invoke-BackupMessage ([IO.File]::ReadAllText('{message}', [Text.Encoding]::UTF8) | ConvertFrom-Json) $data $save"
+        alice = (self.saves / 'Alice/Macro.bsd').read_bytes()
+        self.assertEqual(self.ps_json(call), {'full': [], 'had': ['Alice']})
+        self.assertEqual((self.saves / 'Alice/Macro.bsd').read_bytes(), alice)
+        bob = (self.saves / 'Bob/Macro.bsd').read_bytes()
+        self.assertEqual(bob, macro_file({0: (9, '', '/run one()')}))
+        self.assertEqual(self.ps_json(call), {'full': [], 'had': ['Alice', 'Bob']})
+        self.assertEqual((self.saves / 'Bob/Macro.bsd').read_bytes(), bob)
+
+    def test_one_that_cannot_take_a_macro_stops_none_of_the_others(self):
+        for name in ('Cara', 'Dora'):
+            (self.saves / name).mkdir()
+            (self.saves / name / 'SaveVariables.lua').write_bytes(b'zBag_LOCAL = {\r\n}\r\n')
+        (self.saves / 'Dora/Macro.bsd').write_bytes(macro_file())
+        out = self.run_ps(r"""
+$held = New-Object IO.FileStream("$save/Dora/Macro.bsd", [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+try { (Set-BackupMacro $save $data @('Nobody', 'Cara', 'Dora', '..', 'Alice', 'Bob') 0 $true 3 'Copy' '/run c()') -join ',' } finally { $held.Dispose() }
+""")
+        self.assertEqual(out, 'Nobody,Cara,Dora,..')
+        for name, slot in (('Alice', 1), ('Bob', 0)):
+            macros = self.ps_json(f"@(Read-MacroFile '{self.saves / name / 'Macro.bsd'}')")
+            self.assertIn((slot, 'Copy'), [(m['slot'], m['name']) for m in macros])
+        self.assertFalse((self.saves / 'Cara/Macro.bsd').exists())
+        self.assertEqual(sorted(self.ps_json('Get-BackupOverview $save $data')['noMacros']), ['Cara', 'Dora'])
+        # For one of them it's an error, so nobody hears that it was saved
+        self.assertIn('Cara has no macro file yet', self.run_ps("Set-BackupMacro $save $data @('Cara') 3 $false 3 'Copy' '/run c()'", expect_error=True))
+        self.assertIn('does not exist', self.run_ps("Set-BackupMacro $save $data @('Bob') 56 $false 3 'Copy' '/run c()'", expect_error=True))
+        self.assertIn('does not exist', self.run_ps("Set-BackupMacro $save $data @('Bob') -1 $false 3 'Copy' '/run c()'", expect_error=True))
+        self.assertIn('too long', self.run_ps("Set-BackupMacro $save $data @('Alice', 'Bob') 0 $true 3 ('n' * 256) ''", expect_error=True))
+
+    def test_macros_go_back_to_a_character_whose_file_is_gone(self):
+        self.run_ps('Update-Backups $save $data | Out-Null')
+        original = (self.saves / 'Alice/Macro.bsd').read_bytes()
+        (self.saves / 'Alice/Macro.bsd').unlink()
+        self.assertIn('Alice has no macro file to put that into', self.run_ps('Restore-BackupMacros $save $data "Alice" 0 "newest"', expect_error=True))
+        self.run_ps('Restore-BackupMacros $save $data "Alice" -1 "newest"')
+        self.assertEqual((self.saves / 'Alice/Macro.bsd').read_bytes(), original)
+
+    def test_the_same_change_twice_can_still_be_undone(self):
+        self.run_ps('Update-Backups $save $data | Out-Null')
+        original = (self.saves / 'Alice/Macro.bsd').read_bytes()
+        change = 'Set-BackupMacro $save $data @("Alice") 0 $false 5 "New" "/run new()" | Out-Null'
+        self.run_ps(change + '\nStart-Sleep -Milliseconds 5\n' + change)
+        self.assertEqual(len(list((self.backups() / 'Before restore').iterdir())), 1)
+        self.run_ps('Restore-BackupMacros $save $data "Alice" -1 "before"')
+        self.assertEqual((self.saves / 'Alice/Macro.bsd').read_bytes(), original)
+
     def test_nothing_is_written_while_the_game_runs(self):
         self.run_ps('Update-Backups $save $data | Out-Null')
         before = (self.saves / 'SaveVariables.lua').read_bytes()
@@ -224,6 +285,8 @@ class BackupTests(SaveFolderCase):
         (self.saves / 'Cara/Macro.bsd').write_bytes(good[:5000])
         (self.saves / 'Dora/Macro.bsd').write_bytes(macro_file({1: (3, 'Dora', '/run dora()')}))
         (self.saves / 'Zed/Macro.bsd').write_bytes(macro_file({2: (4, 'Zed', '/run zed()')}))
+        for name in ('Alice', 'Cara'):
+            self.age(self.saves / name / 'Macro.bsd', 1)
         out = self.run_ps(r"""
 $held = New-Object IO.FileStream("$save/Dora/Macro.bsd", [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
 try {
@@ -247,6 +310,56 @@ try {
         self.run_ps("Restore-BackupMacros $save $data 'Alice' -1 'newest'")
         self.assertEqual((self.saves / 'Alice/Macro.bsd').read_bytes(), good)
         self.assertEqual([f.read_bytes() for f in (self.backups() / 'Before restore').glob('*/Characters/Alice/Macro.bsd')], [b''])
+
+    def test_a_macro_file_the_game_is_writing_right_now_is_not_damaged(self):
+        (self.saves / 'Bob/Macro.bsd').write_bytes(macro_file()[:9000])
+        look = r"""
+$bob = (Get-BackupOverview $save $data).characters | Where-Object { $_.name -eq 'Bob' }
+"$($bob.problem) $($script:BackupDamaged.Count) $($script:BackupError.Exception.Message)"
+"""
+        self.assertRegex(self.run_ps(look), r'^busy 0 .*Bob.Macro\.bsd is still being written\.$')
+        self.age(self.saves / 'Bob/Macro.bsd', 0.01)
+        self.assertEqual(self.run_ps(look), 'damaged 1')
+
+    def test_names_and_texts_come_out_as_the_game_wrote_them(self):
+        def entry(slot, icon, name, text):
+            raw = bytearray(ENTRY)
+            raw[:8] = struct.pack('<Ii', slot, icon)
+            raw[8:8 + len(name)] = name
+            raw[264:264 + len(text)] = text
+            return raw
+        entries = [entry(0, 3, b'plain', b'/cast Fire\n/wait 1'), entry(1, 200, 'Größe łódź 日本 😀'.encode('utf-8'), 'ä'.encode('utf-8')),
+                   entry(2, 5, 'Größe'.encode('latin-1'), 'plain'.encode('ascii')), entry(3, -1, b'', b'no icon'), entry(4, 0, b'', b''),
+                   entry(5, 6, b'n' * 256, b't' * 1024), entry(6, 7, b'short\0left over from before', b'text\0and more'), entry(7, -1, b'\0hidden', b'\0hidden'),
+                   entry(8, 9, 'plain'.encode('ascii'), 'ü'.encode('latin-1') + b'x'), entry(9, 1, b'ab', b'c'), entry(10, 1, b'a', b'bc'), entry(11, 1, b'A', b'bc'), entry(12, 1, b'x', 'ö'.encode('utf-8')), entry(13, 1, 'ö'.encode('utf-8'), b'x')]
+        entries += [entry(slot, -1, b'', b'') for slot in range(14, COUNT)]
+        (self.saves / 'Alice/Macro.bsd').write_bytes(struct.pack('<II', ENTRY, COUNT) + b''.join(entries))
+        expected = [(0, 3, 'plain', '/cast Fire\n/wait 1'), (1, 200, 'Größe łódź 日本 😀', 'ä'), (2, 5, 'Größe', 'plain'), (3, -1, '', 'no icon'), (4, 0, '', ''),
+                    (5, 6, 'n' * 256, 't' * 1024), (6, 7, 'short', 'text'), (8, 9, 'plain', 'üx'), (9, 1, 'ab', 'c'), (10, 1, 'a', 'bc'), (11, 1, 'A', 'bc'), (12, 1, 'x', 'ö'), (13, 1, 'ö', 'x')]
+        path = self.saves / 'Alice/Macro.bsd'
+        read, state = self.ps_json(f"@(@{{list=@(Read-MacroFile '{path}')}}, @{{list=@((Get-MacroFileState '{path}').macros)}})")
+        for macros in (read['list'], state['list']):
+            self.assertEqual([(m['slot'], m['icon'], m['name'], m['text']) for m in macros], expected)
+        self.assertNotIn('hash', read['list'][0], 'only the library needs it')
+        # Every one is known by the same hash as when its name and text are typed on the page
+        hashes = self.run_ps(f"(Get-MacroFileState '{path}').macros | ForEach-Object {{ \"$($_.hash) $((Get-MacroHash $_.name $_.text) -ceq $_.hash)\" }}").splitlines()
+        self.assertEqual(len(set(hashes)), len(expected))
+        self.assertTrue(all(line.endswith(' True') for line in hashes), hashes)
+
+    def test_the_page_s_list_needs_one_look_at_each_file(self):
+        (self.saves / 'Bob/Macro.bsd').write_bytes(macro_file({4: (2, 'Häus', '/run two("ä")')}))
+        out = self.run_ps(r"""
+$realState = ${function:Get-MacroFileState}; $realLibrary = ${function:Read-MacroLibrary}
+$script:read = @()
+function Get-MacroFileState([string]$path) { $script:read += Split-Path -Leaf (Split-Path -Parent $path); return & $realState $path }
+function Read-MacroLibrary([string]$dataDirectory) { $script:read += 'the library'; return & $realLibrary $dataDirectory }
+foreach ($round in 1..2) {
+    $script:read = @()
+    $list = Get-BackupOverview $save $data
+    "$(($script:read | Sort-Object) -join ',') | $(($list.characters | Sort-Object { $_.name } | ForEach-Object { "$($_.name) $(@($_.macros | Where-Object { $_.library -and $_.latest }).Count)" }) -join ', ') | $($list.library.macros.Count) | $($list.characters[0].macros[0].ContainsKey('hash'))"
+}
+""")
+        self.assertEqual(out.splitlines(), ['Alice,Bob,the library | Alice 2, Bob 1 | 2 | False'] * 2)
 
     def test_a_locked_settings_file_waits_and_the_rest_goes_on(self):
         out = self.run_ps(r"""
@@ -280,7 +393,7 @@ Look 'still broken'
 """)
         self.assertEqual(out.splitlines(), [
             'first: Alice,Bob 5', 'nothing new:  0', 'Bob saved: Bob 0', 'the library was changed: Alice,Bob 1', 'and is as it was:  0',
-            'the backups were deleted:  3', 'a library that cannot be read: Alice,Bob 1', 'still broken: Alice,Bob 0'])
+            'the backups were deleted:  3', 'a library that cannot be read: Alice,Bob 0', 'still broken: Alice,Bob 0'])
 
     def test_a_change_that_was_none_costs_no_kept_copy(self):
         before = self.backups() / 'Before restore'
@@ -359,6 +472,8 @@ class LibraryTests(SaveFolderCase):
         self.assertEqual(answer['changedCharacters'], 2)
         bob = self.ps_json(f"@(Read-MacroFile '{self.saves / 'Bob' / 'Macro.bsd'}')")
         self.assertEqual([(m['slot'], m['name'], m['icon'], m['text']) for m in bob], [(7, 'One', 4, '/run uno()')], 'in the slot it was in')
+        alice = self.ps_json(f"@(Read-MacroFile '{self.saves / 'Alice' / 'Macro.bsd'}')")
+        self.assertEqual([(m['slot'], m['name'], m['text']) for m in alice], [(0, 'One', '/run uno()'), (15, 'Häus', '/run two("ä")')], 'and only that one')
         self.assertEqual(self.ps_json("(Get-BackupBefore $data (Get-BackupTarget $save $data 'Bob' 'Macro.bsd')).Exists"), True)
 
     def test_a_damaged_macro_file_is_named_and_left_alone(self):
@@ -373,6 +488,23 @@ class LibraryTests(SaveFolderCase):
         self.assertEqual(self.run_ps("Set-BackupMacro $save $data @('Alice', 'Cara') 0 $true 5 'New' '/run new()'"), 'Cara')
         self.assertIn('Cara has a layout', self.run_ps("Set-BackupMacro $save $data @('Cara') 0 $false 5 'New' '/run new()'", expect_error=True))
         self.assertEqual((self.saves / 'Cara/Macro.bsd').read_bytes(), b'\x08\x05\x00\x00')
+
+    def test_a_file_that_cannot_be_written_does_not_end_a_change_on_every_character(self):
+        for name in ('Aaron', 'Bob', 'Zed'):
+            (self.saves / name).mkdir(exist_ok=True)
+            (self.saves / name / 'Macro.bsd').write_bytes(macro_file({7: (1, '', '/run one()')}))
+        self.run_ps('Update-Backups $save $data | Out-Null')
+        entry = next(macro for macro in self.library()['macros'] if macro['text'] == '/run one()')
+        path = self.tmp / 'message.json'
+        path.write_text(json.dumps({'type': 'macro-save', 'id': entry['id'], 'name': 'One', 'icon': 4, 'text': '/run uno()', 'apply': True}), encoding='utf-8')
+        answer = json.loads(self.run_ps(r"""
+$real = ${function:Write-BackupLive}
+function Write-BackupLive($target, [byte[]]$bytes, [string]$beforeFolder) { if ($target.live -like '*Bob*') { throw 'in use' }; & $real $target $bytes $beforeFolder }
+""" + f"ConvertTo-Json -Depth 6 -Compress (Invoke-MacroMessage ([IO.File]::ReadAllText('{path}') | ConvertFrom-Json) $data $save)"))
+        self.assertEqual((answer['changedCharacters'], answer['unreadable']), (3, ['Bob']))
+        self.assertEqual(self.entry('One')['text'], '/run uno()')
+        for name, text in (('Aaron', '/run uno()'), ('Bob', '/run one()'), ('Zed', '/run uno()')):
+            self.assertEqual([m['text'] for m in self.ps_json(f"@(Read-MacroFile '{self.saves / name / 'Macro.bsd'}')")], [text])
 
     def test_changing_characters_waits_for_the_game_but_the_library_does_not(self):
         self.run_ps('Update-Backups $save $data | Out-Null')
@@ -443,6 +575,40 @@ class LibraryTests(SaveFolderCase):
         self.assertTrue(overview['libraryError'])
         self.assertTrue((self.backups() / 'Shared/newest/SaveVariables.lua').exists())
         self.assertEqual((self.data / 'MacroLibrary.json').read_text(encoding='utf-8'), '{ this is not json', 'left for you to look at')
+        self.assertIn('delete', overview['libraryError'], 'there is no copy of it yet')
+        # A character's own macro is still changed, and says nothing about the library
+        path = self.tmp / 'message.json'
+        path.write_text(json.dumps({'type': 'backup-macro-set', 'characters': ['Alice'], 'slot': 0, 'icon': 9, 'name': 'New', 'text': '/run new()', 'follow': True}), encoding='utf-8')
+        self.assertEqual(self.ps_json(f"Invoke-BackupMessage ([IO.File]::ReadAllText('{path}') | ConvertFrom-Json) $data $save"), {'full': [], 'had': []})
+        self.assertEqual(self.ps_json(f"@(Read-MacroFile '{self.saves / 'Alice' / 'Macro.bsd'}')")[0]['name'], 'New')
+
+    def test_a_damaged_library_keeps_its_last_good_copy_and_says_where_it_is(self):
+        self.run_ps('Update-Backups $save $data | Out-Null')
+        library, copy = self.data / 'MacroLibrary.json', self.backups() / 'Library/newest/MacroLibrary.json'
+        good = library.read_bytes()
+        self.assertEqual(copy.read_bytes(), good)
+        # Cut short, only zeros as after a power cut, empty, or bytes that are no text
+        for damaged in (good[:200], b'\0' * len(good), b'', b'\xff\xfe\xff', b'[]'):
+            library.write_bytes(damaged)
+            error = self.ps_json('Get-BackupOverview $save $data')['libraryError']
+            self.assertIn('is damaged', error, damaged[:20])
+            self.assertIn(str(library), error)
+            self.assertIn(os.path.join('Library', 'newest', 'MacroLibrary.json'), error.replace('\\', os.sep))
+            self.assertEqual(copy.read_bytes(), good, damaged[:20])
+        # As it's told: the copy over the damaged file. An editor may have put its mark in front.
+        library.write_bytes(b'\xef\xbb\xbf' + good)
+        overview = self.ps_json('Get-BackupOverview $save $data')
+        self.assertIsNone(overview['libraryError'])
+        self.assertEqual(len(overview['library']['macros']), 2)
+        # One that's only in use isn't called damaged, and neither is one a newer version wrote
+        error = self.run_ps(r"""
+$held = New-Object IO.FileStream("$data/MacroLibrary.json", [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+try { (Get-BackupOverview $save $data).libraryError } finally { $held.Dispose() }
+""")
+        self.assertTrue(error)
+        self.assertNotIn('damaged', error)
+        library.write_bytes(good.replace(b'"schemaVersion":1', b'"schemaVersion":2'))
+        self.assertIn('format this version does not know', self.ps_json('Get-BackupOverview $save $data')['libraryError'])
 
     def fdb(self, names):
         folder = self.tmp / 'game/fdb'
@@ -609,7 +775,7 @@ const war = n => `picture of interface/icons/skill_war1-${n}`;
         if not node:
             self.skipTest('needs node')
         code = self.PAGE + '(async () => {\n' + body + '\n})().catch(error => { console.error(error); process.exit(1); });'
-        done = subprocess.run([node, '-e', code, str(HELPER / 'ChromeExtension/backups.js')], capture_output=True, text=True, encoding='utf-8')
+        done = subprocess.run([node, '-e', to_the_end(code), str(HELPER / 'ChromeExtension/backups.js')], capture_output=True, text=True, encoding='utf-8')
         self.assertEqual(done.returncode, 0, done.stderr)
 
     def test_macros_show_the_picture_the_game_shows(self):

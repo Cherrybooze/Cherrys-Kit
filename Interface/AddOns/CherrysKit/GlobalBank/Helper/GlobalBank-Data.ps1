@@ -27,13 +27,6 @@ $script:controlLetters = [regex]'[\x00-\x1f]'
 $script:jsonSpecial = [char[]]@(@(0..31) + 34 + 92 | ForEach-Object { [char]$_ })
 $script:invariant = [System.Globalization.CultureInfo]::InvariantCulture
 
-# Puts a finished file in another's place: whoever reads it (the game, the page) finds the old one or the new one, never none.
-# Move-Item -Force deletes the old one first, so it's only for what the swap can't do, such as a read-only file.
-function Move-GBFile([string]$from, [string]$to) {
-    if ([System.IO.File]::Exists($to)) { try { [System.IO.File]::Replace($from, $to, [NullString]::Value); return } catch { } }
-    Move-Item -LiteralPath $from -Destination $to -Force -ErrorAction Stop
-}
-
 # The save files are read byte for byte (Latin-1). Names the game wrote as UTF-8 are decoded here.
 function ConvertTo-GBText([string]$raw) {
     if (-not $raw) { return "" }
@@ -257,6 +250,13 @@ function Find-GBCharacter($chars, [string]$name) {
     if ($exact.Count) { return ,$exact }
     $exact = @($chars | Where-Object { $_.Name -ieq $name })
     if ($exact.Count) { return ,$exact }
+    # "Name (Aynara)" is also the one saved as "Name (Aynara (PvE))": the page leaves out what kind of server it is
+    if ($name -match '^(\S+) \((.+)\)$') {
+        $base = $Matches[1]
+        $server = Get-GBServerKey $Matches[2]
+        $exact = @($chars | Where-Object { $_.Name -ieq $base -and $_.Server -and (Get-GBServerKey $_.Server) -ceq $server })
+        if ($exact.Count) { return ,$exact }
+    }
     return ,@($chars | Where-Object { $_.Name.StartsWith($name, [System.StringComparison]::OrdinalIgnoreCase) })
 }
 

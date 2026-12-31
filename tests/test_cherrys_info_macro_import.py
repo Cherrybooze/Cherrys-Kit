@@ -268,7 +268,7 @@ class WrittenFileTests(unittest.TestCase):
             macro_file.write_text(macro, encoding='utf-8', newline='')
             script = pathlib.Path(folder) / 'run.ps1'
             script.write_text(
-                f". '{WRITER}'\n"
+                f". '{WRITER.with_name('GlobalBank-Bridge.ps1')}'\n. '{WRITER}'\n"
                 f"$text = [IO.File]::ReadAllText('{macro_file}', [Text.Encoding]::UTF8)\n"
                 f"$library = Read-MacroLibrary '{folder}'\n"
                 "$library.macros.Add(@{id='a';name='Nämé';icon=1000012;text=$text;groups=@('DPS','Clâss');hashes=@('a');added=1;changed=1;deleted=0})\n"
