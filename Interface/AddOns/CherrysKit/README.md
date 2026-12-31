@@ -16,7 +16,9 @@ Cherry's Kit is the base package that every Cherry's Kit addon needs. On its own
 
 **The closed window rests.** It was redrawn a dozen times at login and at every loading screen; now it only is while it's open.
 
-This has simulated-client coverage and still needs an in-game check.
+**The guided setup (1.3.1) puts everything back when an update can't finish.** With a file in use, a full disk or a lost connection, addons could be missing until you moved their old versions back by hand. Every old version goes back to its place now, and the window says what stopped it. The setup only stops Global Bank's helper while its own files change, and the helper never comes back as administrator. The administrator window keeps the options and the second game you chose, and an install on a drive that isn't connected no longer ends the setup.
+
+The hub has simulated-client coverage and still needs an in-game check. The setup ran against throwaway game folders and still needs a run on a real Windows install.
 
 ## Hub 0.4.35
 

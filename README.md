@@ -46,6 +46,7 @@ Merged on `main` since 0.11.120; not in a published release yet.
 - **Macro pictures match the game** (Global Bank 1.6.16 with extension 1.4.6, Cherry's Info 1.0.5, rom weakauras 0.9.35): the game counts its own macro icons from 0. The Global Bank page counted from 1 and showed the picture next to the right one, and the first icon couldn't be picked in game.
 - **A bottom bar that stays under everything** (Cherry's Bar 1.1.12): after each loading screen the bar let the interface down again and moved only the game's own frames; now everything stays lifted. A press that slides off *Log out* or a display does nothing, menus stay put while you move displays with them, and auto-hide bars tuck away. XP counts level-ups and not class swaps, each character has its own session figures, Mail starts with the unread mails from login, and Guild counts members, not groups.
 - **An original addon next to the kit's version** (hub 0.4.36): the kit's version stays off while the original has its own folder, but its windows went on running and could throw Lua errors; they rest now. The hub also says what to do: keep one of the two, and restart the game after moving one out, because Reload UI keeps parts of it in memory. An addon that hooks zBag or TooltipIds no longer switches the kit's version off, and with the mail addon on automatic Ultimate Mail Mod comes back once zMail's folder is gone.
+- **An update that can't finish puts everything back** (guided setup 1.3.1): with a file in use, a full disk or a lost connection, addons could be missing until you moved their old versions back by hand. Now every old version goes back to its place, and the window, or the Addons page in Chrome, says what stopped it. The setup only stops Global Bank's helper while its own files change and brings it back as your normal user. The administrator window keeps the options you started with, two games picked at the start are set up without more questions, and a remembered install on a drive that isn't connected no longer ends the setup.
 - **Loading times that blame the right one** (Addon LoadTimes 1.3.2): with KittyCombo installed the list of other addons' slow spots was missing, and time the game spends waiting for its server or reading saved settings counted as theirs. Memory figures no longer include garbage.
 - **New text sizes and fonts show at once** (rom weakauras 0.9.35, Cherry's Chat 0.11.6, zBag 5.07-ck23, Cherry's Info 1.0.5): the game keeps drawing a text in the size and font it had when it was written, so a change on an aura, a chat window, zBag's numbers or the quest tracker only showed once the text changed too. Quests that you take later get the tracker's font as well.
 - **Small things that didn't work** (ZShop 1.2.0-ck7, LogNextChar 1.4.2, Cherry's Info 1.0.5): the tick boxes for ZShop's daily button and LogNextChar's buttons, the `/mobinfo` command, material counts in tooltips after your bags change, the quest tracker's map pin, and zBag's Polish and Traditional Chinese texts.
@@ -157,7 +158,7 @@ It is a personal hobby project, shared so other players can use it, learn from i
 
 ## What's included
 
-The **Full ZIP** contains the hub, guided setup 1.3.0 and every addon in this table. Versions are the current ones in this repository; a version newer than the [latest release](https://github.com/Cherrybooze/Cherrys-Kit/releases/latest) arrives with the next one. For a smaller install, take the **Hub ZIP** and the individual addons you want. Click an addon's name for its full guide, controls, credits and current testing limits.
+The **Full ZIP** contains the hub, guided setup 1.3.1 and every addon in this table. Versions are the current ones in this repository; a version newer than the [latest release](https://github.com/Cherrybooze/Cherrys-Kit/releases/latest) arrives with the next one. For a smaller install, take the **Hub ZIP** and the individual addons you want. Click an addon's name for its full guide, controls, credits and current testing limits.
 
 | Addon | What it does | Command | Version |
 | --- | --- | --- | --- |
@@ -240,7 +241,7 @@ The installed layout should be:
 
 ## Guided setup: every prompt
 
-The batch file starts the [PowerShell setup](Interface/AddOns/CherrysKit/Setup/Setup-CherrysKit.ps1) in the same window. Close the game first. You need Windows PowerShell to run it; **Python is only for building and testing the project**, and Chrome is only needed for the optional browser tools. There is no GitHub sign-in.
+The batch file starts the [PowerShell setup](Interface/AddOns/CherrysKit/Setup/Setup-CherrysKit.ps1) in the same window. Close the game first. You need Windows PowerShell to run it. Chrome is only needed for the optional browser tools, and **Python only for one button of them**, *Cascade game windows*. There is no GitHub sign-in.
 
 The steps below follow the script's order. A step appears only when it applies: an existing install usually skips the folder selection, a saved mailbox choice skips that question, and an already registered Chrome extension only needs reloading.
 
@@ -252,11 +253,11 @@ The steps below follow the script's order. A step appears only when it applies: 
 | `[y/N]` | The same yes/no answers | **No**, the capital letter. |
 | A numbered menu, such as `1 or 2 [1]` | The number of your choice | The number in brackets. A menu with no bracketed default needs an explicit choice. |
 | `y = all, n = none, or numbers like 1 3 [y/N]` | `y` for everything listed; `1 3` or `1,3` for just those entries; `n` for none | **Install none** of the optional extras. |
-| `Paste its game folder, or press Enter if not` | An existing game folder, such as `D:\Games\RunesOfMagic` | You do not have another install to add. |
+| `Paste its game folder, or press Enter if not` | An existing game folder, such as `D:\Games\RunesOfMagic`. Its `Interface` or `Interface\AddOns` folder works too. | You do not have another install to add. |
 
-**Ctrl+C stops setup.** Work already completed stays completed; stopping does not undo earlier steps. A no skips the action named by that question: for example, declining a backup does not cancel the following copy.
+**Ctrl+C stops setup.** Work already completed stays completed; stopping does not undo earlier steps. Let an update finish: only one that stops by itself [puts the old versions back](#5-review-and-install-available-updates). A no skips the action named by that question: for example, declining a backup does not cancel the following copy.
 
-Setup limits its confirmation and optional-extra questions to **five per run**. The initial game-selection menu, manual-placement menu and mailbox menu are separate from that limit. If the limit is reached, the console prints what it does without asking: it skips online updates, extra downloads and Chrome setup, but can still copy a selected install, keep a backup, move older duplicates and restart a helper it stopped. The login screen is skipped unless already requested for the second install. Read those messages as well as the prompts; this is not a five-question preview with every later action cancelled.
+Setup limits its confirmation and optional-extra questions to **five per run**. The initial game-selection menu, manual-placement menu and mailbox menu are separate from that limit, and an administrator window counts from the start again. If the limit is reached, the console prints what it does without asking: it skips online updates, extra downloads and Chrome setup, but can still copy a selected install, keep a backup, move older duplicates and restart a helper it stopped. The login screen is skipped unless already requested for the second install. Read those messages as well as the prompts; this is not a five-question preview with every later action cancelled.
 
 ### Setup at a glance
 
@@ -287,7 +288,7 @@ If the launcher already sits in `<game>\Interface\AddOns\` and setup finds that 
 | **Use this as your game's Interface\AddOns folder?** `[Y/n]` | Shown for an AddOns folder whose game cannot be verified. `y` uses the displayed folder; `n` opens the game-selection route. |
 | The ZIP has an extra folder inside `AddOns` | **Install Cherry's Kit into that AddOns folder, and move this extra folder to offloaded_addons?** `[Y/n]`: `y` selects the correct parent folder and lets setup put this extra copy out of the game's loading path. `n` proceeds to choose a different target. |
 | One detected game: **Set up Cherry's Kit in this game?** `[y]` | Enter or `y` selects it. `n` opens the manual-location menu. |
-| Several detected games: **Which game should it go into?** `[1]` | Type `1` for the first displayed install, or `1 2` / `1,2` for both of those installs. The first is set up first; the second is handled later. `n` means none is right and opens the manual-location menu. |
+| Several detected games: **Which game should it go into?** `[1]` | Type `1` for the first displayed install, or `1 2` / `1,2` for both of those installs. The second is set up after the first, without another question. `n` means none is right and opens the manual-location menu. |
 | No suitable game, or you answered `n` | At **Choose 1, 2 or 3**, `1` lets you type/paste a path; `2` shows how to move the extracted files by hand; `3` shows how to extract the ZIP straight into the game. **2 and 3 show instructions and close without installing.** |
 | You choose `1` in that manual-location menu | Paste the **game folder**, its **Interface folder**, or **Interface\AddOns**. Setup accepts any of those and works out the AddOns destination. An unknown folder is rejected so you can try again. |
 | **Use it anyway?** `[y/N]` | The typed folder exists but no `Client.exe` was found. Enter/`n` returns to folder selection; `y` uses it despite that failed check. |
@@ -300,7 +301,7 @@ On first setup, when `CherrysKit\Mailbox.txt` still says `auto`, the prompt is *
 
 | Input | Result |
 | --- | --- |
-| **`1` — Ultimate Mail Mod** | Uses the kit's maintained mailbox addon. If `Interface\AddOns\zmail` is present, setup parks that folder in `Interface\offloaded_addons` because zMail has no in-game off switch. A hub-only install still needs the Ultimate Mail Mod package to use it. |
+| **`1` — Ultimate Mail Mod** | Uses the kit's maintained mailbox addon. If `Interface\AddOns\zmail` is present, setup parks that folder in `Interface\offloaded_addons` because zMail has no in-game off switch. If a program holds the folder and it can't move, the choice stays as it was; close the game and run setup again. A hub-only install still needs the Ultimate Mail Mod package to use it. |
 | **`2` — zMail** | Uses pyrr's mailbox addon. Setup uses the installed copy, restores a previously parked copy, or tries to download the kit's separate zMail package from the Latest release. Ultimate Mail Mod stays off. If zMail cannot be obtained, the setting remains `auto`, using Ultimate Mail Mod when available. |
 | **Enter** | Takes the displayed default: normally `1`; `2` when an existing zMail copy is the automatic choice. |
 
@@ -310,17 +311,17 @@ The kit distributes zMail with pyrr's permission; it is pyrr's project. You can 
 
 | Prompt | Yes / Enter | No |
 | --- | --- | --- |
-| **Ask Windows for administrator rights now?** `[Y/n]` | Opens Windows' permission prompt and continues in a new setup window with your chosen destination. Only asked if the game folders are not writable. | Stops setup because it cannot write there. |
-| **Stop the Global Bank helper now (it restarts after the setup)?** `[Y/n]` | Asks this install's running helper to stop before its files change. Setup remembers how it was running. | Leaves it running; close it yourself if it prevents files from moving. |
+| **Ask Windows for administrator rights now?** `[Y/n]` | Asked at every start that isn't already an administrator window, so Windows can't refuse a move or an update part way through. Opens Windows' permission prompt and carries on in a new setup window with the folder, mailbox addon, second game and options you chose. | Carries on without them when it can write to the game folders; if a move fails later, run setup again and say yes. When it can't write there, setup stops. |
+| **Its files are about to change. Stop the Global Bank helper until the setup is done?** `[Y/n]` | Comes right before step 4 or 5 replaces Global Bank's own files while this install's helper runs; every other run leaves the helper alone. Setup remembers how it was running and brings it back at the end. | Leaves it running with its old files; close it and start it again afterwards. |
 | **Force-stop it now?** `[Y/n]` | Offered only if the helper did not stop within about 20 seconds. Ends that helper process. | Leaves it running and continues with a warning. |
 
 The helper is the Windows program that collects saved character data; it is separate from the in-game addon. Neither its data folder nor your character saves are removed by this pause.
 
 ### 4. Copy the extracted kit into the game, if needed
 
-When you selected a destination from the game list or pasted a path, that selection already authorizes the copy. Some other placement routes ask **Copy Cherry's Kit into this folder now?** `[Y/n]`: `y` copies the extracted kit; `n` skips that copy. If no installed kit exists to continue with, setup stops.
+When you selected a destination from the game list or pasted a path, that selection already authorizes the copy. Only a setup started from a terminal with `-Target` asks **Copy Cherry's Kit into this folder now?** `[Y/n]`: `y` copies the extracted kit; `n` skips that copy. If no installed kit exists to continue with, setup stops.
 
-If a kit is already there, **Keep a copy of the existing Cherry's Kit in offloaded_addons first?** `[Y/n]` means exactly that: `y` saves a dated copy before replacing files; `n` skips this extra backup and the copy still proceeds. The script preserves your existing `Commands.lua`, `LoadTimes\Switch.txt` and `Mailbox.txt` when copying over them.
+If a kit is already there, **Keep a copy of the existing Cherry's Kit in offloaded_addons first?** `[Y/n]` means exactly that: `y` saves a dated copy before replacing files; `n` skips this extra backup and the copy still proceeds. The script preserves your existing `Commands.lua`, `LoadTimes\Switch.txt` and `Mailbox.txt` when copying over them, also when the copy stops part way, on a full disk for example. Then run setup again: it copies everything once more.
 
 ### 5. Review and install available updates
 
@@ -328,6 +329,7 @@ If a kit is already there, **Keep a copy of the existing Cherry's Kit in offload
 
 - **`y` / Enter:** downloads the listed packages, checks their SHA-256 checksums and allowed ZIP paths, then keeps old versions in a dated folder under `Interface\offloaded_addons` and installs the new files. It preserves the editable files named above. Setup may restart itself using its new version and continue the remaining checks.
 - **`n`:** keeps the installed versions and continues the local setup checks.
+- **It can't finish** (a file is in use, the disk is full, the connection drops): every old version goes back to its place, new files go away again, and the window says what stopped it. Close the game, the Global Bank page and any window showing these folders, and try again. If an old version can't go back, the window names the folder in `offloaded_addons` that holds it.
 - **Game running:** downloads are deferred; close the game and run setup again.
 - **No internet or GitHub check fails:** the console reports that it could not check; local setup can still continue. A playtest newer than Latest is left alone.
 
@@ -338,7 +340,7 @@ A partial install stays selective: this is not a request to install every missin
 The list explains **why** each entry is offered. **Install it?** / **Install them?** defaults to **no**. Type `y` for all entries, `n` or Enter for none, or the displayed numbers such as `1 3` for only those entries.
 
 - **Google Chrome** is for Global Bank's optional browser page. The in-game addon can be used without it.
-- **Python 3** is for this repository's build and test tools. Players do not need it for addons, the helper or the extension.
+- **Python 3** is only for the **Cascade game windows** button on Global Bank's Chrome page, so it's offered when Global Bank is installed. The addons, the helper and the rest of the page work without it.
 - **Other kit addons** unlock the specific integration named beside them. For example, Grid's kitty actions need KittyCombo; Grid's other features still work without it. These offers depend on the kit being current with Latest.
 
 Program installs use Windows' **winget**, which accepts the program/source licence agreements as part of the install. If winget is missing or fails, setup prints the download link. An unselected extra is remembered so it is not offered on every run; use `-AskAgain` to reconsider it.
@@ -365,17 +367,17 @@ Moving an old copy back can make it take precedence again. [Chrome's Offload and
 
 ### 9. Set up a second Steam or Gameforge install, if wanted
 
-Setup checks for other game installs. If none is found, **Do you have one too? Paste its game folder, or press Enter if not** takes the other game's root folder (the one containing `Client.exe`). Enter means no other install; that answer is remembered. `-AskAgain` lets you provide it later.
+Setup checks for other game installs. If none is found, **Do you have one too? Paste its game folder, or press Enter if not** takes the other game's root folder (the one containing `Client.exe`), its `Interface` folder or its `Interface\AddOns`. Enter means no other install; that answer is remembered. `-AskAgain` lets you provide it later. An install on a drive that isn't connected is left out until it is.
 
-For a detected install that needs the kit, **Install Cherry's Kit ... there too?** `[Y/n]` means **`y` / Enter** copies the selected kit there and runs its local setup without repeating the whole interview; **`n`** skips that copy. A second game selected at the first menu is also processed here. A matching, fully configured install needs no new copy.
+For a detected install that needs the kit, **Install Cherry's Kit ... there too?** `[Y/n]` means **`y` / Enter** copies the selected kit there and runs its local setup without repeating the whole interview; **`n`** skips that copy. A second game selected at the first menu is set up here without this question. A matching, fully configured install needs no new copy.
 
 With Steam and Gameforge together on your own PC, Global Bank shares a private local data folder between them, with the data and Chrome extension kept with the Gameforge install. Steam is marked so the addons can use its browser behavior and group its saved characters as a Steam account. The second install receives the mailbox choice and, if requested, the login screen too. Keep `Interface\GlobalBankHelper` out of the folders you distribute: it contains your character data, mail, macros and backups.
 
 ### 10. Finish Chrome setup and resume the helper
 
-**Run the Chrome extension installer now?** `[Y/n]` is optional and only offered when Global Bank's installer and Chrome are available and the local bridge is not already registered for this folder. **`y` / Enter** registers that bridge for your normal Windows user and opens Chrome; you still complete the [Chrome clicks below](#first-installation-in-chrome). **`n`** skips it, and you can run `Install Chrome extension.bat` later. If already registered, setup gives Reload instructions instead of installing it again.
+**Run the Chrome extension installer now?** `[Y/n]` is optional and only offered when Global Bank's installer and Chrome are available and the local bridge is not already registered for this folder. **`y` / Enter** registers that bridge for your normal Windows user and opens Chrome; you still complete the [Chrome clicks below](#first-installation-in-chrome). **`n`** skips it, and you can run `Install Chrome extension.bat` later. If already registered, setup says so, with Reload instructions when its files just changed. When you gave Windows the name of another user as administrator, setup shows the installer's path instead: double-click it yourself, because the bridge belongs to the Windows user who runs it.
 
-**Start the Global Bank helper again now?** `[Y/n]` appears if setup stopped it and can restart it as your normal user. **`y` / Enter** resumes its previous visible/background mode; **`n`** leaves it stopped until you start it in Chrome or with `Start Global Bank helper.bat`. An elevated setup gives those manual restart instructions instead.
+**Start the Global Bank helper again now?** `[Y/n]` appears if setup stopped it. **`y` / Enter** resumes its previous visible/background mode; **`n`** leaves it stopped until you start it in Chrome or with `Start Global Bank helper.bat`. The helper never comes back as administrator: from an administrator window, one that had its own window starts as your normal user, and one that Chrome started comes back when you reload the extension or start Chrome.
 
 Read **Done** for the installed path and the folder holding older copies. Setup records its results in `Interface\CherrysKit-setup.log`. Press Enter to close, start the game and type `/ck`.
 
@@ -399,7 +401,7 @@ That also prevents release downloads needed for missing addons; extract the pack
 
 This optional Windows extension opens Global Bank in a Chrome tab: a searchable bank across your characters, equipment and mail, currencies, gold, favourites, item depot, locally encrypted Gameforge accounts, macros and addon-settings backups, plus the helper's terminal and auction cache. The [Addons page](#manage-addons-from-chrome) manages installed folders and kit updates. The extension can keep the helper running while Chrome is open and supplies the kit's clock.
 
-The in-game Global Bank addon, Windows helper and Chrome extension are three separate parts. Installing the addon files makes `/gb` available in game. The helper reads character files after the game saves them. Chrome must load the extension once before its browser page can use the local bridge. **You need Windows, Chrome, the hub and Global Bank; no Python is needed.**
+The in-game Global Bank addon, Windows helper and Chrome extension are three separate parts. Installing the addon files makes `/gb` available in game. The helper reads character files after the game saves them. Chrome must load the extension once before its browser page can use the local bridge. **You need Windows, Chrome, the hub and Global Bank.** Only the *Cascade game windows* button also needs Python 3.
 
 ### First installation in Chrome
 

@@ -277,7 +277,24 @@ The game draws a text in the font it had when the text was set. The simulated cl
 | KE5 | Export the kitty and import the code again. If you have a 1.7.18 install, import it there too. | The row comes back with Press early (s) 0.75. KittyCombo 1.7.18 refuses the code and names the unsupported condition `pressEarly`. |
 | KE6 | In the KE1 kitty, give the attack rows below Charged Chop (Savage Whirlwind, Probing Attack, Open Flank, Thunder and the rest) **Press early (s)** `0.75` as well and remove their "Skill is ready" 0. Leave buffs and potions as they are. Hit the dummy for 30 seconds as in KE1. | At least as many Charged Chops as in KE1, and the other skills more often than in KE1 (about 18 instead of 15 in 30 seconds at a low ping). |
 
-## Newest versions from the guided setup (setup 1.3.0, hub 0.4.35, not yet released)
+## Updates that stop, the helper and the administrator window (guided setup 1.3.1, not yet released)
+
+The tests run the setup on throwaway game folders, with stand-ins for what only a Windows PC has: the permission prompt, a running helper, a folder in use, Chrome. None of this has run on a real Windows install yet. To give the setup something to update, close the game and put a lower number in the **Version** line of an addon's `README.md`, say `5.07-ck1` in `zBag\README.md`.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| N5 | With zBag to update, open a PowerShell window and lock one of its files: `$f = [IO.File]::Open('<game>\Interface\AddOns\CherrysKit\zBag\zBag.lua', 'Open', 'Read', 'None')`. Leave that window open and run the setup. | "The update stopped", with the reason, then "Everything is back the way it was". `CherrysKit` holds every addon as before, and `offloaded_addons` has no new "before update" folder. With the window closed, the next run updates zBag. |
+| N6 | The same from the Chrome page: lock the file and press **Update from GitHub** on zBag. | The page shows the reason and that everything is back. |
+| N7 | With the helper running, run the setup with nothing to update. | It doesn't mention the helper, which keeps running. |
+| N8 | With Global Bank to update, run the setup and say yes to administrator rights: once with the helper in a window of its own, once with the one that Chrome runs in the background. | "The helper stopped" before the files change. The one with a window comes back in a window, and Task Manager's **Elevated** column says No for it. For the other one, the setup says to reload the extension or start Chrome, and it comes back then. |
+| N9 | In a Command Prompt in `Interface\AddOns`, run `.\!setup_cherryskit.bat -AskAgain -NoUpdateCheck` and say yes to administrator rights. | The administrator window doesn't ask about the mailbox addon a second time, offers what you turned down before again, and doesn't check GitHub. |
+| N10 | With a Steam and a Gameforge install, extract the Full ZIP into Downloads, run its setup and type `1 2` at the list of games. | Both are set up, without a question about the second one. |
+| N11 | Set up a second install that sits on a USB disk, take the disk out, and run the setup again. | It runs to the end and leaves that install out. |
+| N12 | On a Windows account that isn't an administrator, say yes to administrator rights and give another user's name and password. Do it without the Chrome extension set up, and with LogNextChar installed. | The login screen keeps your own saved logins. The setup shows the path of `Install Chrome extension.bat` for you to double-click, and doesn't start it. |
+| N13 | Start the game as administrator, then press an update button on the Chrome page. | "Close the game first", and nothing starts. |
+| N14 | Choose Ultimate Mail Mod in the setup while a program holds `Interface\AddOns\zmail` open, such as a Command Prompt that sits in that folder. | It says that zMail couldn't move and that the mailbox addon stays as it was. In game zMail runs, and only zMail. |
+
+## Newest versions from the guided setup (setup 1.3.0, hub 0.4.35)
 
 The tests use throwaway game folders and local release folders; none of this has run against a real install yet.
 

@@ -28,7 +28,7 @@ Your Steam and Gameforge clients can use the same private local database. Never 
 
 **Updating?** Chrome keeps loading the extension from the addon folder, so once the new files are there, click the extension's button and then **Reload extension**, or its Reload arrow on `chrome://extensions`. You don't load it again, and it keeps its settings.
 
-**You need:** Google Chrome and Cherry's Kit with Global Bank installed. You do **not** need Python for the addons, the Global Bank helper, or this extension.
+**You need:** Google Chrome and Cherry's Kit with Global Bank installed. You do **not** need Python for the addons or the Global Bank helper; only this page's **Cascade game windows** button uses it.
 
 1. Install the [full kit, or the hub plus Global Bank](../../README.md#download-and-install), into your game's `Interface/AddOns/` folder. Check that `Interface/AddOns/CherrysKit/CherrysKit.toc` exists.
 2. For a separate extension release, download the [Global Bank for RoM installer ZIP](https://github.com/Cherrybooze/Cherrys-Kit/releases/download/v0.11.120/CherrysKit-GlobalBankDailyRewards-1.4.5.zip). Extract it into the **same** `Interface/AddOns/` and merge `CherrysKit/`. Keep the installed files in their final location. GitHub's automatic source ZIP is a repository snapshot, not this installer.

@@ -378,7 +378,7 @@ Open the **Global Bank for RoM** extension and choose **Open Global Bank**. The 
 
 The results come from your own saved character snapshots and auction cache. An auction price is a past observation, so the item may have sold or the price may have changed. If the cache is empty, search in the in-game auction house, let the game save your character, and keep the helper running so it can collect the results. Old auction observations expire after two days. The page cannot buy items or change your character data.
 
-Your files are in `Interface/GlobalBankHelper/`. Keep that folder private: it contains your characters and their belongings. The local tools do not need Python or your game password.
+Your files are in `Interface/GlobalBankHelper/`. Keep that folder private: it contains your characters and their belongings. The local tools never need your game password, and only **Cascade game windows** needs Python.
 
 ## Helper window
 

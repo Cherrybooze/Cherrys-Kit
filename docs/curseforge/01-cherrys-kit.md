@@ -10,7 +10,7 @@ Cherry's Kit is the base package that every Cherry's Kit addon needs. On its own
 
 ## Recent changes
 
-- **0.4.36**: a kit addon that stays off because its original is in its own folder really rests now, and the hub says what to do: keep one of the two, and restart the game after moving one out, because Reload UI isn't enough. An addon that hooks zBag or TooltipIds no longer switches the kit's version off, and Ultimate Mail Mod comes back once zMail's folder is gone.
+- **0.4.36**: a kit addon that stays off because its original is in its own folder really rests now, and the hub says what to do: keep one of the two, and restart the game after moving one out, because Reload UI isn't enough. An addon that hooks zBag or TooltipIds no longer switches the kit's version off, and Ultimate Mail Mod comes back once zMail's folder is gone. An update that can't finish puts every old version back, and the guided setup only stops Global Bank's helper while its own files change.
 - **0.4.35**: the guided setup always ends on the newest published versions: a fresh install from an older ZIP takes the latest release at once, Global Bank's Chrome extension is compared by its own version, an addon newer than the release is never swapped for an older one, and a failed GitHub check says so.
 - **0.4.34**: the guided setup asks for administrator rights at the start, so protected game folders can't stop a move or update part way.
 - **0.4.33**: kit 0.11.117 clarifies published releases and reloading installed files, and corrects the hub version comparison.

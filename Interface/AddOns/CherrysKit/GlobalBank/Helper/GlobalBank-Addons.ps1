@@ -672,11 +672,14 @@ function Invoke-AddonsInstallWindow([string]$names, [string]$addons, [string]$of
                 }
             }
             $plan = @{ items = $items; localKit = (Get-KitVersion $paths.kit); latestKit = [string]$release.kit_version }
-            if (-not (Install-Update $plan $paths.addons $paths.interface)) { throw 'The install stopped; see this window for why.' }
+            if (-not (Install-Update $plan $paths.addons $paths.interface)) {
+                # Setup 1.3.1 and later says why, and how it left things.
+                throw $(if ($script:UpdateProblem) { 'The install stopped: ' + $script:UpdateProblem } else { 'The install stopped; its window says why.' })
+            }
             Add-SetupLog $paths.interface ('{0}  Global Bank page installed  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm'), (@($items | ForEach-Object { $_.title + ' ' + $_.to }) -join ', '))
             $status.state = 'done'
             $status.done = @($items | ForEach-Object { @{ package = [string]$_.package.package; title = $_.title; from = $_.from; to = $_.to } })
-            $status.text = 'Installed: ' + (@($items | ForEach-Object { $_.title + ' ' + $_.to }) -join ', ') + '. Reload the UI in game (or start it) to load them.'
+            $status.text = 'Installed: ' + (@($items | ForEach-Object { $_.title + ' ' + $_.to }) -join ', ') + '. Start the game to load them.'
             if (@($items | Where-Object { $_.folder -eq 'GlobalBank' }).Count -gt 0) { $status.text += ' This page came with Global Bank too: click the extension''s button in Chrome, then Reload extension.' }
             Write-Good $status.text
         }
