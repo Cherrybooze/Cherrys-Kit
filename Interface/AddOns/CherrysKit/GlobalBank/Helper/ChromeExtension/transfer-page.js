@@ -10,7 +10,7 @@
   if (!kind) return;
   const SKIP = 'select, option, script, style, noscript, template, textarea';
   const MAX_TEXTS = 4000;
-  let stopped = false, timer = 0, firstTimer = 0, last = '', notice = null;
+  let stopped = false, timer = 0, firstTimer = 0, last = '', notice = null, tries = 0;
   const active = () => {
     if (stopped) return false;
     try { return !!chrome.runtime?.id; } catch { return false; }
@@ -82,24 +82,32 @@
     const text = JSON.stringify(read);
     // A page that says nothing about transfers or the account yet, or the same as last time, isn't worth a message
     if (text === last || (!read.form && !read.planned.length && !read.account && !read.listed.length && !last)) return;
-    const first = !last;
+    const first = !last, before = last;
     last = text;
-    try {
-      const answer = await chrome.runtime.sendMessage({type: 'transfer-page', kind, ...read});
-      if (!active() || !answer?.ok) return;
-      const lines = [...(answer.added || []).map(item => `Recorded ${item.name}'s transfer to ${item.to}. The game moves it in the maintenance on ${when(item.due)} (your time).`),
-        ...(answer.ended || []).map(item => (item.state === 'cancelled' ? `${item.name}'s transfer to ${item.to} is cancelled: its plate is gone from the Characters page.`
-          : item.state === 'moved' ? `${item.name} has moved to ${item.to}: log in with it there to confirm.` : `${item.name} is still on ${item.from}.`))];
-      const linked = answer.linked;
-      if (linked) lines.push(`Linked ${linked.count === 1 ? 'a character' : `${linked.count} characters`} to ${[linked.user ? `RoM account ${linked.user}` : '', linked.email ? `Gameforge account ${linked.email}` : ''].filter(Boolean).join(' and ')}.`);
-      if (answer.remembered) lines.push(`Remembered ${[answer.remembered.user, answer.remembered.email].filter(Boolean).join(' and ')}: open the transfer page with this login to link its characters.`);
-      // The first time, also what it understood, so a page it can't read shows at once
-      const count = read.planned.length;
-      if (first && !lines.length && kind === 'transfer') lines.push(count ? `Keeping track of ${count === 1 ? 'the planned transfer' : `the ${count} planned transfers`} on this page.` : 'No transfer is planned on this page yet.');
-      tell(lines);
-    } catch (error) {
-      if (/extension context invalidated/i.test(String(error?.message || error))) stop();
+    // Not taken: said again a little later, a few times at most, or with the page's next change
+    const again = () => {
+      if (last === text) last = before;
+      if (tries++ < 3 && !timer) timer = setTimeout(() => { timer = 0; report(); }, 5000);
+    };
+    let answer;
+    try { answer = await chrome.runtime.sendMessage({type: 'transfer-page', kind, ...read}); } catch (error) {
+      if (!active() || /extension context invalidated/i.test(String(error?.message || error))) stop();
+      else again();
+      return;
     }
+    if (!active()) return;
+    if (!answer?.ok) { again(); return; }
+    tries = 0;
+    const lines = [...(answer.added || []).map(item => `Recorded ${item.name}'s transfer to ${item.to}. The game moves it in the maintenance on ${when(item.due)} (your time).`),
+      ...(answer.ended || []).map(item => (item.state === 'cancelled' ? `${item.name}'s transfer to ${item.to} is cancelled: its plate is gone from the Characters page.`
+        : item.state === 'moved' ? `${item.name} has moved to ${item.to}: log in with it there to confirm.` : `${item.name} is still on ${item.from}.`))];
+    const linked = answer.linked;
+    if (linked) lines.push(`Linked ${linked.count === 1 ? 'a character' : `${linked.count} characters`} to ${[linked.user ? `RoM account ${linked.user}` : '', linked.email ? `Gameforge account ${linked.email}` : ''].filter(Boolean).join(' and ')}.`);
+    if (answer.remembered) lines.push(`Remembered ${[answer.remembered.user, answer.remembered.email].filter(Boolean).join(' and ')}: open the transfer page with this login to link its characters.`);
+    // The first time, also what it understood, so a page it can't read shows at once
+    const count = read.planned.length;
+    if (first && !lines.length && kind === 'transfer') lines.push(count ? `Keeping track of ${count === 1 ? 'the planned transfer' : `the ${count} planned transfers`} on this page.` : 'No transfer is planned on this page yet.');
+    tell(lines);
   }
   // The page may still be filling in its lists: read it a moment after it loaded, then a moment after changes, at most
   // that often however busy the page is

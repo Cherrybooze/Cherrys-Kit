@@ -16,7 +16,7 @@ Ultimate Mail Mod 7.0.1 ("continued"), updated for Cherry's Kit with a rewritten
 > - **Cherry's Chat:** Ctrl+click a name in chat to fill the mail's To
 > - **LogNextChar:** LogNextChar closes the mail window before switching characters
 >
-> **Original addon:** Ultimate Mail Mod by Shardea of Siochain, later Maxeem of Muinin, mvoigt, Jagodragon and Raihir. If `Interface\AddOns\UltimateMailMod` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
+> **Original addon:** Ultimate Mail Mod by Shardea of Siochain, later Maxeem of Muinin, mvoigt, Jagodragon and Raihir. If `Interface\AddOns\UltimateMailMod` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Keep only one of the two, because they get in each other's way. To use this one, close the game and move that folder out of AddOns (`!setup_cherryskit.bat` offers to).
 >
 > **Other addons:** AddonManager lists it when you have that addon. Its libraries, LibStub and Sol, come with it.
 
@@ -55,6 +55,10 @@ The window, the settings and `/umm` speak English and German; the other language
 **Only the mails a Send emptied are deleted.** With **Delete emptied** on, a Send that had taken gold from the inbox looked for the emptied mail by its sender and subject, so it could delete another empty mail with the same two. It goes by the mail itself now.
 
 **Switched off in the hub, it keeps its settings.** At logout the game writes only the saved tables an addon registered in that session. Ultimate Mail Mod registered its own once it had started, so a session with it switched off in `/ck`, or with zMail as the mailbox, lost its settings and name lists. It is registered as the file loads now. Simulated-client coverage only so far; it still needs an in-game check.
+
+**A mail carries only the gold you put on it.** When a mail fails, because its name doesn't exist for example, the game keeps the gold for the next one. If that one had neither gold nor C.O.D., the old amount went along with it. Every mail gets its own amount now, also when that is 0.
+
+**It starts without zBag.** Two library files were only loaded from zBag's folder, so with just the hub and Ultimate Mail Mod installed no mail window opened. It uses its own copies then.
 
 **French texts.** The classic window's question before sending named no recipient in French, and its mass send wrote a broken mail text; both are put right.
 

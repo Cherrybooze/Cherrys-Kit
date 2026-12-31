@@ -13,6 +13,7 @@ M.WIDTH = 230
 
 local items, first = {}, 1
 local closeIn
+local overRow -- the row under the mouse
 
 local function row(i, part)
   return _G["CBar_MenuRow" .. i .. (part or "")]
@@ -50,24 +51,29 @@ local function draw()
   G.Try(CBar_Menu, "SetHeight", 16 + shown * M.ROW_HEIGHT)
 end
 
--- Opens beside `owner`, reaching towards the middle of the screen.
+-- Shows a list with a corner at x, y on the screen: the lower left one for a menu that goes up, or the upper
+-- left one. It stays there while its rows move the display it belongs to.
+local function show(list, x, y, up)
+  items, first, closeIn = list or {}, 1, nil
+  draw()
+  local screen = (GetScreenWidth and GetScreenWidth() or 1024) / G.UIScale()
+  CBar_Menu:ClearAllAnchors()
+  CBar_Menu:SetAnchor(up and "BOTTOMLEFT" or "TOPLEFT", "TOPLEFT", "UIParent", math.min(x, screen - M.WIDTH), y)
+  CBar_Menu:Show()
+  if GameTooltip then
+    GameTooltip:Hide()
+  end
+end
+
+-- Opens beside `owner`, a display on a bar, reaching towards the middle of the screen.
 function M.Open(list, owner, def)
   if not CBar_Menu then
     return
   end
-  items, first, closeIn = list or {}, 1, nil
-  draw()
-  local bottom = def and G.Displays.Config(def).bar == "bottom"
-  local x = G.FramePos(owner) or 0
-  local dx = (x < G.MiddleX()) and 0 or -170
-  CBar_Menu:ClearAllAnchors()
-  local relName = owner and owner.GetName and owner:GetName() or "UIParent"
-  if bottom then
-    CBar_Menu:SetAnchor("BOTTOMLEFT", "TOPLEFT", relName, dx, 0)
-  else
-    CBar_Menu:SetAnchor("TOPLEFT", "BOTTOMLEFT", relName, dx, 0)
-  end
-  CBar_Menu:Show()
+  local x, y = G.FramePos(owner)
+  x, y = x or 0, y or 0
+  local scale, up = G.UIScale(), def and G.Displays.Config(def).bar == "bottom"
+  show(list, x / scale - (x < G.MiddleX() and 0 or 170), y / scale + (up and 0 or G.Bars.Height()), up)
 end
 
 -- Opens at the mouse, for a click on the empty part of a bar.
@@ -75,8 +81,6 @@ function M.OpenAtCursor(list, barName)
   if not CBar_Menu then
     return
   end
-  items, first, closeIn = list or {}, 1, nil
-  draw()
   local x, y = 0, 0
   if type(GetCursorPos) == "function" then
     local ok, cx, cy = pcall(GetCursorPos)
@@ -88,13 +92,8 @@ function M.OpenAtCursor(list, barName)
   if x * G.UIScale() > G.MiddleX() then
     x = x - M.WIDTH
   end
-  CBar_Menu:ClearAllAnchors()
-  if barName == "bottom" then
-    CBar_Menu:SetAnchor("BOTTOMLEFT", "TOPLEFT", "UIParent", x, y - 4)
-  else
-    CBar_Menu:SetAnchor("TOPLEFT", "TOPLEFT", "UIParent", x, y + 4)
-  end
-  CBar_Menu:Show()
+  local up = barName == "bottom"
+  show(list, x, y + (up and -4 or 4), up)
 end
 
 -- Redraws in place, after a row changed what the rows should say.
@@ -140,7 +139,7 @@ function M.Wheel(delta)
 end
 
 function M.RowEnter(i, frame)
-  closeIn = nil
+  closeIn, overRow = nil, i
   G.Try(row(i, "Hover"), "Show")
   local item = items[first + i - 1]
   if item and item.tip and GameTooltip then
@@ -155,7 +154,14 @@ function M.RowLeave(i)
   if GameTooltip then
     GameTooltip:Hide()
   end
-  closeIn = M.CLOSE_DELAY
+  closeIn, overRow = M.CLOSE_DELAY, nil
+end
+
+-- The client tells the row a press began on, wherever the button comes up: off the row, nothing happens.
+function M.RowUp(i, key)
+  if i == overRow then
+    M.RowClick(i, key)
+  end
 end
 
 function M.RowClick(i, key)

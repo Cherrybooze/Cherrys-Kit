@@ -31,7 +31,8 @@ Cherry's Info
   last cell isn't the default icon; the questions before deleting and importing name their macro and
   act on it; the icon lists are let go when the window closes; an updated file is used after Reload UI.
 - Quest tracker: SetFont knows NONE, NORMAL (thin) and THICK; "OUTLINE" in saved settings becomes NONE,
-  which is how it was drawn.
+  which is how it was drawn. A new font is set on an emptied label, because the client keeps drawing a
+  text it already has in the old one, and rows that are used for the first time get it too.
 - inc.Configuration.lua: Reset (it called table.copy, which the client doesn't have); empty number
   boxes keep the old value.
 - inc.QuestTracker.lua, QuestTracker.xml: rows without a quest, and quests for which the game names no

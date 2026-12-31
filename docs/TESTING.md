@@ -38,7 +38,7 @@ Install the Full ZIP into the game's Interface/AddOns folder, merge CherrysKit, 
 
 ## Raid frame position, profiles and class swaps (Cherry's Grid 1.1.7, not yet released)
 
-`tests/test_grid_layout_and_options.py` runs these in the simulated client: "Grow from" and the middle of the screen from each corner at two UI scales, the options pages when the group brings another profile, the Clicks page for all classes, the mana bar after a class swap, another player in a raid slot, and two pets with one name.
+`tests/test_grid_layout_and_options.py` runs these in the simulated client: "Grow from" and the middle of the screen from each corner at two UI scales, the options pages when the group brings another profile, the Clicks page for all classes, the mana bar after a class swap, another player in a raid slot, two pets with one name, and whether every line of the options fits its row, measured with letters as wide as on a screenshot of the hub's window.
 
 | # | Do this | Expected |
 | --- | --- | --- |
@@ -47,6 +47,8 @@ Install the Full ZIP into the game's Interface/AddOns folder, merge CherrysKit, 
 | CG3 | On the Profiles page make a profile, choose it under **In a party**, open the Debuffs page, then join a party. | The title shows the party's profile, and what you type into the lists is there only while you are in a party. |
 | CG4 | On the Clicks page set **Bindings for** to All classes and pick a button this class has a binding for. | The page shows the binding for all classes, with "(this class has its own)" in orange. A click on a member still does what this class has. |
 | CG5 | In a party with an augur or druid, have them swap to a class pair without either. | Their mana bar goes away, and comes back when they swap back. |
+| CG6 | Go through the nine pages of `/grid`, on Statuses through a few statuses and on Clicks with a kitty bound. | Lines of text use the whole row, and none ends in `...`. A long kitty or macro name may still be cut in the yellow line, and shows in full in its own row. |
+| CG7 | Drag the options window by an empty part of a row, then by its edge. | It follows the mouse both ways and stays where you let go. Tick boxes, buttons and lists work as before. |
 
 ## Searching, buying and selling at the auctioneer (Advanced AuctionHouse 6.2.7, not yet released)
 
@@ -85,6 +87,7 @@ Install the Full ZIP into the game's Interface/AddOns folder, merge CherrysKit, 
 | Z16 | Loot a few monsters with the bag open. | New items show within a moment, and the count of stacks follows. |
 | Z17 | Type `/zb`, `/zb` again, and `/zb help`. | The settings open and close, then chat lists the commands. |
 | Z18 | Drag the bag and the one bank by their edges, Reload UI. | Both are where you left them. |
+| Z19 | On a German, French or Spanish client, type a name that starts with an accented letter in small letters into the bag's search, then into the bank's (such as *öl*). | The item is found in both. |
 
 ## Saved settings, tick boxes and texts (AuctionHouse 6.2.7, Mail Mod ck19, zBag ck23, ZShop ck7, LogNextChar 1.4.2, Cherry's Info 1.0.5, not yet released)
 
@@ -101,9 +104,9 @@ Install the Full ZIP into the game's Interface/AddOns folder, merge CherrysKit, 
 | SD7 | Target a monster and type `/mobinfo`, then `/mobinfo party` in a party. | Its health and class are printed, then sent to the party. |
 | SD8 | Hover a material you carry, move half of the stack to the bank, and hover it again. | The numbers for bags and bank follow. |
 
-## The Chrome page after F5, large account lists and saved times (Global Bank 1.6.16, extension 1.4.6, not yet released)
+## The Chrome page and the helper (Global Bank 1.6.16, extension 1.4.6, not yet released)
 
-Reload the extension first; the page's sidebar says Version 1.4.6. `tests/test_globalbank_times_and_pages.py` and the native host's tests cover the rest; the reload and **Open Global Bank** also ran in a real Chromium.
+Start the helper again and reload the extension first; the page's sidebar says Version 1.4.6. The tests named `tests/test_globalbank_*.py` cover the rest. The page also ran in a real Chromium with the real helper scripts and 250 made-up characters, but under PowerShell 7 on Linux: Windows' own PowerShell, its permission prompt and the real Gameforge pages are what these checks are for.
 
 | # | Do this | Expected |
 | --- | --- | --- |
@@ -112,6 +115,36 @@ Reload the extension first; the page's sidebar says Version 1.4.6. `tests/test_g
 | GP3 | Unlock **Gameforge accounts** and change a note. | The line under the list doesn't say that the helper's folder didn't take its copy. `Interface\GlobalBankHelper\GameforgeAccounts.json` has the new time. |
 | GP4 | On a Windows with the Finnish region, log out of a character and open **Characters**. | *Last saved* reads like 2026-12-25 16:40, with a colon. |
 | GP5 | Start two game windows and press **Cascade game windows**. | Windows asks for permission once, then the windows line up. The next cascade doesn't ask. |
+| GP6 | Open the page with the helper running, and watch **Details** in Task Manager for three minutes. | All characters show within a few seconds. One `powershell.exe` is the helper's and one the page's. Another one shows for a moment once a minute (the extension's clock), not every half minute. |
+| GP7 | With the page open, close the helper's window, wait a few seconds, and press **Start helper**. | The sidebar says that the helper stopped, then that it runs, each within a few seconds. |
+| GP8 | In `/gb`, use **Remove entry** on a character with *ä*, *ł* or a letter like that in its name. Log out, then log another character in and out. | The helper's `list` and the page don't have it, until that character logs in again. |
+| GP9 | With one name on two servers, both level 100: collect the daily reward with one of them. | `daily` in the helper and **Characters** on the page show it for that one only. |
+| GP10 | On **Macros**, put a macro on ten or more selected characters. Then do the same again. Log one of them in. | The second time the page says that they already had it. In game the macro is there once. |
+| GP11 | Game closed: move a test character's `Macro.bsd` from `Documents\Runes of Magic\<Name>` to the desktop and put an empty file of that name in its place. After ten seconds, press **Read the save files again** on **Macros** and click the name in the warning. | The page says that the macro file is damaged. With *the newest backup* chosen under **Compare with a backup**, **Put all of them back** brings the macros back, in game too. |
+| GP12 | Once a release is out that is newer than an installed addon: press **Update from GitHub** on it and leave Windows' permission prompt open for over a minute before you allow it. Do the same for Global Bank itself. | The page keeps waiting and then says what was installed. After Global Bank's own update the helper runs again, and the page says to reload the extension. |
+| GP13 | On a PC or Windows account without the helper: choose the save folder under **Connection**, *On a PC without the helper*. Log a character out while the page is open. | The characters show with their gold, worn gear and mail, and the one that logged out follows by itself. |
+| GP14 | Open your item depot through ZShop and look at **Item Depot** on the page. Reload that shop tab the next day, when its link has expired. | The depot's items show, and stay after the reload. If the list is empty or wrong with the depot open, press **Copy page layout** and send it: the reader has not seen the real page yet. |
+| GP15 | Unlock **Gameforge accounts**, start to edit a row and type something, and log a character out. | The row stays open with what you typed. |
+| GP16 | On the page, right-click a character whose name you have on two servers and add the note *(mats) for sale*. | Only that one has the note, also in `/gb` once the next character has logged in. |
+
+## Logout, bank, mail and the window in game (Global Bank 1.6.16, not yet released)
+
+`tests/test_globalbank_session.py` plays whole sessions against a stand-in for the game's characters, bags, bank, mailbox, save files and logout (`tests/gbank_client.py`), built after the client source. Keep the helper running, and look at the result from another character's `/gb` or on the Chrome page.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| GB1 | Open the bank, move an item to another place in it, close the window and log out right away. | The item shows in its new slot. |
+| GB2 | Loot something and log out within two seconds. | The loot and the gold are there. |
+| GB3 | Press **Log out**, then **Cancel**. Move an item to the bank, close the game with Alt + F4. | The item shows in the bank. |
+| GB4 | Loot something, wait five seconds, and cut the connection (unplug the cable or switch Wi-Fi off). | The loot and the gold are there. |
+| GB5 | Fight for a minute with loot in between, with the window closed. Do it once with `/gb` open. | Closed: `/gb`, opened after the fight, has everything. Open: it follows while you fight. |
+| GB6 | With two characters of one name on two servers: log in one, switch to the other in the same game window, log out. | Both are in the list, each with its own bags, gold and note. |
+| GB7 | Log in a character that has mail, then switch to one that never opened a mailbox, and log out. | On the page's **Mail**, the second has no mailbox and no sent mail. |
+| GB8 | Open a mailbox, delete one mail, return another, close it and log out. | **Mail** lists neither. |
+| GB9 | Send gold to a name that doesn't exist. Correct the name and send again. | **Mail** lists one sent mail, with that gold. |
+| GB10 | Open `/gb` on a full bank, hold the mouse over an item and turn the wheel. Then search for something, click the other tab, and move an item in your bags. | The tooltip changes with the item under the mouse. The window stays on the tab you clicked. |
+| GB11 | Put a few pieces of gear from the bank into your bags. Hover one at once, so that the comparison with what you wear shows, and keep the mouse there for ten seconds. | The comparison stays open. |
+| GB12 | Type `/gb probe`. | 14 lines, down to *saved in your character's save file*, and no error. |
 
 ## Whispers, clock, health numbers, tooltips and macro icons (Cherry's Info 1.0.5, not yet released)
 
@@ -135,6 +168,73 @@ Reload the extension first; the page's sidebar says Version 1.4.6. `tests/test_g
 | CI14 | Put a macro with an extra icon on the action bar, Reload UI, then log out and in. | The button keeps its picture. |
 | CI15 | Pick one of the extra fonts for the quest tracker and go through **Font outline**. | No outline, a thin one and a thick one, as the words say. |
 | CI16 | Open pbInfo's own window with **Everything else pbInfo can do**, empty a number box and save. Then press **! Reset pbInfo !**. | The old number is still there. After the reset everything is as after the first install, with timestamps off. |
+
+## Lift, menus, session figures and mail (Cherry's Bar 1.1.12, not yet released)
+
+`tests/test_cbar_bars.py`, `test_cbar_displays.py` and `test_cherrys_bar.py` run the whole addon against a stand-in for the game (`tests/cbar_client.py`), built after the client source: where each frame really stands, which one the mouse is on, what happens at login, after a loading screen and at Reload UI, level-ups, class swaps, and the game's messages about mail.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| BA1 | `/cbar both`, go through a loading screen (a teleporter will do), wait 10 seconds and type `/cbar probe`. | The action bars, the chat and other addons' frames stay above the bottom bar. The probe says `bottom parent`, and the interface height is less than the full height by the height of the bar. |
+| BA2 | With the bottom bar on, log out to the character screen and log in. Then Reload UI. | The same as BA1. Nothing jumps up or down a few seconds after the loading screen. |
+| BA3 | Tick **Move frames** for the top bar, untick it, tick it again and Reload UI. | The portrait, target, buffs and minimap go to the same place each time, and back to where they were. |
+| BA4 | Press the left button on *Log out* in the Menu display's list, slide off it and let go. Do the same on a display, the pin and the lock. | Nothing happens. |
+| BA5 | Right-click a display in the middle of the bottom bar and click **Move left** a few times. Then right-click the last display at the right end of a bar. | The menu stays under the mouse while the display moves. No menu reaches past the edge of the screen. |
+| BA6 | Tick **Auto-hide** for a bar and brush the edge of the screen with the mouse, without touching the bar. | The bar comes out and tucks away again after about a second. |
+| BA7 | Unlock the bars and click a bar's pin. | The bar stays while the mouse is on the pin, and tucks away about a second after the mouse left. |
+| BA8 | Look at XP's tooltip, then gain a level. Swap your classes and look again. | What you earned this session goes up by the experience you got, across the level-up. The swap adds nothing. |
+| BA9 | Log in with another character and look at the tooltips of Gold and XP. | Earned and spent start at 0. |
+| BA10 | Log in with a character that has unread mail. Reload UI, then open the mailbox. | Mail shows the number of unread mails, also after the reload, and 0 once the mailbox was open. |
+| BA11 | Have something sold in the auction house while you are online. | Mail goes up by one, and its tooltip lists the item under *Sold in the auction house*. |
+| BA12 | Turn groups on in the guild window and close one. | The Guild display counts members and not groups, with a **+** behind the number, and its tooltip says why. |
+| BA13 | `/cbar`: click - and + of **Text size**. | The text of every display changes with the click. |
+| BA14 | Pick Bags in `/cbar`, type something into its text box and tick **Icon** without pressing Enter. | What you typed is still there. |
+
+## An original addon next to the kit's version (hub 0.4.36, not yet released)
+
+`tests/test_addons_alone.py` loads every kit addon with its original beside it, before and after the kit in the client's order, reloads the interface with the original's folder gone or added, and hooks the kit's functions from another addon. Its frames follow the client's source: handlers are functions in the frame's own table, and `SetScripts` from Lua does nothing on a frame from XML.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| HU1 | With the original of a kit addon in its own folder, for example the old `Interface\AddOns\AdvancedAuctionHouse`, start the game and play for a few minutes, with an auction or the bags opened. | Chat says once that the original takes precedence, then once to keep only one of the two and how. The row in `/ck` says which folder takes precedence. No Lua error comes from the kit's copy. |
+| HU2 | Move that folder out of AddOns while the game runs, then Reload UI, twice. | The kit's version stays off both times. Chat says that the original has left its folder but is still in memory, and the row says "restart the game to use it". After a restart the kit's version works. |
+| HU3 | Rename the original's folder, for example to `zBag-old`, and start the game. | Chat says that another copy of zBag, in a folder with another name, takes precedence. |
+| HU4 | With `Mailbox = "auto"` in `CherrysKit\Mailbox.txt` and zMail installed, move the `zmail` folder out and Reload UI. | Ultimate Mail Mod opens at the mailbox. |
+| HU5 | Open `/ck`, close it, pass a loading screen and open it again. Turn an addon off, look at its row, and Reload UI. | The rows are right each time: names, versions, and what is off. |
+
+## The shop window's choice and the daily mark (ZShop 1.2.0-ck7, not yet released)
+
+`tests/test_zshop_window.py` runs these in the simulated client, with a stand-in for the shop that answers as the client's own code does. The question for bought items that no longer goes on after a Reload UI can't be seen in game.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| ZS1 | Type `/zshop` and click **Opens in: web browser** once. Reload UI, then log in with another character and open the item shop. | The button says **Opens in: game window** on both characters, and the shop opens in the game's own window. |
+| ZS2 | Put `browser = "copy"` in `config.lua`, type `/zshop config`, and click that button three times. | It says **Copies the shop link**, then *web browser*, *game window*, and *Copies the shop link* again. |
+| ZS3 | Log in with a level 100 character that opened the daily page today, then with one below level 100, then with a level 100 one that didn't. Look at the daily button as soon as each loading screen is gone. | The check mark, the locked picture, the open one, each at once. |
+| ZS4 | Close Chrome and the helper, start the game and click the daily button, with Chrome as the normal browser. | The tooltip says that the mark waits for a clock. Chrome opens the page, and within a minute the button has its check mark. |
+| ZS5 | Press the mouse on the daily button, move off it and let go. Then right-drag it somewhere else, Reload UI. | Nothing opens. The button stays where you dragged it. |
+| ZS6 | Before the time is known, open `/zshop` and read the lines at the bottom. Then type `/zshop button` twice. | Three lines, none cut off with "...". The tick box follows the command. |
+| ZS7 | On Steam, double-click the daily button. | One page opens. |
+
+## Loading times that blame the right one (Addon LoadTimes 1.3.2, not yet released)
+
+`tests/test_loadtimes_report.py` loads made-up addons, and the whole kit with one more addon after it, the way the client's source does: two to four files between two pictures of the loading screen, addon files without a name, frame names and handlers as globals, and the saved settings at the end. Set `LoadTimes = true` in `CherrysKit\LoadTimes\Switch.txt` first, and back to `false` afterwards.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| L3 | With the full kit and some other addons installed, restart the game, log in and type `/ckload`. | One line for each installed kit addon with its time and memory, no memory below zero, then the kit's total and how much of it went into drawing the loading screen. Under **After the kit** the other addons, perhaps the wait for the server, and the saved settings each have their own time. **Slowest spots after the kit** names windows or functions of the other addons. |
+| L4 | Type `/ckload probe` right after. | "saved settings seen:" is followed by the end of a path with `SaveVariables.lua`, and the number of pictures is above 0. Send the lines if either isn't so. |
+| L5 | Reload UI and type `/ckload` again. | The second line says that memory and the slow spots only show after a restart, and no line has a memory figure. |
+
+## New text sizes and fonts show at once (rom weakauras 0.9.35, Cherry's Chat 0.11.6, zBag 5.07-ck23, Cherry's Info 1.0.5, not yet released)
+
+The game draws a text in the font it had when the text was set. The simulated client does the same now, and `tests/test_rwa_region_styles.py`, `test_chat_sizes_and_crypt.py`, `test_zbag_settings.py` and `test_cinfo_parts.py` check what each text is drawn with. For the chat, see CS3.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| FS1 | In `/wa`, change the font and the text size of an aura whose text stays the same, such as a name, and save it. | The aura's text has the new font and size at once. |
+| FS2 | In `/zb`, untick **Numbers on mouseover only**, open the bag and click - and + of **Slot number font size**. Reload UI and open the bag again. | Every number changes with every click. After the reload the numbers have the chosen size from the start. |
+| FS3 | In `/cq`, change the quest tracker's **Font**, its size and **Font outline**. Then take a new quest. | All rows change with the click, and the new quest's row looks like the others. |
 
 ## Show all client buffs and debuffs (Cherry's Info 1.0.4, not yet released)
 
@@ -191,7 +291,24 @@ Reload the extension first; the page's sidebar says Version 1.4.6. `tests/test_g
 | KE5 | Export the kitty and import the code again. If you have a 1.7.18 install, import it there too. | The row comes back with Press early (s) 0.75. KittyCombo 1.7.18 refuses the code and names the unsupported condition `pressEarly`. |
 | KE6 | In the KE1 kitty, give the attack rows below Charged Chop (Savage Whirlwind, Probing Attack, Open Flank, Thunder and the rest) **Press early (s)** `0.75` as well and remove their "Skill is ready" 0. Leave buffs and potions as they are. Hit the dummy for 30 seconds as in KE1. | At least as many Charged Chops as in KE1, and the other skills more often than in KE1 (about 18 instead of 15 in 30 seconds at a low ping). |
 
-## Newest versions from the guided setup (setup 1.3.0, hub 0.4.35, not yet released)
+## Updates that stop, the helper and the administrator window (guided setup 1.3.1, not yet released)
+
+The tests run the setup on throwaway game folders, with stand-ins for what only a Windows PC has: the permission prompt, a running helper, a folder in use, Chrome. None of this has run on a real Windows install yet. To give the setup something to update, close the game and put a lower number in the **Version** line of an addon's `README.md`, say `5.07-ck1` in `zBag\README.md`.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| N5 | With zBag to update, open a PowerShell window and lock one of its files: `$f = [IO.File]::Open('<game>\Interface\AddOns\CherrysKit\zBag\zBag.lua', 'Open', 'Read', 'None')`. Leave that window open and run the setup. | "The update stopped", with the reason, then "Everything is back the way it was". `CherrysKit` holds every addon as before, and `offloaded_addons` has no new "before update" folder. With the window closed, the next run updates zBag. |
+| N6 | The same from the Chrome page: lock the file and press **Update from GitHub** on zBag. | The page shows the reason and that everything is back. |
+| N7 | With the helper running, run the setup with nothing to update. | It doesn't mention the helper, which keeps running. |
+| N8 | With Global Bank to update, run the setup and say yes to administrator rights: once with the helper in a window of its own, once with the one that Chrome runs in the background. | "The helper stopped" before the files change. The one with a window comes back in a window, and Task Manager's **Elevated** column says No for it. For the other one, the setup says to reload the extension or start Chrome, and it comes back then. |
+| N9 | In a Command Prompt in `Interface\AddOns`, run `.\!setup_cherryskit.bat -AskAgain -NoUpdateCheck` and say yes to administrator rights. | The administrator window doesn't ask about the mailbox addon a second time, offers what you turned down before again, and doesn't check GitHub. |
+| N10 | With a Steam and a Gameforge install, extract the Full ZIP into Downloads, run its setup and type `1 2` at the list of games. | Both are set up, without a question about the second one. |
+| N11 | Set up a second install that sits on a USB disk, take the disk out, and run the setup again. | It runs to the end and leaves that install out. |
+| N12 | On a Windows account that isn't an administrator, say yes to administrator rights and give another user's name and password. Do it without the Chrome extension set up, and with LogNextChar installed. | The login screen keeps your own saved logins. The setup shows the path of `Install Chrome extension.bat` for you to double-click, and doesn't start it. |
+| N13 | Start the game as administrator, then press an update button on the Chrome page. | "Close the game first", and nothing starts. |
+| N14 | Choose Ultimate Mail Mod in the setup while a program holds `Interface\AddOns\zmail` open, such as a Command Prompt that sits in that folder. | It says that zMail couldn't move and that the mailbox addon stays as it was. In game zMail runs, and only zMail. |
+
+## Newest versions from the guided setup (setup 1.3.0, hub 0.4.35)
 
 The tests use throwaway game folders and local release folders; none of this has run against a real install yet.
 
@@ -250,6 +367,8 @@ The tests use throwaway game folders and local release folders; none of this has
 | UM40 | On a German client, open every page, the settings and `/umm help`. | Everything of the modern window, the settings and `/umm` is in German, and no button or line is cut off. On an English client all of it is English. |
 | UM41 | Open `/umm`, change a preset without saving, then press Escape; change it again and press Enter. Type `/umm gold 5 2 -`, `/umm gold 1.250.000`, `/umm inboxgold off`, `/umm askreturn off`, and each with `on`. Drag the window by its title bar. | Unsaved changes are named in yellow; Escape puts the old amount back, Enter saves. The commands say what is set now, and the open window follows. The window moves and has the mail window's look. |
 | UM42 | Update only Ultimate Mail Mod (its folder from the addon's own ZIP) in a kit whose hub is still 0.4.35. Restart the game. | The mail window and `/umm` open as they should: the addon needs no newer hub. |
+| UM43 | Move `CherrysKit\zBag` out of AddOns for a moment and restart the game. Open a mailbox. | The mail window opens, and `/umm` works. |
+| UM44 | On **Compose**, send 1 gold to a name that doesn't exist. Press the broom, write a mail to an alt with a text and no gold, and send it. | The first fails. The alt gets the second without any gold. |
 
 ## Busy save files and missed logouts (Global Bank 1.6.10, not yet released)
 
@@ -292,7 +411,7 @@ Reload the extension first; the page's sidebar says Version 1.3.8.
 
 | # | Do this | Expected |
 | --- | --- | --- |
-| GS1 | Log in a character that has Global Bank data and mail, open its mailbox, move an item in the bags, wait 5 seconds and log out. | The helper log says it updated that character (items moved or swapped). |
+| GS1 | Log in a character that has Global Bank data and mail, open its mailbox, move an item in the bags, wait 5 seconds and log out. | The helper log says it updated that character (items moved or swapped, perhaps also mailbox changed). |
 | GS2 | In the same game window, switch with Next to a character never logged in with Global Bank, wait 10 seconds, and log out. | The helper log adds that character under its own name; the previous character's entry is unchanged. |
 | GS3 | Open the helper with **Start Global Bank helper.bat**, then turn **Run automatically while Chrome is open** on in the popup. | Within about 20 seconds the window says the helper moved to the background and how to get the terminal view back; the popup shows the helper running. |
 | GS4 | With the option on, end the background helper's PowerShell process in Task Manager and wait a minute. | The popup shows the helper running again. |
@@ -462,7 +581,7 @@ Read from Client.exe and Steam's own log, not yet seen in game. The two links th
 | S1 | Run `!setup_cherryskit.bat` in the Gameforge install. | It names your Steam install, asks once, sets it up, and older copies there move to its `offloaded_addons`. A second run says it's up to date and asks nothing about it. |
 | S2 | Look in the Steam install's `Interface`. | `CherrysKitClient.lua` is there, and `GlobalBankHelper` is a link to the Gameforge one. |
 | S3 | Log in through Steam, then type `/zshop probe`. | It says client Steam, and the shop address for your region. |
-| S4 | With a level 100 character on Steam, click the daily button. | The reward page opens in your normal browser, logged in as this character, not in Steam's browser. The extension sees it. |
+| S4 | With a level 100 character on Steam, click the daily button right after you log in, before you open the item shop. Open the item shop, close it and click the button again. Then change to another level 100 character and click it there. | Each time the reward page opens in your normal browser, logged in as the character you play, not in Steam's browser. The extension sees it. By the client's code the page may ask for a login before the shop was opened once, and may show the last character after a change: note which of the three clicks works. |
 | S5 | On Steam, click the game's item shop button, then type `/zshop depot`. | Both open in Steam's browser, the second on the depot page. |
 | S6 | Log out on Steam, then look at the Global Bank page and the `/gb` window. | The character is under **Steam account**, with your Gameforge accounts as they were. |
 | S7 | Open `/gb` on Steam. | It lists every character, the Gameforge ones too, because both installs share the data folder. |
@@ -653,13 +772,13 @@ This runs in Chrome, not the game. It has run on real Chrome 155 with a test pro
 | G19 | On **Gameforge accounts**, choose a password and add an account. Close and reopen the page. Press **Copy encryption key**, and keep it. | `GameforgeAccounts.json` in `Interface\\GlobalBankHelper` holds no readable names. The page opens locked, and Gold overview shows "Accounts locked" until you enter the password under Connection. |
 | G18 | On **Gameforge accounts**, add an account, tick characters and press **Link ticked**, then right-click a linked character on Gold overview. | Passwords show as *** until **Reveal passwords** is ticked, and it's off again after reopening the page. The right-click menu stays open, so the account name and then the password are two clicks to copy. Linked characters group under the account. |
 | G20 | Log in and out on a character holding mana stones with stats. Open **Stats**, and switch between stats on items and on mana stones. In **Bank**, set **Search in** to each kind and search a stat. | The names and counts match the stones' tooltips in game, with a breakdown per character. Stones with different stats have their own slots. |
-| G21 | Put an addon's original in its own folder (for example `Interface\AddOns\zBag`), and start the game. | Chat has one line saying the kit's version is off because that folder takes precedence, and the hub's row says the same. The original runs and has its own commands. Delete the folder and Reload UI: the kit's version is back. |
+| G21 | Put an addon's original in its own folder (for example `Interface\AddOns\zBag`), and start the game. | Chat has one line saying that the original takes precedence and one that says to keep only one of the two, and the hub's row names the folder. The original's own commands answer. Close the game, delete the folder and start it again: the kit's version is back. |
 | G22 | Try one addon with only the hub (the hub's ZIP plus that addon's ZIP). | It works, with only the features that need another addon missing. Its description lists them. |
 | G23 | Log in and out on a character with gear and mana stones, then hover them in the **Bank** tab. | The tooltip matches the game's, line for line, with the same colours. |
 | G24 | Log in one character through LogNextChar's login screen, and out again. Open **Gameforge accounts** and **Gold overview**. | Its whole account is boxed together under Link characters, with even tickboxes and names in class colours, and the others on it have a server, even if they haven't logged in. Nothing is linked until you link it. |
 | G25 | In `/grid`, on the **Clicks** page, pick the mouse button **Mouse 4** and give it a 1st action. Press Mouse 4 over a member, then run `/grid probe`. | The action runs on that member, and the probe lists XBUTTON. |
 | G26 | With **Use Mouse 4 as a game keybind** unticked, as it is by default, open **Key Bindings**, click a slot, press Mouse 4, then press Esc. | The slot just keeps waiting. MOUSE4 shows nowhere, and windows behave as before. |
-| G27 | Tick it, and press Mouse 4 over Grid's options. Then open **Key Bindings**, click a slot of the first action bar button, press Mouse 4, then Okay. Press Mouse 4 over a window, and over the 3D world. | The Clicks page says it was seen. The slot and the hotbar show MOUSE4, and the skill fires over the window but not over the world. Windows still drag, and hotbar and bag clicks still work. |
+| G27 | Tick it, and press Mouse 4 over a row of Grid's options. Then open **Key Bindings**, click a slot of the first action bar button, press Mouse 4 over Grid's options, then Okay. Press Mouse 4 over Grid's options, over a bag slot and over the 3D world. | The Clicks page says it was seen. The slot and the hotbar show MOUSE4. The skill fires over Grid's options, and not over the bag slot or the world. Windows still drag, and hotbar and bag clicks still work. |
 | G28 | Type a slash command in the Ctrl row and press Enter. Press Mouse 4 with Ctrl and without it. Untick the box, then tick it again. | The command runs only with Ctrl. Unticking takes MOUSE4 out of Key Bindings and the button stops running anything. Ticking brings the bindings back, and they last through a relog. |
 | G29 | With the helper running, open the extension's button (its icon in the Chrome toolbar). | The helper card shows a green **Running** badge, how long it has been running, how it was started, and a red **Stop Global Bank helper** button. Press it: the helper stops within a couple of seconds (whichever way it was started) and automatic startup is unticked. |
 | G30 | Tick **Show its terminal window** (on the extension's page or its button) with the automatic helper on. | The helper restarts in a real PowerShell window titled "Cherrys Global Bank Helper". Untick it: the helper restarts without a window. |
@@ -736,8 +855,8 @@ Cherry's Bar is new, and none of it has run in the real client yet. Delete any o
 | B17 | Pick up loot, earn gold and XP, change zone, wait a minute. | Bag, Gold, XP, Location and the clock update within a second or so. Gold and XP per hour look right in their tooltips. |
 | B18 | Reload UI, then log in on another character. | Settings are kept on both. Frames are not moved twice. |
 | B19 | In `/ck` turn Cherry's Bar off and Reload UI. | No bars, and no frames moved. |
-| B20 | Put XBar back in `Interface/AddOns/XBar` and Reload UI, then delete it again. | Cherry's Bar stays off and the hub says to delete `AddOns\XBar`. |
-| B21 | Run `/ckload` after playing for a while, in and out of combat. | Cherry's Bar's memory stays small and does not keep growing. |
+| B20 | Put XBar back in `Interface/AddOns/XBar` and restart the game. Then move it out again, and restart once more. | Cherry's Bar stays off and the hub says to keep one of the two. After the second restart it's back. |
+| B21 | Run `/cbar perf` now and after playing for a while, in and out of combat. | The Lua memory it prints does not keep growing. |
 | B22 | With "Show current mode" ticked in Kitty, Reload UI. Click the Kitty mode display and pick a mode. Use a Change kitty mode action or `/kc mode aoe`. Then hide the display, and show it again. | Kitty's "Mode:" plate is gone from the top of the screen and the display shows the mode's picture and name. The pictures open at the display, and every way of changing the mode shows on the bar within a second. Hiding the display brings the plate back; showing it hides the plate again. |
 | B23 | Reload UI, then `/cbar perf` and play as usual for a minute where frames drop. Reload UI again and send the chat result. | The clock shows time online and counts up. The result lists fps, the longest frames, Lua memory and the costliest addons. Compare the frame drops with 0.11.96. |
 
@@ -811,7 +930,7 @@ Cherry's Quests is new, and none of it has run in the real client yet. Track thr
 | Q7 | In `/cq` change the font (with rom weakauras installed), outline, sizes, scale, width and background. Then go back to Game font. | Every change shows at once. Long quest names and objectives wrap without overlapping the next quest. Note whether the game font comes back without Reload UI. |
 | Q8 | Drag the title bar, lock it, Reload UI. Click the quest button next to the minimap twice. | The position is kept, a locked tracker cannot be dragged, and the button hides and shows the tracker. |
 | Q9 | Click, right-click and Shift+click a quest. | A click folds it, right-click opens it in the quest book, Shift+click puts its link in chat. |
-| Q10 | Run `/ckload` after playing for a while, in and out of combat. | Cherry's Quests' memory stays small and does not keep growing. |
+| Q10 | Run `/cbar perf` now and after playing for a while, in and out of combat. | The Lua memory it prints does not keep growing. |
 
 ## 0.11.85 review fixes
 

@@ -18,7 +18,8 @@ function Get-GBPython {
     if ($script:GBPython) { return $script:GBPython }
     $tries = @()
     foreach ($name in @('py', 'python', 'python3')) {
-        foreach ($command in @(Get-Command $name -CommandType Application -ErrorAction SilentlyContinue)) {
+        # All of them: the first can be Windows' own python.exe, which only opens the Microsoft Store
+        foreach ($command in @(Get-Command $name -CommandType Application -All -ErrorAction SilentlyContinue)) {
             if ($name -eq 'py') { $tries += ,@($command.Source, @('-3')) } else { $tries += ,@($command.Source, @()) }
         }
     }

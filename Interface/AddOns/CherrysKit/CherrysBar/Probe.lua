@@ -14,6 +14,7 @@ P.FUNCTIONS = {
   "GetPlayerGoodEvil", "TimeLet_GetLetTime", "OpenMail", "OpenBank", "ToggleUIFrame", "ToggleCharacter", "ToggleSocialFrame",
   "ToggleGameMenu", "InviteByName", "ChatFrame_SendTell", "StaticPopup_Show", "TEXT", "GetCursorPos", "GetUIScale",
   "GetPlayerWorldMapPos", "GetBagItemCount", "GetCountInBankByName", "MasterVolumeSlider_GetValue", "MasterVolumeSlider_SetValue",
+  "UnitCanAttack", "GetServerName",
 }
 
 P.FRAMES = {
@@ -62,7 +63,8 @@ function P.Run()
   end
   G.Print("layers: " .. (#layers > 0 and table.concat(layers, ", ") or "the client does not report them"))
   G.Print("moving frames: " .. G.Bars.status .. ", interface height "
-    .. tostring(UIParent and type(UIParent.GetHeight) == "function" and UIParent:GetHeight()))
+    .. tostring(has(UIParent, "GetHeight") and UIParent:GetHeight()) .. " of "
+    .. tostring(has(WorldFrame, "GetHeight") and WorldFrame:GetHeight()))
   local x, y = G.FramePos(CBar_BarTop)
   G.Print("top bar at " .. tostring(x) .. ", " .. tostring(y) .. ", middle of the screen " .. tostring(G.MiddleX())
     .. ", UI scale " .. tostring(G.UIScale()) .. ", locked " .. tostring(G.S().locked))

@@ -33,7 +33,22 @@ me.PAGES = {
 --   link:    "home", "daily" or "depot": the page every shop button press opens
 --   open:    seconds the game keeps checking for bought items after the shop opens
 --   shop_host: the shop's address, for Steam's daily button when the guess below is wrong
-me.config = { browser = true, link = "home", open = 300 }
+me.DEFAULTS = { browser = true, link = "home", open = 300 }
+
+-- What config.lua doesn't say, or no longer says, is as in DEFAULTS.
+local function useConfig(data)
+  me.config = {}
+  for _, values in ipairs({ me.DEFAULTS, data }) do
+    for k, v in pairs(values) do
+      me.config[k] = v
+    end
+  end
+  if type(me.config.link) == "string" and string.find(me.config.link, "%%") then
+    me.config.link = "home" -- old ZShop pattern ("%1?%2")
+  end
+  me.fileBrowser = me.config.browser
+end
+useConfig({})
 
 -- The parts of a shop link after the page, as Steam's log shows them: sas is the session, c the language, pid the
 -- character and sid the server.
@@ -42,6 +57,8 @@ me.SHOP_EU = "https://eu-shop-runesofmagic.gameforge.com"
 me.SHOP_US = "https://us-shop-runesofmagic.gameforge.com"
 me.US_LANGUAGES = { ENUS = true, ESUS = true, LA = true }
 
+-- The game keeps variables over a change of character: without this, one character's probe is saved for all that follow.
+ZShop_Probe = nil
 if SaveVariablesPerCharacter then
   SaveVariablesPerCharacter("ZShop_Probe")
 end
@@ -49,8 +66,9 @@ end
 me.events = me.events or {}   -- event -> times seen (probe)
 me.pending = nil               -- { page = "daily", left = seconds } for the next shop link
 me.dailyOnShow = nil           -- seconds left to show a linked daily page in the native window
-me.bagTimer = nil              -- seconds left of SetOnTimeWebBagRequest(1)
 me.waitTimer = nil             -- seconds until "click the shop button" hint
+-- me.bagTimer: seconds left of SetOnTimeWebBagRequest(1). Not reset here: the client goes on asking the server through
+-- Reload UI and a change of character, until it's told to stop or the game closes.
 me.lastLink = nil              -- shape of the last link (host/path and parameter names, no values)
 
 local function chat(text)
@@ -64,6 +82,7 @@ function me.IsOn()
   return not (CherrysKit and CherrysKit.IsEnabled and not CherrysKit.IsEnabled("ZShop"))
 end
 
+-- Whether this character is high enough, and its level: nil until the game has made its figure.
 function me.CanDaily()
   local level = UnitLevel and UnitLevel("player")
   return type(level) == "number" and level >= me.DAILY_LEVEL, level
@@ -141,6 +160,12 @@ end
 -- Steam's way to a page. True when the page was handed over.
 function me.OpenOnSteam(page)
   if page == "daily" then
+    -- Elsewhere the client itself lets the second of two quick clicks pass; here each one would open a page.
+    local now = type(GetTime) == "function" and GetTime() or nil
+    if now and me.steamOpened and now >= me.steamOpened and now - me.steamOpened < 2 then
+      return true
+    end
+    me.steamOpened = now
     if not succeeded(GC_OpenWebRadio, me.SteamLink("daily")) then
       chat("could not open the shop in your web browser.")
       return false
@@ -156,12 +181,17 @@ function me.OpenOnSteam(page)
     return true
   end
   me.opener = me.PressShopButton()
+  if not me.opener then
+    chat("this client gives addons no way to open the shop. Press the item shop button.")
+  end
   return me.opener ~= nil
 end
 
 function me.OnShopLink(link)
+  useBrowser = true -- no window for a link that isn't used
   if type(link) ~= "string" or not string.match(link, "^https?://[^/%s%?#]+[^%s]*$")
     or string.find(link, "%c") then
+    chat("the game sent a shop link that can't be opened.")
     return false
   end
   me.lastLink = shape(link)
@@ -180,7 +210,10 @@ function me.OnShopLink(link)
   link = me.Rewrite(link, page)
   local path, query = string.match(link, "^https?://[^/]+([^?]*)%?(.+)$")
   local daily = page == "daily" and path == me.PAGES.daily and query ~= nil
-  if page == "daily" and not daily then return false end
+  if page == "daily" and not daily then
+    chat("this shop link has no login in it, so it can't open the daily page.")
+    return false
+  end
 
   useBrowser = false
   if conf.browser == true then
@@ -261,7 +294,7 @@ function me.Open(page)
   if page == "daily" then
     local ok, level = me.CanDaily()
     if not ok then
-      chat("the daily loyalty reward needs a level " .. me.DAILY_LEVEL .. " character (this one is " .. tostring(level) .. ").")
+      chat("the daily loyalty reward needs a level " .. me.DAILY_LEVEL .. " character (this one is " .. (level or "?") .. ").")
       return
     end
   end
@@ -272,8 +305,9 @@ function me.Open(page)
   end
   me.pending = { page = page, left = 60 }
   me.dailyOnShow = nil
-  me.waitTimer = 3
   me.opener = me.PressShopButton()
+  -- The link comes a second and a half after the server's answer, and the client waits up to 15 seconds for that.
+  me.waitTimer = me.opener and 5 or 0
 end
 
 ---------------------------------------------------------------------------
@@ -296,14 +330,18 @@ end
 function me.OnLoad(frame)
   me.frame = frame
   frame:RegisterEvent("VARIABLES_LOADED")
+  frame:RegisterEvent("LOADING_END")
   me.LoadConfig(true)
   me.Take()
 end
 
 function me.OnEvent(event, arg1)
   me.events[event] = (me.events[event] or 0) + 1
-  if event == "VARIABLES_LOADED" then
+  -- At login the character's name and level are often still unknown when its saved data come. They're there once the
+  -- loading screen is over.
+  if event == "VARIABLES_LOADED" or event == "LOADING_END" then
     me.Take()
+    me.UseChosenBrowser()
     if me.Button and me.Button.Place then
       if me.Button.InitializePosition then me.Button.InitializePosition() end
       me.Button.Place()
@@ -348,7 +386,8 @@ function me.OnUpdate(elapsed)
     if me.waitTimer <= 0 then
       me.waitTimer = nil
       if me.pending then
-        chat("press the item shop button now; it opens on the " .. me.pending.page .. " page (for the next minute).")
+        chat((me.opener and "no answer from the shop yet. If nothing opens, press the item shop button;"
+          or "press the item shop button now;") .. " it opens on the " .. me.pending.page .. " page (for the next minute).")
       end
     end
   end
@@ -371,21 +410,56 @@ function me.LoadConfig(quiet)
     chat("could not load config.lua: " .. tostring(data))
     return
   end
-  for k, v in pairs(data) do
-    me.config[k] = v
-  end
-  if type(me.config.link) == "string" and string.find(me.config.link, "%%") then
-    me.config.link = "home" -- old ZShop pattern ("%1?%2")
-  end
+  useConfig(data)
+  me.UseChosenBrowser()
   if not quiet then
     chat("config loaded.")
+    me.UpdateWindow()
   end
+end
+
+-- How the shop opens, as the window's button and the chat say it
+me.WAYS = {
+  [true] = { "Opens in: web browser", "shop opens in your |cff00ff00web browser|r." },
+  [false] = { "Opens in: game window", "shop opens in the |cffffff00game's window|r." },
+  shift = { "Opens in: game (Shift: browser)",
+    "shop opens in the |cffffff00game's window|r, or in your |cff00ff00web browser|r while Shift is held." },
+  copy = { "Copies the shop link", "the item shop button copies the shop's link." },
+}
+
+function me.Way()
+  return me.WAYS[me.config.browser] or me.WAYS[false]
+end
+
+-- The choice made in the window or with /zshop browser, as long as config.lua says what it said then
+function me.UseChosenBrowser()
+  local chosen = me.Button and me.Button.ChosenBrowser and me.Button.ChosenBrowser(me.fileBrowser)
+  if chosen == nil then
+    chosen = me.fileBrowser
+  end
+  me.config.browser = chosen
 end
 
 function me.SetBrowser(value)
   me.config.browser = value
-  chat(value and "shop opens in your |cff00ff00web browser|r." or "shop opens in the |cffffff00game's window|r.")
+  me.Button.ChooseBrowser(value, me.fileBrowser)
+  chat(me.Way()[2])
+  if me.OnSteam() then
+    chat("on Steam this only counts with Steam's overlay turned off. With it on, the shop opens in Steam's browser and the daily page in your normal one.")
+  end
   me.UpdateWindow()
+end
+
+-- The next way to open the shop: browser, game window, and config.lua's "shift" or "copy" if it has one of them
+function me.NextBrowser()
+  local now, own = me.config.browser, me.fileBrowser
+  if now == true then
+    me.SetBrowser(false)
+  elseif now == false and (own == "shift" or own == "copy") then
+    me.SetBrowser(own)
+  else
+    me.SetBrowser(true)
+  end
 end
 
 ---------------------------------------------------------------------------
@@ -399,7 +473,7 @@ function me.UpdateWindow()
   end
   local B = me.Button
   ZShopFrameStatus:SetText((B and B.StatusText) and B.StatusText() or "")
-  ZShopFrameBrowser:SetText(me.config.browser == false and "Opens in: game window" or "Opens in: web browser")
+  ZShopFrameBrowser:SetText(me.Way()[1])
   if B and B.Get then
     ZShopFrameShowButton:SetChecked(B.Get("show") and true or false)
     ZShopFrameLockButton:SetChecked(B.Get("lock") and true or false)
@@ -492,7 +566,7 @@ function me.Help()
   chat(" /zshop depot  opens your item depot")
   chat(" /zshop unmark  clears today's daily-page opened mark on this character")
   chat(" /zshop button  shows or hides the daily reward button")
-  chat(" /zshop browser  web browser or game window")
+  chat(" /zshop browser  web browser or game window; the choice is kept")
   chat(" /zshop config  reloads config.lua")
   chat(" /zshop probe  checks what this client offers")
 end
@@ -514,7 +588,7 @@ function me.Command(msg)
   elseif string.find(msg, "button") then
     me.Button.SetShown(not me.Button.Get("show"))
   elseif string.find(msg, "browser") then
-    me.SetBrowser(me.config.browser == false)
+    me.NextBrowser()
   elseif string.find(msg, "config") then
     me.LoadConfig()
     me.Take()

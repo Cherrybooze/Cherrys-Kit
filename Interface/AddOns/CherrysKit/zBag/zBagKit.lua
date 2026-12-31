@@ -351,8 +351,17 @@ function K.IsCherry()
   return K.onebag == false and K.IsOn() and zBag_VAR and zBag_VAR["bagmode"] == "cherry"
 end
 
+-- A text in small letters, for the searches: also the ones that German, French and Spanish have besides those of
+-- English, which are all that string.lower knows. A capital one is 195 and 128 to 158, the small one 32 further.
+function K.Lower(text)
+  text = string.gsub(text, "\195[\128-\158]", function(letter)
+    return "\195" .. string.char(string.byte(letter, 2) + 32)
+  end)
+  return string.lower(text)
+end
+
 local function matches(name, text)
-  return name and name ~= "" and string.find(string.lower(name), text, 1, true) ~= nil
+  return name and name ~= "" and string.find(K.Lower(name), text, 1, true) ~= nil
 end
 
 -- Bank slots whose item name (or a stat name, zBagKitStats.lua) contains the text; the one bank also has the item shop tab (201-300).
@@ -361,7 +370,7 @@ function K.FindBankItems(text, last)
   if type(text) ~= "string" then
     return list
   end
-  text = string.lower(text)
+  text = K.Lower(text)
   for i = 1, last do
     local _, name = GetBankItemInfo(i)
     if matches(name, text) or (name and name ~= "" and K.BankStatsMatch and K.BankStatsMatch(i, text)) then
@@ -411,19 +420,14 @@ function K.Label(owner, slot, size, showOwner)
     end
     owner.kitSlotPositioned = true
   end
-  -- The number is laid out (text, then font size) whenever the slot or size changes, also while
-  -- hidden, so a mouseover only shows it. Setting the text while showing it drew it at the template's
-  -- bigger font for a moment before the small size took.
+  -- The number is laid out whenever the slot or size changes, also while hidden, so a mouseover only
+  -- shows it. The client goes on drawing a text in the size it was set with and passes over a text the
+  -- label already has: so the label is emptied, takes the size and then the number.
   if changed then
     if text then
-      -- As zBag's own config button text: the client only takes SetFontSize after the text has
-      -- changed, so the text goes to "z" and back first and the size comes last (with
-      -- the size set before the text, the font size setting never showed).
-      text:SetText("z")
+      text:SetText("")
+      text:SetFontSize(size)
       text:SetText(slot ~= nil and tostring(slot) or "")
-      if size then
-        text:SetFontSize(size)
-      end
     end
     if back then back:SetSize(math.max(12, math.ceil(size * 2)), math.max(9, math.ceil(size + 2))) end
   end

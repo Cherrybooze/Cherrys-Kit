@@ -70,14 +70,14 @@ class SlotFontTests(unittest.TestCase):
           OwnerKitSlot.SetFontSize=function(self,n) writes[#writes+1]="size:"..n; fs(self,n) end
           zBagKit.Label(Owner,42,10)
           assert(not OwnerKitSlot.visible and OwnerKitSlot.text=="42" and OwnerKitSlot.fontSize==10)
-          -- the client takes SetFontSize only after the text changed: z, the number, then the size
-          assert(writes[1]=="text:z" and writes[2]=="text:42" and writes[3]=="size:10" and #writes==3)
+          -- the client draws a text in the size it was set with and passes over the same text: empty, size, number
+          assert(writes[1]=="text:" and writes[2]=="size:10" and writes[3]=="text:42" and #writes==3)
           zBagKit.HoverLabel(Owner,true)
           assert(OwnerKitSlot.visible and #writes==3)
           zBagKit.HoverLabel(Owner,false)
           assert(not OwnerKitSlot.visible and #writes==3 and OwnerKitSlot.text=="42")
           zBagKit.Label(Owner,42,12)
-          assert(writes[4]=="text:z" and writes[5]=="text:42" and writes[6]=="size:12")
+          assert(writes[4]=="text:" and writes[5]=="size:12" and writes[6]=="text:42")
         ''')
 
     def test_native_plus_minus_controls_persist_and_refresh_all_bag_layouts(self):

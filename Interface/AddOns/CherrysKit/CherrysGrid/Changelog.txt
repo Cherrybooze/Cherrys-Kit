@@ -7,6 +7,9 @@ Cherry's Grid
   classes on the Clicks page shows and changes its own bindings.
 - The mana bar follows a class swap. Another player in a raid slot is not shown as damage. Of two
   pets with one name, only the target is marked.
+- Lines of text in the options use the whole row instead of ending in "..." half way.
+- Mouse 4 as a game keybind only works over windows that react to a mouse press, which is all the
+  game passes on to addons; the texts say so now. Every row of Grid's options reacts to it.
 
 1.1.6 (2026-11-01)
 - Drawing a member makes no new tables, and the member list only rebuilds when someone or a
@@ -14,7 +17,7 @@ Cherry's Grid
 
 1.1.5 (2026-10-31)
 - Clicks: Mouse 4 is one of the click buttons. A check box, off by default, also makes it a game
-  keybind: it shows in the game's Key Bindings and works over windows and buttons.
+  keybind: it shows in the game's Key Bindings.
 
 1.1.1 (2026-10-28)
 - Separate default positions for name, health percentage and missing health, tracked buffs,

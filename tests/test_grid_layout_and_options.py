@@ -2,9 +2,13 @@
 classes, and what a member shows after a class swap or when another player takes the slot."""
 
 from pathlib import Path
+import re
 import unittest
 
 from lupa.lua51 import LuaRuntime
+
+from font_widths import FontWidths, GAME_FONT
+import xml_templates
 
 
 SOURCE = Path(__file__).resolve().parents[1] / "Interface/AddOns/CherrysKit/CherrysGrid"
@@ -283,6 +287,78 @@ class ClickPageTests(GridTests):
         self.lua.execute('''labels = {}
           for i, d in ipairs(CherrysGrid.Options.rows) do labels[i] = type(d.label) == "function" and d.label() or d.label end''')
         return list(self.g.labels.values())
+
+
+class TextTests(GridTests):
+    """The client writes as many lines as a label's box is high and ends the rest with three dots."""
+    KITTY = "Kitty = { VERSION = '1.7.22', attack = function() end%s }"
+
+    def setUp(self):
+        super().setUp()
+        self.font = FontWidths(SOURCE.parent / "UltimateMailMod/Fonts/FiraSans-Medium.ttf")
+        self.boxes = {}
+        for node in xml_templates.parse(SOURCE / "CherrysGrid.xml").iter():
+            size = node.find("{*}Size/{*}AbsDimension")
+            if node.get("name") and size is not None:
+                height = node.find("{*}FontHeight/{*}AbsValue")
+                self.boxes[node.get("name")] = (float(size.get("x")), float(size.get("y")),
+                                                float(height.get("val")) if height is not None else 12)
+
+    def check(self, name, text, around=0):
+        """The text drawn in this box, with room for the button's own edge around it."""
+        width, height, size = self.boxes[name]
+        width = (self.g[name].w or width) - around
+        lines = max(1, int(height / size + 0.1))
+        text = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", text or "")
+        if self.font.lines(text, size * GAME_FONT, width) > lines:
+            self.cut.append(f"{name} ({width:.0f} wide): {text}")
+
+    def check_page(self):
+        options = self.g.CherrysGrid.Options
+        for start in range(0, max(1, len(options.rows)), options.ROWS):
+            options.scroll = start
+            options.Draw()
+            for i in range(1, options.ROWS + 1):
+                row = f"CGrid_OptRow{i}"
+                if not self.g[row].visible:
+                    continue
+                self.check(row + "Label", self.g[row + "Label"].text)
+                if self.g[row + "Choice"].visible:
+                    self.check(row + "Choice", self.g[row + "Choice"].text, 12)
+                options.Enter(i)
+                self.check("CGrid_OptionsHint", self.g.CGrid_OptionsHint.text)
+
+    def test_no_line_of_the_options_window_is_cut_off(self):
+        self.cut = []
+        for kitty in ("", self.KITTY % "", self.KITTY % ", attackOn = function() end"):
+            self.lua.execute(kitty)
+            self.start()
+            self.lua.execute("CherrysGrid.Mouse.SetOn(true)")
+            for page in [page.key for page in self.g.CherrysGrid.Options.PAGES.values()]:
+                self.lua.execute('page("%s")' % page)
+                self.check_page()
+        for status in self.g.CherrysGrid.Statuses.LIST.values():
+            self.lua.execute('page("statuses"); pick("Status", "%s")' % status.key)
+            self.check_page()
+        for button in self.g.CherrysGrid.Clicks.BUTTONS.values():
+            for action in self.g.CherrysGrid.Clicks.ACTIONS.values():
+                self.lua.execute('page("clicks"); pick("Mouse button", "%s"); pick("1st action", "%s")' % (button.key, action.key))
+                self.check_page()
+        self.assertEqual(sorted(set(self.cut)), [])
+
+    def test_a_line_of_text_has_the_whole_row_and_a_setting_leaves_room_for_its_control(self):
+        self.start('page("frame")')
+        kinds = {"info": 8 + 436, "header": 444, "check": 30 + 414, "number": 8 + 228, "choice": 8 + 228}
+        found = set()
+        for page in ("frame", "debuffs", "clicks"):
+            self.lua.execute('page("%s")' % page)
+            for i in range(1, 21):
+                row = self.g.CherrysGrid.Options.rows[i]
+                label = self.g["CGrid_OptRow%dLabel" % i]
+                if row and row.type in kinds:
+                    found.add(row.type)
+                    self.assertEqual(label.x + label.w, kinds[row.type], row.type)
+        self.assertEqual(found, set(kinds))
 
 
 class MemberTests(GridTests):

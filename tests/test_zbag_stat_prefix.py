@@ -59,7 +59,7 @@ class StatPrefixTests(unittest.TestCase):
         stats = self.g.OwnerKitStats
         self.assertEqual(stats.text, "3x")
         self.assertTrue(stats.visible)
-        self.assertEqual(list(stats.writes.values()), ["text:z", "text:3x", "size:8"])
+        self.assertEqual(list(stats.writes.values()), ["text:", "size:8", "text:3x"])
 
     def test_counts_up_to_six_and_single_stat_shows_its_name(self):
         self.g.zBagKit.StatPrefix(self.g.Owner, 6, 8)
@@ -299,7 +299,8 @@ class StatPrefixTests(unittest.TestCase):
         stats = self.g.OwnerKitStats
         self.assertEqual((stats.w, stats.h), (22, 22))     # 5 pixels in on every side of a 32 pixel slot
         self.assertEqual(list(stats.font.values()), ["Fonts/DFHEIMDU.TTF", 8, "NORMAL", "THICK"])  # two lines in 24 pixels
-        self.assertEqual(list(stats.writes.values())[-1], "font:8")  # after the text change
+        # the client draws a text in the font it was set with: empty, font, text
+        self.assertEqual([w.split(":")[0] for w in stats.writes.values()], ["text", "font", "text"])
 
     def test_outline_rings_are_drawn_sized_and_tinted_for_orange_and_yellow_stats(self):
         self.lua.execute('''

@@ -18,7 +18,7 @@ A "kitty" is a list of commands (skills, items, macros) in priority order. Each 
 > - **Cherry's Grid:** click a party or raid frame to run a kitty
 > - **Cherry's Bar:** the Kitty mode shows on Cherry's Bar instead of its own plate
 >
-> **Original addon:** KittyCombo 0.973 by Miranda. If `Interface\AddOns\KittyCombo` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
+> **Original addon:** KittyCombo 0.973 by Miranda. If `Interface\AddOns\KittyCombo` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Keep only one of the two, because they get in each other's way. To use this one, close the game and move that folder out of AddOns (`!setup_cherryskit.bat` offers to).
 >
 > **Other addons:** AddonManager lists it when you have that addon.
 

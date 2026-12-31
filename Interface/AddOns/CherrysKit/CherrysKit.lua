@@ -8,7 +8,7 @@
 CherrysKit = CherrysKit or {}
 local Kit = CherrysKit
 
-Kit.version = "0.4.35"
+Kit.version = "0.4.36"
 Kit.MAX_ROWS = 14
 
 if SaveVariables then
@@ -107,16 +107,23 @@ Kit.addons = {
   },
 }
 
+-- The window's rows are written when it opens, so there is nothing to do while it's closed.
+local function refreshIfOpen()
+  if CherrysKit_Frame and CherrysKit_Frame:IsVisible() then
+    Kit.Refresh()
+  end
+end
+
 function Kit.Register(entry)
   for i, existing in ipairs(Kit.addons) do
     if existing.folder == entry.folder then
       Kit.addons[i] = entry
-      Kit.Refresh()
+      refreshIfOpen()
       return
     end
   end
   table.insert(Kit.addons, entry)
-  Kit.Refresh()
+  refreshIfOpen()
 end
 
 ---------------------------------------------------------------------------
@@ -130,13 +137,19 @@ end
 --   before: the global already existed when the kit started loading that addon
 --   after:  the global changed after the kit loaded that addon (another copy loaded later)
 -- A name starting with "-" is one the kit's version never defines: it exists only with the other copy.
+-- A fingerprint that is a function has a second one beside it: a third addon may hook one function, but only
+-- another copy replaces both.
 -- A merged addon lists the addons it took over under "others", and each is looked for the same way.
 -- Nothing is said about a kit addon that isn't installed: its original is simply what's running.
 --
 -- The manifest can't skip files, so the kit's copy still loads. When it's known to be giving way, whatever
 -- it adds is taken back as soon as it has loaded: its globals and commands go, and its frames are hidden
--- with their event and update scripts cleared. So the original runs as it would without the kit, whichever
--- of the two the game loads first.
+-- and lose their handlers. Only the names of its frames can't be freed: the client adds a number to the name of
+-- a second frame, so an original that loads later and shares names with the kit's copy (zBag does) doesn't
+-- find its own windows. One of the two folders has to go for good, and that's what the hub says.
+--
+-- Reload UI keeps the Lua state, with everything an original left there and its hooks into the game's own
+-- functions. So once an original has run, the kit's version waits for a restart of the game.
 ---------------------------------------------------------------------------
 Kit.ORIGINS = CherrysKit_Origins or {}
 Kit.oldCopies = {} -- folder -> how it was found
@@ -147,6 +160,9 @@ Kit.warnedOld = nil -- warn again after Reload UI
 -- same Lua state, so this survives it: a global that is still the kit's own from before the
 -- reload is not another copy.
 Kit.ours = Kit.ours or {}
+-- folder of an origin -> "there", or "gone" when it was there earlier in this run of the game (survives Reload UI)
+Kit.originFolders = Kit.originFolders or {}
+Kit.settled = nil -- folder -> does its origin take precedence, once every addon has loaded
 
 -- A file that can't be compiled is still there; only "cannot open" means it isn't.
 local function fileThere(path)
@@ -191,11 +207,16 @@ end
 for folder in pairs(Kit.ORIGINS) do
   if kitThere(folder) then
     for _, origin in ipairs(originsOf(folder)) do
+      local there = false
       for _, file in ipairs(origin.files) do
-        if fileThere("Interface/AddOns/" .. origin.folder .. "/" .. file) then
-          Kit.oldCopies[folder] = "file"
-          Kit.foundOrigin[folder] = Kit.foundOrigin[folder] or origin
-        end
+        there = there or fileThere("Interface/AddOns/" .. origin.folder .. "/" .. file)
+      end
+      if there then
+        Kit.oldCopies[folder] = "file"
+        Kit.foundOrigin[folder] = Kit.foundOrigin[folder] or origin
+        Kit.originFolders[origin.folder] = "there"
+      elseif Kit.originFolders[origin.folder] then
+        Kit.originFolders[origin.folder] = "gone"
       end
     end
   end
@@ -206,6 +227,27 @@ local function versionField(v)
     return rawget(v, "version") or rawget(v, "VERSION") or rawget(v, "ADDON_VERSION")
   end
   return nil
+end
+
+-- Whether a global is another copy's: it is there, and it isn't what the kit's own copy left
+local function isOthers(folder, name)
+  local ours = Kit.ours[folder] and Kit.ours[folder][name]
+  local now = rawget(_G, name)
+  return now ~= nil and not (ours and now == ours.value and versionField(now) == ours.version)
+end
+
+local function onlyInOthers(name)
+  return string.byte(name, 1) == 45 -- "-"
+end
+
+local function showsOther(folder, origin)
+  local name = origin.fingerprint
+  if not name then
+    return false
+  elseif onlyInOthers(name) then
+    return rawget(_G, string.sub(name, 2)) ~= nil
+  end
+  return isOthers(folder, name) and (origin.second == nil or isOthers(folder, origin.second))
 end
 
 local loadingFolder
@@ -221,15 +263,25 @@ local function copyOf(source)
   return copy
 end
 
--- A frame stays in the client, but with nothing left to run. Plain data has no such calls.
+-- A frame stays in the client, but with nothing left to run. Its handlers from XML are functions in its own table,
+-- where the client looks them up at every call. SetScripts can't reach those: from Lua it only counts for frames
+-- made from Lua, whose scripts are put in place when the next picture is drawn. Plain data has no such calls.
+local LATER_SCRIPTS = { "OnLoad", "OnEvent", "OnUpdate", "OnShow" }
+
 local function silence(value)
   if type(value) ~= "table" then
     return
   end
-  local ok, clear = pcall(function() return value.SetScripts end)
-  if ok and type(clear) == "function" then
-    pcall(clear, value, "OnEvent", "")
-    pcall(clear, value, "OnUpdate", "")
+  local ok, setScripts = pcall(function() return value.SetScripts end)
+  if ok and type(setScripts) == "function" then
+    for key in pairs(value) do
+      if type(key) == "string" and string.find(key, "^__uiLuaOn") then
+        rawset(value, key, nil)
+      end
+    end
+    for _, script in ipairs(LATER_SCRIPTS) do
+      pcall(setScripts, value, script, "")
+    end
     pcall(value.Hide, value)
   end
 end
@@ -255,13 +307,10 @@ local function putBack(target, kept, whenChanged)
 end
 
 local function startAddon(folder)
-  local ours = Kit.ours[folder] or {}
   if kitThere(folder) then
     for _, origin in ipairs(originsOf(folder)) do
-      local name = origin.fingerprint
-      if name and string.sub(name, 1, 1) ~= "-" and rawget(_G, name) ~= nil
-        and not (ours[name] and rawget(_G, name) == ours[name].value) then
-        Kit.oldCopies[folder] = "before"
+      if showsOther(folder, origin) then
+        Kit.oldCopies[folder] = Kit.oldCopies[folder] or "before"
         Kit.foundOrigin[folder] = Kit.foundOrigin[folder] or origin
       end
     end
@@ -278,7 +327,8 @@ local function startAddon(folder)
   end
 end
 local function finishAddon(folder)
-  if keptGlobals then
+  local gaveWay = keptGlobals ~= nil
+  if gaveWay then
     for shared, kept in pairs(keptTables) do
       local target = rawget(_G, shared)
       if type(target) == "table" then
@@ -288,13 +338,16 @@ local function finishAddon(folder)
     putBack(_G, keptGlobals, silence)
     keptGlobals, keptTables = nil, nil
   end
-  Kit.ours[folder] = Kit.ours[folder] or {}
-  for _, origin in ipairs(originsOf(folder)) do
-    local name = origin.fingerprint
-    if name and string.sub(name, 1, 1) ~= "-" then
-      Kit.ours[folder][name] = { value = rawget(_G, name), version = versionField(rawget(_G, name)) }
+  -- What the kit's copy left there: nothing when it gave way
+  local ours = {}
+  for _, origin in ipairs(gaveWay and {} or originsOf(folder)) do
+    if origin.fingerprint and not onlyInOthers(origin.fingerprint) then
+      for _, name in ipairs({ origin.fingerprint, origin.second }) do
+        ours[name] = { value = rawget(_G, name), version = versionField(rawget(_G, name)) }
+      end
     end
   end
+  Kit.ours[folder] = ours
 end
 
 -- build_kit.py puts CherrysKit_Load.Mark("<Folder>") before each addon's files (LoadTimes/CherrysLoadTimes.lua):
@@ -321,45 +374,67 @@ end
 
 -- true when the original, or another separate copy, takes precedence over this kit addon
 function Kit.OriginTakesPrecedence(folder)
+  if Kit.settled then
+    return Kit.settled[folder] or false
+  end
   if not kitThere(folder) then
     return false
   end
   if Kit.oldCopies[folder] then
     return true
   end
-  local ours = Kit.ours[folder] or {}
   for _, origin in ipairs(originsOf(folder)) do
-    local name = origin.fingerprint
-    if name and string.sub(name, 1, 1) == "-" then
-      if rawget(_G, string.sub(name, 2)) ~= nil then
-        Kit.foundOrigin[folder] = Kit.foundOrigin[folder] or origin
-        return true
-      end
-    elseif name and ours[name] and loadingFolder ~= folder then
-      local now = rawget(_G, name)
-      if now ~= ours[name].value or versionField(now) ~= ours[name].version then
-        Kit.foundOrigin[folder] = Kit.foundOrigin[folder] or origin
-        return true
-      end
+    -- A name that both copies define says something once the kit's own has loaded
+    local known = onlyInOthers(origin.fingerprint or "") or (Kit.ours[folder] and loadingFolder ~= folder)
+    if known and showsOther(folder, origin) then
+      Kit.foundOrigin[folder] = Kit.foundOrigin[folder] or origin
+      return true
     end
   end
   return false
 end
 
--- For chat: "the original zBag 5.07 in Interface\AddOns\zBag"
-local function originWords(folder)
-  local origin = Kit.foundOrigin[folder] or Kit.ORIGINS[folder]
-  local where = "Interface\\AddOns\\" .. origin.folder
-  if origin.kind == "older" then
-    return "your separate copy in " .. where
+-- Saved data loads after every addon's files. From then on the answer stays, whatever addons hook later.
+local function settleOrigins()
+  local settled = {}
+  for folder in pairs(Kit.ORIGINS) do
+    settled[folder] = Kit.OriginTakesPrecedence(folder)
   end
-  return "the original " .. origin.name .. " in " .. where
+  Kit.settled = settled
+end
+
+-- Why the kit's version is off: for chat, for its row in the window, and whether a restart is all it takes
+local function whyOff(folder)
+  local origin = Kit.foundOrigin[folder] or Kit.ORIGINS[folder]
+  local where = "AddOns\\" .. origin.folder
+  local copy = origin.name and "the original " .. origin.name or "your separate copy"
+  local state = Kit.originFolders[origin.folder]
+  if state == "gone" then
+    return copy .. " has left Interface\\" .. where .. ", but the game still has it in memory. Restart the game to use the kit's version",
+      "restart the game to use it", true
+  elseif state == "there" or type(loadfile) ~= "function" then
+    return copy .. " in Interface\\" .. where .. " takes precedence", where .. " takes precedence"
+  end
+  return "another copy of " .. (origin.name or origin.folder) .. ", in a folder with another name, takes precedence",
+    "another copy takes precedence"
 end
 
 -- Which mailbox addon runs: Ultimate Mail Mod in the kit, or zMail in its own Interface\AddOns\zmail
 -- folder. Mailbox.txt says Mailbox = "auto", "UMM" or "zMail" (the guided setup and Global Bank's
 -- Addons page write it; addons can't). "auto" picks zMail when it is loaded. Read once per load.
-local mailboxChoice
+-- Reload UI keeps zMail's global after its folder has gone, so the folder has to be there as well.
+local mailboxChoice, zmailFolder
+local function zmailThere()
+  if rawget(_G, "zmail") == nil then
+    return false
+  end
+  if zmailFolder == nil then
+    zmailFolder = type(loadfile) ~= "function" or fileThere("Interface/AddOns/zmail/core.toc")
+      or fileThere("Interface/AddOns/zmail/src/core.lua")
+  end
+  return zmailFolder
+end
+
 local function readMailbox()
   local choice = "auto"
   local chunk = type(loadfile) == "function" and loadfile("Interface/AddOns/CherrysKit/Mailbox.txt")
@@ -380,7 +455,7 @@ function Kit.Mailbox()
   elseif mailboxChoice == "umm" then
     return "UMM"
   end
-  return rawget(_G, "zmail") ~= nil and "zMail" or "UMM"
+  return zmailThere() and "zMail" or "UMM"
 end
 
 -- What an addon in the kit checks at load. Addons not in the kit are always on. A kit addon whose
@@ -465,6 +540,10 @@ function Kit.Refresh()
     local toggle = _G["CherrysKit_Row" .. i .. "Toggle"]
     if entry then
       local old = Kit.OriginTakesPrecedence(entry.folder)
+      local _, oldShort
+      if old then
+        _, oldShort = whyOff(entry.folder)
+      end
       local enabled = Kit.IsEnabled(entry.folder)
       local version = versionOf(entry)
       local label = entry.title .. (version and ("  " .. version) or "")
@@ -475,7 +554,7 @@ function Kit.Refresh()
       end
       setText(name, label)
       local mailbox = entry.folder == "UltimateMailMod" and Kit.Mailbox() == "zMail"
-      setText(_G["CherrysKit_Row" .. i .. "Cmd"], old and ("|cffff6060AddOns\\" .. (Kit.foundOrigin[entry.folder] or Kit.ORIGINS[entry.folder]).folder .. " takes precedence|r")
+      setText(_G["CherrysKit_Row" .. i .. "Cmd"], old and ("|cffff6060" .. oldShort .. "|r")
         or (mailbox and "|cffaaaaaazMail is your mailbox (Mailbox.txt)|r")
         or ("|cffaaaaaa" .. Kit.CommandText(entry.folder) .. "|r"))
       setText(open, "Settings")
@@ -546,8 +625,7 @@ function Kit.Toggle()
   if CherrysKit_Frame:IsVisible() then
     CherrysKit_Frame:Hide()
   else
-    Kit.Refresh()
-    CherrysKit_Frame:Show()
+    CherrysKit_Frame:Show() -- its OnShow writes the rows
   end
 end
 
@@ -667,7 +745,7 @@ function Kit.MinimapTooltip(owner)
   GameTooltip:Show()
 end
 
--- Once per session, one line for each: which kit addons are off, and what took precedence.
+-- Once per load, one line for each: which kit addons are off, and what took precedence. Then what to do about it.
 function Kit.WarnOrigins()
   if Kit.warnedOld then
     return
@@ -680,18 +758,27 @@ function Kit.WarnOrigins()
     end
   end
   table.sort(folders)
+  local both = false
   for _, folder in ipairs(folders) do
-    local origin = Kit.ORIGINS[folder]
-    print(origin.title .. " from the kit is off: " .. originWords(folder) .. " takes precedence. "
-      .. "To use the kit's version, run !setup_cherryskit.bat or move that folder out of AddOns, then Reload UI.")
+    local why, _, restart = whyOff(folder)
+    both = both or not restart
+    print(Kit.ORIGINS[folder].title .. " from the kit is off: " .. why .. ".")
+  end
+  if both then
+    print("Keep one of the two: next to the kit's copy, an original may not find its own windows. "
+      .. "For the kit's version, close the game and run !setup_cherryskit.bat, or move the other folder out of AddOns. "
+      .. "For the original, move the kit's one out of Interface\\AddOns\\CherrysKit.")
   end
 end
 
 function Kit.OnEvent(event)
   if event == "VARIABLES_LOADED" or event == "LOADING_END" then
+    if event == "VARIABLES_LOADED" then
+      settleOrigins()
+    end
     Kit.SetScale(db().scale or 1)
     Kit.ApplyCommands()
-    Kit.Refresh()
+    refreshIfOpen()
     -- KittyCombo shows its button on VARIABLES_LOADED after us, so LOADING_END hides it again.
     Kit.HideAddonMinimapButtons()
     if event == "LOADING_END" then
@@ -740,7 +827,7 @@ function Kit.OpenWindow(window)
   if not entry or not installed(entry) then
     print((Kit.WINDOW_TITLES[window] or tostring(window)) .. " is not installed")
   elseif Kit.OriginTakesPrecedence(window) then
-    print(entry.title .. " from the kit is off: " .. originWords(window) .. " takes precedence.")
+    print(entry.title .. " from the kit is off: " .. (whyOff(window)) .. ".")
   elseif window == "UltimateMailMod" and Kit.Mailbox() == "zMail" then
     print(entry.title .. " is off: zMail is your mailbox. To switch, use !setup_cherryskit.bat or Global Bank's Addons page.")
   elseif not Kit.IsEnabled(window) then

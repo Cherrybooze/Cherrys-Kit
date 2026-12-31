@@ -79,6 +79,10 @@ class PortraitHubTests(unittest.TestCase):
     def messages(self):
         return "\n".join(self.lua.globals().messages.values())
 
+    def open_the_hub(self):
+        self.lua.execute("CherrysKit_Frame:Show(); this = CherrysKit_Frame")
+        self.script(HUB_XML, "CherrysKit_Frame", "OnShow")
+
     def test_xml_owns_portrait_visuals_and_anchors(self):
         frame = PORTRAIT_XML.find("ui:Frame", NS)
         self.assertEqual(frame.get("parent"), "TargetPortrait")
@@ -187,6 +191,7 @@ class PortraitHubTests(unittest.TestCase):
     def test_it_is_part_of_cherrys_info_with_no_hub_row_of_its_own(self):
         self.portrait_load()
         self.event("VARIABLES_LOADED")
+        self.open_the_hub()
         self.lua.execute("""
             hasRow = false
             for _, entry in ipairs(CherrysKit.visible) do
@@ -208,6 +213,7 @@ class PortraitHubTests(unittest.TestCase):
                 open = function() error(nil) end })
             """
         )
+        self.open_the_hub()
         self.assertFalse(self.lua.eval('CherrysKit.OnRowClick(4, "open")'))
         self.assertIn("Example addon [Example, hub row 4]", self.messages())
         self.assertIn("client supplied no error detail (nil)", self.messages())
@@ -223,6 +229,7 @@ class PortraitHubTests(unittest.TestCase):
         self.assertFalse(self.lua.eval('CherrysKit.OpenWindow("Example")'))
         self.assertIn("settings have not loaded", self.messages())
         self.lua.execute("CherrysKit.addons[4].open = nil")
+        self.open_the_hub()
         self.assertFalse(self.lua.eval('CherrysKit.OnRowClick(4, "open")'))
         self.assertIn("no settings handler is registered", self.messages())
 
@@ -233,6 +240,7 @@ class PortraitHubTests(unittest.TestCase):
                 open = function() error(false) end })
             """
         )
+        self.open_the_hub()
         self.assertFalse(self.lua.eval('CherrysKit.OnRowClick(4, "open")'))
         self.assertEqual(self.lua.eval("CherrysKit.lastOpenError.detail"), "false")
 

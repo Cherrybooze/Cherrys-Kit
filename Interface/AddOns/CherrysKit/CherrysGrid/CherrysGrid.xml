@@ -387,6 +387,8 @@
 				</Frames>
 				<Scripts>
 					<OnEnter>CherrysGrid.Options.Enter(1);</OnEnter>
+					<OnMouseDown>CGrid_Options:StartMoving();</OnMouseDown>
+					<OnMouseUp>CGrid_Options:StopMovingOrSizing();</OnMouseUp>
 					<OnMouseWheel>CherrysGrid.Options.Scroll(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -422,6 +424,8 @@
 				</Frames>
 				<Scripts>
 					<OnEnter>CherrysGrid.Options.Enter(2);</OnEnter>
+					<OnMouseDown>CGrid_Options:StartMoving();</OnMouseDown>
+					<OnMouseUp>CGrid_Options:StopMovingOrSizing();</OnMouseUp>
 					<OnMouseWheel>CherrysGrid.Options.Scroll(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -457,6 +461,8 @@
 				</Frames>
 				<Scripts>
 					<OnEnter>CherrysGrid.Options.Enter(3);</OnEnter>
+					<OnMouseDown>CGrid_Options:StartMoving();</OnMouseDown>
+					<OnMouseUp>CGrid_Options:StopMovingOrSizing();</OnMouseUp>
 					<OnMouseWheel>CherrysGrid.Options.Scroll(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -492,6 +498,8 @@
 				</Frames>
 				<Scripts>
 					<OnEnter>CherrysGrid.Options.Enter(4);</OnEnter>
+					<OnMouseDown>CGrid_Options:StartMoving();</OnMouseDown>
+					<OnMouseUp>CGrid_Options:StopMovingOrSizing();</OnMouseUp>
 					<OnMouseWheel>CherrysGrid.Options.Scroll(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -527,6 +535,8 @@
 				</Frames>
 				<Scripts>
 					<OnEnter>CherrysGrid.Options.Enter(5);</OnEnter>
+					<OnMouseDown>CGrid_Options:StartMoving();</OnMouseDown>
+					<OnMouseUp>CGrid_Options:StopMovingOrSizing();</OnMouseUp>
 					<OnMouseWheel>CherrysGrid.Options.Scroll(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -562,6 +572,8 @@
 				</Frames>
 				<Scripts>
 					<OnEnter>CherrysGrid.Options.Enter(6);</OnEnter>
+					<OnMouseDown>CGrid_Options:StartMoving();</OnMouseDown>
+					<OnMouseUp>CGrid_Options:StopMovingOrSizing();</OnMouseUp>
 					<OnMouseWheel>CherrysGrid.Options.Scroll(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -597,6 +609,8 @@
 				</Frames>
 				<Scripts>
 					<OnEnter>CherrysGrid.Options.Enter(7);</OnEnter>
+					<OnMouseDown>CGrid_Options:StartMoving();</OnMouseDown>
+					<OnMouseUp>CGrid_Options:StopMovingOrSizing();</OnMouseUp>
 					<OnMouseWheel>CherrysGrid.Options.Scroll(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -632,6 +646,8 @@
 				</Frames>
 				<Scripts>
 					<OnEnter>CherrysGrid.Options.Enter(8);</OnEnter>
+					<OnMouseDown>CGrid_Options:StartMoving();</OnMouseDown>
+					<OnMouseUp>CGrid_Options:StopMovingOrSizing();</OnMouseUp>
 					<OnMouseWheel>CherrysGrid.Options.Scroll(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -667,6 +683,8 @@
 				</Frames>
 				<Scripts>
 					<OnEnter>CherrysGrid.Options.Enter(9);</OnEnter>
+					<OnMouseDown>CGrid_Options:StartMoving();</OnMouseDown>
+					<OnMouseUp>CGrid_Options:StopMovingOrSizing();</OnMouseUp>
 					<OnMouseWheel>CherrysGrid.Options.Scroll(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -702,6 +720,8 @@
 				</Frames>
 				<Scripts>
 					<OnEnter>CherrysGrid.Options.Enter(10);</OnEnter>
+					<OnMouseDown>CGrid_Options:StartMoving();</OnMouseDown>
+					<OnMouseUp>CGrid_Options:StopMovingOrSizing();</OnMouseUp>
 					<OnMouseWheel>CherrysGrid.Options.Scroll(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -737,6 +757,8 @@
 				</Frames>
 				<Scripts>
 					<OnEnter>CherrysGrid.Options.Enter(11);</OnEnter>
+					<OnMouseDown>CGrid_Options:StartMoving();</OnMouseDown>
+					<OnMouseUp>CGrid_Options:StopMovingOrSizing();</OnMouseUp>
 					<OnMouseWheel>CherrysGrid.Options.Scroll(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -772,6 +794,8 @@
 				</Frames>
 				<Scripts>
 					<OnEnter>CherrysGrid.Options.Enter(12);</OnEnter>
+					<OnMouseDown>CGrid_Options:StartMoving();</OnMouseDown>
+					<OnMouseUp>CGrid_Options:StopMovingOrSizing();</OnMouseUp>
 					<OnMouseWheel>CherrysGrid.Options.Scroll(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -807,6 +831,8 @@
 				</Frames>
 				<Scripts>
 					<OnEnter>CherrysGrid.Options.Enter(13);</OnEnter>
+					<OnMouseDown>CGrid_Options:StartMoving();</OnMouseDown>
+					<OnMouseUp>CGrid_Options:StopMovingOrSizing();</OnMouseUp>
 					<OnMouseWheel>CherrysGrid.Options.Scroll(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -842,6 +868,8 @@
 				</Frames>
 				<Scripts>
 					<OnEnter>CherrysGrid.Options.Enter(14);</OnEnter>
+					<OnMouseDown>CGrid_Options:StartMoving();</OnMouseDown>
+					<OnMouseUp>CGrid_Options:StopMovingOrSizing();</OnMouseUp>
 					<OnMouseWheel>CherrysGrid.Options.Scroll(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -877,6 +905,8 @@
 				</Frames>
 				<Scripts>
 					<OnEnter>CherrysGrid.Options.Enter(15);</OnEnter>
+					<OnMouseDown>CGrid_Options:StartMoving();</OnMouseDown>
+					<OnMouseUp>CGrid_Options:StopMovingOrSizing();</OnMouseUp>
 					<OnMouseWheel>CherrysGrid.Options.Scroll(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -912,6 +942,8 @@
 				</Frames>
 				<Scripts>
 					<OnEnter>CherrysGrid.Options.Enter(16);</OnEnter>
+					<OnMouseDown>CGrid_Options:StartMoving();</OnMouseDown>
+					<OnMouseUp>CGrid_Options:StopMovingOrSizing();</OnMouseUp>
 					<OnMouseWheel>CherrysGrid.Options.Scroll(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -947,6 +979,8 @@
 				</Frames>
 				<Scripts>
 					<OnEnter>CherrysGrid.Options.Enter(17);</OnEnter>
+					<OnMouseDown>CGrid_Options:StartMoving();</OnMouseDown>
+					<OnMouseUp>CGrid_Options:StopMovingOrSizing();</OnMouseUp>
 					<OnMouseWheel>CherrysGrid.Options.Scroll(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -982,6 +1016,8 @@
 				</Frames>
 				<Scripts>
 					<OnEnter>CherrysGrid.Options.Enter(18);</OnEnter>
+					<OnMouseDown>CGrid_Options:StartMoving();</OnMouseDown>
+					<OnMouseUp>CGrid_Options:StopMovingOrSizing();</OnMouseUp>
 					<OnMouseWheel>CherrysGrid.Options.Scroll(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -1017,6 +1053,8 @@
 				</Frames>
 				<Scripts>
 					<OnEnter>CherrysGrid.Options.Enter(19);</OnEnter>
+					<OnMouseDown>CGrid_Options:StartMoving();</OnMouseDown>
+					<OnMouseUp>CGrid_Options:StopMovingOrSizing();</OnMouseUp>
 					<OnMouseWheel>CherrysGrid.Options.Scroll(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>
@@ -1052,6 +1090,8 @@
 				</Frames>
 				<Scripts>
 					<OnEnter>CherrysGrid.Options.Enter(20);</OnEnter>
+					<OnMouseDown>CGrid_Options:StartMoving();</OnMouseDown>
+					<OnMouseUp>CGrid_Options:StopMovingOrSizing();</OnMouseUp>
 					<OnMouseWheel>CherrysGrid.Options.Scroll(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>

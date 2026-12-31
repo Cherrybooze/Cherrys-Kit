@@ -15,13 +15,19 @@ ZShop by Pyrr and Cherry, updated for Cherry's Kit.
 > **Alone or in the full kit:** installed alone, with just the hub, everything on this page works except the parts below. Each needs the addon named, and is missing until you install that addon too, or the full kit:
 > - **Global Bank:** the daily reminder uses the real time, from Global Bank's Chrome extension or helper
 >
-> **Original addon:** ZShop by Pyrr. If `Interface\AddOns\ZShop` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
+> **Original addon:** ZShop by Pyrr. If `Interface\AddOns\ZShop` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Keep only one of the two, because they get in each other's way. To use this one, close the game and move that folder out of AddOns (`!setup_cherryskit.bat` offers to).
 
 <!-- end of requirements -->
 
 ## Updated in 1.2.0-ck7
 
-**The two tick boxes work.** *Show daily reward button* and *Lock the button in place* in `/zshop` asked the game for something it doesn't have, so a click changed nothing. After a character change, a character that never opened the daily page no longer starts with the last one's check mark. Simulated-client coverage only so far; it still needs an in-game check.
+**The window keeps your choices.** *Show daily reward button* and *Lock the button in place* in `/zshop` asked the game for something it doesn't have, so a click changed nothing. The button that says how the shop opens was back at `config.lua`'s setting after every login; your choice now holds for every character, until you change that line in `config.lua`. It also names the file's *shift* and *copy*, which showed as the web browser and were gone after one click.
+
+**The daily mark belongs to the right character and day.** After a character change the button could show the last character's check mark, or *below level 100*; now it is right as soon as you're in the world. A page you open before the game knows the time gets its mark once the time is there: often it's that first click that starts Chrome, which brings the time. A press that slides off the button opens nothing, and on Steam a double click opens one page.
+
+**Less work for the game and its server.** After a Reload UI or a character change within five minutes of opening the shop, the game asked its server for bought items every three seconds until you closed it. Now that ends after the five minutes. The helper's clock file is read every 15 seconds, not every 5.
+
+When the shop doesn't answer, or sends a link that can't be used, chat says so. Simulated-client coverage only so far; it still needs an in-game check.
 
 ## Updated in 1.2.0-ck6
 
@@ -40,7 +46,7 @@ The saved field is still named `claimed` for compatibility. It means **daily pag
 ## Features
 
 - **Daily reward button**: a small button on screen. Left click opens the item shop right on the daily loyalty reward page. Its picture marks when this level 100 character opened the page today; opening it does not itself confirm a collection. Characters below level 100 get a separate icon. The day resets at midnight German time. Move it with right-drag or Shift+drag; show, hide and lock it in the ZShop window. Its saved position scales when the game window or UI scale changes, and an off-screen position is brought back into view.
-- **Item shop in your web browser** or in the game's own shop window, your choice.
+- **Item shop in your web browser** or in the game's own shop window, your choice, kept for every character.
 - **Item depot** command to open your depot page.
 - ZShop window with its settings, and a row in Cherry's Kit. No other library needed (the original needed aaa_pylib).
 - ZShop never stores your shop login link, and never opens shop pages by itself. It cannot click Collect for you: you still press it on the page.
@@ -54,7 +60,7 @@ The saved field is still named `claimed` for compatibility. It means **daily pag
 - `/zshop depot`: open your item depot
 - `/zshop button`: show or hide the daily reward button
 - `/zshop unmark`: clear today's daily-page opened mark on this character
-- `/zshop browser`: switch between your web browser and the game window
+- `/zshop browser`: switch between your web browser and the game window; the choice is kept
 - `/zshop config`: reload config.lua
 - `/zshop probe`: what this client offers (send it with bug reports)
 

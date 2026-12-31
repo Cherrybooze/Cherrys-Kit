@@ -16,7 +16,7 @@ rom weakauras brings the idea of WoW's WeakAuras to Runes of Magic: build "auras
 > - **Cherry's KittyCombo:** triggers for KittyCombo's next skills and modes
 > - **Cherry's Info:** mob information for triggers and the macro icon categories in its icon picker, and its quest tracker can use rom weakauras' fonts
 >
-> **Older copy:** this addon has no original to give way to, but if `Interface\AddOns\RomWeakAuras` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one. It's a rewrite of WeakAuras for World of Warcraft, so there's no original for this game.
+> **Older copy:** this addon has no original to give way to, but if `Interface\AddOns\RomWeakAuras` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Keep only one of the two, because they get in each other's way. To use this one, close the game and move that folder out of AddOns (`!setup_cherryskit.bat` offers to). It's a rewrite of WeakAuras for World of Warcraft, so there's no original for this game.
 
 <!-- end of requirements -->
 
@@ -33,6 +33,7 @@ rom weakauras brings the idea of WoW's WeakAuras to Runes of Magic: build "auras
 - The four single bars (Mana, Rage, Focus, Energy) of older versions are replaced by the Upper and Lower bar when you update, as intended, if you left them as they were or only moved them.
 - The name filter of a *last cast* check works in the preview as you type it, not only after a save.
 - An aura without a colour of its own is no longer coloured again on every frame.
+- A new font or text size shows at once, also on a text that stays the same, such as a name.
 - The icon picker's **Game icons** start with the game's first one; until now that one was missing and the last square showed the default icon. Cherry's Info's icon lists leave memory when you close the picker.
 
 ## Updated in 0.9.34

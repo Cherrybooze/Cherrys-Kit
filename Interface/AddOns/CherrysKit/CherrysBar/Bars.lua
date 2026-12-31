@@ -11,8 +11,9 @@ B.HIDE_DELAY = 1    -- seconds an auto-hide bar stays after the mouse leaves
 
 local revealed = {} -- auto-hide bars on screen just now
 local hideIn = {}   -- bar name -> seconds left before it tucks away
-local liftNow        -- the height UIParent's edge is raised by in this session; nil until first set
-local verifyLift     -- defined with the lift, below
+local over = {}     -- bars with the mouse on them, or on anything that sits on them
+local handleOver    -- the pin or lock under the mouse
+local verifyLift    -- defined with the lift, below
 
 function B.Frame(name)
   return name == "bottom" and CBar_BarBottom or CBar_BarTop
@@ -151,6 +152,7 @@ function B.ApplyHandles()
 end
 
 function B.HandleEnter(name, which, frame)
+  handleOver = which .. name
   B.Hover(name, true)
   if GameTooltip then
     GameTooltip:SetOwner(frame, "ANCHOR_" .. (name == "bottom" and "TOPLEFT" or "BOTTOMLEFT"), 0, 0)
@@ -165,9 +167,23 @@ function B.HandleEnter(name, which, frame)
 end
 
 function B.HandleLeave(name)
+  handleOver = nil
   B.Hover(name, false)
   if GameTooltip then
     GameTooltip:Hide()
+  end
+end
+
+-- The client tells the frame a press began on, wherever the button comes up: off the handle, nothing happens.
+function B.HandleUp(name, which, frame)
+  if handleOver ~= which .. name then
+    return
+  end
+  if which == "lock" then
+    B.SetLocked(true)
+  else
+    B.PinClick(name)
+    B.HandleEnter(name, which, frame) -- the tooltip says what a click does now, and the bar stays under the mouse
   end
 end
 
@@ -178,7 +194,6 @@ end
 function B.SetAutoHide(name, on)
   local cfg = G.S().bars[name]
   cfg.autoHide = on and true or false
-  -- Turned on under the mouse: stays out until the mouse leaves.
   revealed[name] = on and true or nil
   hideIn[name] = on and B.HIDE_DELAY or nil
   G.Refresh()
@@ -203,7 +218,7 @@ function B.Reveal(name)
   if not frame or not G.S().bars[name].show then
     return
   end
-  hideIn[name] = nil
+  B.Hover(name, true)
   if revealed[name] then
     return
   end
@@ -223,12 +238,15 @@ function B.Tuck(name)
   B.ApplyHandles()
 end
 
+-- The mouse came to the bar or something on it, or left it. An open menu stays as long as the mouse is on either.
 function B.Hover(name, inside)
-  local cfg = G.S().bars[name]
-  if not cfg or not cfg.autoHide then
-    return
+  over[name] = inside or nil
+  hideIn[name] = (not inside and G.S().bars[name].autoHide) and B.HIDE_DELAY or nil
+  if inside then
+    G.Menu.KeepOpen()
+  else
+    G.Menu.StartClosing()
   end
-  hideIn[name] = (not inside) and B.HIDE_DELAY or nil
 end
 
 function B.Tick(dt)
@@ -248,7 +266,6 @@ function B.Tick(dt)
     B.recheckIn = B.recheckIn - dt
     if B.recheckIn <= 0 then
       B.recheckIn = nil
-      liftNow = nil -- anchored again, in case loading reset it
       B.MakeRoom()
       B.ApplyHidden()
     end
@@ -295,10 +312,7 @@ function B.MenuRows(name)
 end
 
 function B.BarClick(name, key)
-  if key == "RBUTTON" then
-    if GameTooltip then
-      GameTooltip:Hide()
-    end
+  if key == "RBUTTON" and over[name] then
     G.Menu.OpenAtCursor(B.MenuRows(name), name)
   end
 end
@@ -346,6 +360,7 @@ local function relName(rel)
   return rel or "UIParent"
 end
 
+-- Returns the new offset as the client keeps it: with decimals, that is not quite the number it was given.
 local function shiftFrame(frame, delta)
   local point, relPoint, rel, x, y = frame:GetAnchor()
   if not point or type(y) ~= "number" then
@@ -353,7 +368,7 @@ local function shiftFrame(frame, delta)
   end
   frame:ClearAllAnchors()
   frame:SetAnchor(point, relPoint, relName(rel), x, y + delta)
-  return y + delta
+  return (select(5, frame:GetAnchor()))
 end
 
 local function moveGroup(group, want, edge)
@@ -414,14 +429,18 @@ local function canLiftParent()
     and type(UIParent.ClearAllAnchors) == "function" and WorldFrame ~= nil
 end
 
-local function parentHeight()
-  if type(UIParent) == "table" and type(UIParent.GetHeight) == "function" then
-    local ok, height = pcall(UIParent.GetHeight, UIParent)
-    if ok then
-      return tonumber(height)
-    end
+local function heightOf(frame)
+  if type(frame) == "table" and type(frame.GetHeight) == "function" then
+    local ok, height = pcall(frame.GetHeight, frame)
+    return ok and tonumber(height) or nil
   end
   return nil
+end
+
+-- How far UIParent's bottom edge stands above the screen's just now; nil when the client doesn't say.
+local function liftedBy()
+  local screen, height = heightOf(WorldFrame), heightOf(UIParent)
+  return screen and height and screen - height
 end
 
 local function setParentEdge(want)
@@ -449,33 +468,33 @@ local function lift(want)
     return
   end
   B.liftMode = "parent"
-  if want == liftNow or (want == 0 and not CherrysBar_Lifted and not liftNow) then
+  if want == 0 and not CherrysBar_Lifted then
     return
   end
-  if not liftNow or liftNow == 0 then
-    B.fullHeight = parentHeight()
+  -- Asked anew every time, because loading may have put it back. When it is as it should be it stays alone:
+  -- a new anchor makes the client place every frame on the screen again.
+  local by = liftedBy()
+  if not by or math.abs(by - want) > 0.5 then
+    setParentEdge(want)
+    B.verifyIn = want > 0 and B.VERIFY_AFTER or nil
   end
-  setParentEdge(want)
-  liftNow = want
   CherrysBar_Lifted = want > 0 or nil
-  B.verifyIn = want > 0 and B.VERIFY_AFTER or nil
-end
-
-verifyLift = function()
-  local height = parentHeight()
-  if liftNow and liftNow > 0 and B.fullHeight and height and B.fullHeight - height < liftNow / 2 then
-    local want = liftNow
-    setParentEdge(0)
-    liftNow, CherrysBar_Lifted = 0, nil
-    B.liftMode = "frames"
-    liftFrames(want)
-    B.status = B.status .. ", the client did not lift UIParent, so frames were moved one by one"
-  end
 end
 
 local function roomFor(name)
   local cfg = G.S().bars[name]
   return (cfg.makeRoom and cfg.show and not cfg.autoHide) and B.Height() or 0
+end
+
+verifyLift = function()
+  local want, by = roomFor("bottom"), liftedBy()
+  if want > 0 and by and by < want / 2 then
+    setParentEdge(0)
+    CherrysBar_Lifted = nil
+    B.liftMode = "frames"
+    liftFrames(want)
+    B.status = B.status .. ", the client did not lift UIParent, so frames were moved one by one"
+  end
 end
 
 function B.MakeRoom()

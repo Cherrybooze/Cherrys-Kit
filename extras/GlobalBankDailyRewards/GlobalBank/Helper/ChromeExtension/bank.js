@@ -1335,13 +1335,15 @@ const GBBank = (() => {
     const settings = {excluded: new Set(), whitelist: new Set(), excludeBound: false};
     const rules = {on: true, types: new Set(DEFAULT_RULES.types), stats: DEFAULT_RULES.stats, always: new Set(), favourites: new Map(), quality: true};
     const icons = new Map();
+    // Asked for since the last data. The next data asks again for what's still missing: the archive may have been busy, or
+    // the game's folder not chosen yet. GBIcons knows the ones that aren't there.
     const requested = new Set();
     const el = id => root.querySelector('#' + id);
     const tooltip = options.tooltip || el('bank-tooltip');
     const grid = el('bank-grid');
     const hasDom = typeof window !== 'undefined' && !!grid?.appendChild;
     const storage = typeof chrome !== 'undefined' && chrome.storage ? chrome.storage.local : null;
-    let columns = 1, rows = 0, frame = 0, space = null, typingTimer = 0, gridDirty = false, gridFrame = 0, loading = null, panelCell = null;
+    let columns = 1, rows = 0, frame = 0, space = null, typingTimer = 0, gridDirty = false, gridFrame = 0, loading = null, panelCell = null, panelOld = false;
     // The lowest tier a slot's corner shows, kept in this Chrome
     let tierFrom = TIER_FROM;
     const pool = [];
@@ -1556,6 +1558,12 @@ const GBBank = (() => {
       const order = SORTS[state.sort] || SORTS.name;
       state.cells = state.byType ? sortByType(cells(list, currentRules()), order, shopIds()) : cells(list, currentRules()).sort(order);
       if (state.active >= state.cells.length || fromTop) state.active = -1;
+      // The panel's item again, if it's still there
+      if (panelOld) {
+        panelOld = false;
+        if (panelCell) panelCell = sameItem(panelCell);
+        drawPanel();
+      }
       if (hasDom) {
         layout();
         grid.scrollTop = fromTop ? 0 : Math.min(grid.scrollTop, Math.max(0, grid.scrollHeight - grid.clientHeight));
@@ -1685,6 +1693,7 @@ const GBBank = (() => {
     }
     // Kept in this browser only: it changes what this page shows, not what the game or the helper saves.
     function settingsChanged() {
+      panelOld = !!panelCell;
       if (options.favouritesChanged) options.favouritesChanged(rules.favourites.size);
       if (storage) {
         storage.set({bankExclusions: {excluded: [...settings.excluded], whitelist: [...settings.whitelist], excludeBound: settings.excludeBound},
@@ -1749,7 +1758,9 @@ const GBBank = (() => {
     }
     // What can be done with an item, from its right-click menu and its panel
     function itemActions(cell) {
-      const hidden = isHidden(cell.places[0], settings);
+      // A favourite that nobody in view holds is all there is to go by
+      const item = cell.places[0] || cell;
+      const hidden = isHidden(item, settings);
       const favourite = rules.favourites.has(cell.key);
       const always = rules.always.has(cell.key);
       const holding = new Set(cell.places.map(place => place.ch?.key || place.character)).size;
@@ -1765,7 +1776,7 @@ const GBBank = (() => {
           settingsChanged();
         }},
         {label: hidden ? 'Bring this item back' : 'Exclude this item', icon: hidden ? 'eye' : 'eye-off', run() {
-          toggleHidden(cell.places[0], settings);
+          toggleHidden(item, settings);
           settingsChanged();
         }},
         {label: 'Show only this item', icon: 'search', run() {
@@ -1774,7 +1785,7 @@ const GBBank = (() => {
           if (options.openTab) options.openTab('bank');
           renderGrid(true);
         }},
-        ...(roster ? [{label: holding === 1 ? 'Select the character who holds it' : `Select the ${formatNumber(holding)} characters who hold it`, icon: 'users', run() {
+        ...(roster && holding ? [{label: holding === 1 ? 'Select the character who holds it' : `Select the ${formatNumber(holding)} characters who hold it`, icon: 'users', run() {
           roster.setSelection([...roster.selection, ...cell.places.map(place => place.ch?.key).filter(Boolean)]);
         }}] : []),
       ];
@@ -1782,6 +1793,26 @@ const GBBank = (() => {
     function itemMenu(event, cell) {
       if (tooltip) tooltip.hidden = true;
       menu(event, itemActions(cell), cell.places.map(place => place.character));
+    }
+    // An item from before, in the data and with the stacking there is now: its stack, or the copy most like it. That's one with its
+    // stats on the same character, then the one in its place, which may have been worked on since, then one with its
+    // stats on another character. Null when it's gone. Shown or not: a search leaves the panel open too.
+    function sameItem(cell) {
+      const old = cell.places[0], rules = currentRules();
+      const stack = stackKey(old, rules), stats = statsSignature(old);
+      const holds = entry => !!old.ch?.key && entry.ch?.key === old.ch.key;
+      const inPlace = entry => holds(entry) && entry.place === old.place && entry.slot === old.slot && entry.where === old.where;
+      const among = list => {
+        let best = null, most = 3;
+        for (const now of list) {
+          if (now.key !== cell.key) continue;
+          if (stack && stackKey(now.places[0], rules) === stack) return now;
+          const alike = (statsSignature(now.places[0]) === stats ? 4 : 0) + (now.places.some(inPlace) ? 5 : now.places.some(holds) ? 2 : 0);
+          if (alike > most) [best, most] = [now, alike];
+        }
+        return best;
+      };
+      return among(state.cells) || among(cells(state.entries.filter(entry => itemKey(entry) === cell.key), rules));
     }
     function closePanel() {
       panelCell = null;
@@ -1971,7 +2002,8 @@ const GBBank = (() => {
       if (missing.length && typeof GBIcons !== 'undefined') {
         GBIcons.load(missing, send, (name, url) => {
           icons.set(name, url);
-          gridArea.querySelectorAll('[data-favourite]').forEach(slot => { if (favouriteList[Number(slot.dataset.favourite)]?.icon === name) slot.querySelector('img').src = url; });
+          // The list there is now: another one may have been drawn since
+          gridArea.querySelectorAll('[data-favourite]').forEach(slot => { if (gridArea.cells[Number(slot.dataset.favourite)]?.icon === name) slot.querySelector('img').src = url; });
         }).catch(() => {});
       }
       const table = area.querySelector('table');
@@ -2022,23 +2054,29 @@ const GBBank = (() => {
     // A big file comes in parts, and the local host says how long the whole of it is. When it starts with the same
     // stamp and has the same length as last time, nothing changed and the rest isn't fetched. When its length
     // changes on the way, the helper rewrote it, and it's read again from the start.
+    let loads = 0;
     async function fetchData(ifChanged) {
       for (let attempt = 0; ; attempt++) {
-        let json = '', total = 0, again = false, first = null;
+        let json = '', total = 0, again = false, first = null, written = '';
+        const number = ++loads;
         for (;;) {
-          const response = await send({type: 'bank-data', offset: json.length});
+          const response = await send({type: 'bank-data', offset: json.length, load: number});
           const part = response.json || '';
-          if (first === null) first = part;
+          if (first === null) {
+            first = part;
+            written = response.written || '';
+          }
           if (json && response.total && total && response.total !== total) { again = true; break; }
           total = response.total || total;
           json += part;
-          // The stamp only has minutes, so two saves in one minute look alike: the first part itself has to match.
-          if (ifChanged && json.length === part.length && total && total === state.total && part === state.firstPart) return null;
+          // The stamp only has minutes, so two saves in one minute look alike: the first part itself has to match, and the
+          // time the file was written, which a local host before Global Bank 1.6.16 doesn't say.
+          if (ifChanged && json.length === part.length && total && total === state.total && part === state.firstPart && written === state.written) return null;
           if (!part || !total || json.length >= total) break;
         }
         if (!again) {
           try {
-            return {data: json ? JSON.parse(json) : {characters: []}, total: total || json.length, first};
+            return {data: json ? JSON.parse(json) : {characters: []}, total: total || json.length, first, written};
           } catch (error) {
             if (attempt >= 2) throw new Error(`The saved data couldn't be read (${error.message}). Press Update now.`);
           }
@@ -2070,6 +2108,7 @@ const GBBank = (() => {
       const {data} = fetched;
       state.total = fetched.total;
       state.firstPart = fetched.first;
+      state.written = fetched.written;
       apply(Array.isArray(data.characters) ? data.characters : [], data.made || null);
       return true;
     }
@@ -2084,17 +2123,14 @@ const GBBank = (() => {
       state.characters = list;
       state.made = made;
       state.loadedAt = Date.now();
+      requested.clear();
       state.entries = entries(list);
+      panelOld = !!panelCell;
       state.names = new Map();
       for (const entry of state.entries) if (!state.names.has(itemKey(entry))) state.names.set(itemKey(entry), entry.name);
       el('bank-made').textContent = made ? `Data from ${made}` : 'No saved data yet: press Update now after logging out of a character.';
       if (roster) roster.setCharacters(list);
       renderGrid();
-      // The panel's item, in the new data, if it's still there
-      if (panelCell) {
-        panelCell = state.cells.find(cell => cell.key === panelCell.key) || null;
-        drawPanel();
-      }
       renderExclusions();
       renderStacking();
       renderSummary();
@@ -2124,7 +2160,11 @@ const GBBank = (() => {
     for (const id of ['bank-type', 'bank-place', 'bank-search-in', 'bank-binding', 'bank-quality', 'bank-only-stats', 'bank-only-favourites', 'bank-show-excluded']) {
       el(id)?.addEventListener('change', () => renderGrid(true));
     }
-    el('bank-stack').addEventListener('change', () => { renderStacking(); renderGrid(); });
+    el('bank-stack').addEventListener('change', () => {
+      panelOld = !!panelCell;
+      renderStacking();
+      renderGrid();
+    });
     // The order, and whether each type keeps together, kept in this Chrome
     const keepSort = () => { if (storage) storage.set({bankSort: {by: state.sort, type: state.byType}}).catch(() => {}); };
     el('bank-sort').addEventListener('change', event => { state.sort = event.target.value; keepSort(); renderGrid(true); });

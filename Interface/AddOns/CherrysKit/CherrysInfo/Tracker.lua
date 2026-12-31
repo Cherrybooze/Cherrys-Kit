@@ -11,6 +11,7 @@ Q.Tracker = T
 T.rows = {}       -- [row number] = quest shown there
 T.gameFonts = {}  -- [FontString name] = the game font it had before we touched it
 T.style = 0       -- raised when a font option changes, so fonts are set again
+T.styled = {}     -- label -> the style it has: a row gets its font when a quest needs it
 
 local COLORS = {
   red = "ff5a5a", orange = "ffa040", yellow = "ffd860", green = "62d662", grey = "a0a0a0",
@@ -104,11 +105,14 @@ local function paint(tex, hex, alpha)
   Q.Try(tex, "SetAlpha", alpha or 1)
 end
 
--- Sets font, size and outline of one FontString.
+-- Sets font, size and outline of one FontString, once after each change of the font options. The client goes on
+-- drawing a text in the font it was set with, so the label is emptied: the caller sets its text afterwards.
 function T.ApplyFont(fs, sizePx)
-  if not fs then
+  if not fs or T.styled[fs] == T.style then
     return
   end
+  T.styled[fs] = T.style
+  Q.Try(fs, "SetText", "")
   local S = Q.S()
   local key = (fs.GetName and fs:GetName()) or tostring(fs)
   if T.gameFonts[key] == nil then
@@ -268,7 +272,6 @@ function T.Draw(list)
   local titlePx = math.floor((tonumber(S.titleSize) or 13) * s + 0.5)
   local textPx = math.floor((tonumber(S.textSize) or 11) * s + 0.5)
   local pad = math.floor(6 * s + 0.5)
-  local restyle = T.drawnStyle ~= T.style
 
   -- head
   local headH = titlePx + math.floor(10 * s + 0.5)
@@ -280,9 +283,7 @@ function T.Draw(list)
   size(CQ_HeadAccent, W, math.max(1, math.floor(2 * s + 0.5)))
   place(CQ_HeadAccent, "CQ_Head", 0, headH - math.max(1, math.floor(2 * s + 0.5)))
   paint(CQ_HeadAccent, COLORS.pink, 0.9)
-  if restyle then
-    T.ApplyFont(CQ_HeadTitle, titlePx)
-  end
+  T.ApplyFont(CQ_HeadTitle, titlePx)
   place(CQ_HeadTitle, "CQ_Head", pad, math.floor(5 * s + 0.5))
   size(CQ_HeadTitle, W - pad * 2 - 44, nil)
   local daily = Q.DailyText()
@@ -308,11 +309,9 @@ function T.Draw(list)
       local n = "CQ_Row" .. i
       local title, text, npcFs = obj(n .. "Title"), obj(n .. "Text"), obj(n .. "Npc")
       local bar, barBg, stripe, hover = obj(n .. "Bar"), obj(n .. "BarBg"), obj(n .. "Stripe"), obj(n .. "Hover")
-      if restyle then
-        T.ApplyFont(title, titlePx)
-        T.ApplyFont(text, textPx)
-        T.ApplyFont(npcFs, textPx)
-      end
+      T.ApplyFont(title, titlePx)
+      T.ApplyFont(text, textPx)
+      T.ApplyFont(npcFs, textPx)
       local folded = S.folded[quest.name] and true or false
       local inner = math.floor(9 * s + 0.5)
       local yy = math.floor(2 * s + 0.5)
@@ -383,7 +382,6 @@ function T.Draw(list)
       row:Hide()
     end
   end
-  T.drawnStyle = T.style
   local H = y + pad
   if S.allFolded then
     H = headH

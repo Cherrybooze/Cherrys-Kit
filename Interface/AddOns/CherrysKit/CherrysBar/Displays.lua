@@ -76,6 +76,11 @@ local function iconWidth(def)
   return def.iconWide and iconSize() * 2 or iconSize()
 end
 
+-- Does a display's format hold this token?
+function D.Has(fmt, token)
+  return string.find(fmt, "[" .. token .. "]", 1, true) and true or false
+end
+
 -- A display reads only what its format asks for: { "EVENT", "TOKEN", ... } registers EVENT only
 -- when the format holds one of those tokens; no tokens listed means always.
 local function wantsEvent(entry, fmt)
@@ -83,7 +88,7 @@ local function wantsEvent(entry, fmt)
     return true
   end
   for i = 2, #entry do
-    if string.find(fmt, "[" .. entry[i] .. "]", 1, true) then
+    if D.Has(fmt, entry[i]) then
       return true
     end
   end
@@ -345,6 +350,7 @@ local function styleSlot(def, cfg)
       end
       path = (ok and type(path) == "string") and path or "Fonts/DFHEIMDU.TTF"
       G.Try(text, "SetFont", path, fontSize, "NORMAL", "NORMAL")
+      text:SetText("") -- the client draws a text it already has in the old size, so the next one is a new one
       def.fontSet = true
     end
     text:ClearAllAnchors()
@@ -524,7 +530,8 @@ function D.Enter(slot, frame)
     return
   end
   G.Try(widget(def, "Hover"), "Show")
-  G.Bars.Hover(D.Config(def).bar, true)
+  def.over = D.Config(def).bar -- it may be on another bar by the time the mouse leaves
+  G.Bars.Hover(def.over, true)
   if dragging or not GameTooltip or (G.InCombat() and not G.S().tipsInCombat) then
     return
   end
@@ -555,9 +562,9 @@ function D.Leave(slot)
   local def = D.list[slot]
   if def then
     G.Try(widget(def, "Hover"), "Hide")
-    local bar = D.Config(def).bar
-    if bar ~= "off" then
-      G.Bars.Hover(bar, false)
+    if def.over then
+      G.Bars.Hover(def.over, false)
+      def.over = nil
     end
   end
   if GameTooltip then
@@ -599,10 +606,11 @@ function D.MouseUp(slot, key)
     end
     D.Layout() -- back to its place: it was a click
   end
+  -- The client tells the display a press began on, wherever the button comes up: off the display, nothing happens.
+  if not def.over then
+    return
+  end
   if key == "RBUTTON" then
-    if GameTooltip then
-      GameTooltip:Hide()
-    end
     G.Menu.OpenDisplay(def, widget(def, ""))
   elseif key == "LBUTTON" and def.click then
     local ok, err = pcall(def.click, def, widget(def, ""))
@@ -620,6 +628,12 @@ function D.Wheel(slot, delta)
     if not ok then
       def.err = tostring(err)
     end
-    D.Update(def)
+    D.Changed(def)
   end
+end
+
+-- A click or the wheel changed what the display shows: its text and its tooltip follow at once.
+function D.Changed(def)
+  D.Update(def)
+  D.Enter(def.slot, widget(def, ""))
 end

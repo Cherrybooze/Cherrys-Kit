@@ -5,17 +5,12 @@ What the functions return and the order in which things happen follow the game c
 ObjectBloodBar, chatMsn, NpcTrackFrame, MacroFrame, BuffFrame). Lua code that comes with the game isn't in that code, so
 its functions here do the least that the addon needs. The addon's files load in the hub's order, windows included.
 """
-from lupa.lua51 import LuaRuntime
-
-from rom_client import FRAMES, KIT, ROOT, lua_value, xml_as_lua
-
-FOLDER = "CherrysInfo/"
+import rom_client
+from rom_client import FRAMES, lua_value
 
 CLIENT = FRAMES + r'''
 chat, searches, sent, popups, linked, sounds = {}, {}, {}, {}, {}, {}
 SlashCmdList, StaticPopupDialogs, UIPanelWindows = {}, {}, {}
-saved = {}
-function SaveVariables(name) saved[name] = true end
 mods = { shift = false, ctrl = false, alt = false }
 function IsShiftKeyDown() return mods.shift end
 function IsCtrlKeyDown() return mods.ctrl end
@@ -360,7 +355,6 @@ function Answer(yes)
   if yes then popup.dialog.OnAccept() end
 end
 
-loadCount = {}
 
 ---------------------------------------------------------------------------
 -- The game's own files: its frames and Lua functions. Reload UI runs them again, in the same Lua state.
@@ -459,121 +453,36 @@ function StockFiles()
   end
 end
 StockFiles()
-
--- Reload UI: what is to be saved goes to the file, the frames and the game's own files start anew, everything else that
--- is in Lua stays. ReadSaved comes after the addons' files.
-local file = {}
-function Reload()
-  local function copy(value)
-    if type(value) ~= "table" then return value end
-    local out = {}
-    for k, v in pairs(value) do out[k] = copy(v) end
-    return out
-  end
-  file = {}
-  for name in pairs(saved) do file[name] = copy(_G[name]) end
-  saved = {}
-  ClearFrames()
-  StockFiles()
-end
-function ReadSaved() for name, value in pairs(file) do _G[name] = value end end
 '''
 
 
-class Game:
+class Game(rom_client.Game):
     """Cherry's Info after a login. settings: pbInfo's saved settings of an earlier session (None: a first start);
     saved: other saved tables. clock: hours, minutes, seconds that the kit's clock shows, None while it's unknown."""
 
+    folder, client = "CherrysInfo", CLIENT
+
     def __init__(self, settings=None, saved=None, clock=None, language="ENEU", start=True, setup=""):
-        self.lua = LuaRuntime(unpack_returned_tuples=True)
-        self.g = self.lua.globals()
-        self.g.LANGUAGE = language
-        self.lua.execute(CLIENT)
-        load = self.lua.eval("function(read) loadfile = function(path) loadCount[path] = (loadCount[path] or 0) + 1 "
-                             "local text = read(path) if not text then return nil, 'no file ' .. path end "
-                             "return loadstring(text, path) end "
-                             "dofile = function(path) return assert(loadfile(path))() end end")
-        load(self._read)
-        # as in the game: no os and io library
-        self.lua.execute("os, io, debug, package, require, module = nil "
-                         'CherrysKit_Paths = { CherrysInfo = "Interface/AddOns/CherrysKit/CherrysInfo/" }')
-        self.set_clock(clock)
-        self.lua.execute(setup)
-        self.saved = dict(saved or {})
+        saved = dict(saved or {})
         if settings is not None:
-            self.saved["pbInfoSettings"] = settings
-        self.load()
-        for name, value in self.saved.items():  # read before VARIABLES_LOADED is sent
-            self.g[name] = lua_value(self.lua, value)
-        if start:
-            self.start()
+            saved["pbInfoSettings"] = settings
+        super().__init__(saved, start, self.clock_code(clock) + setup, LANGUAGE=language)
 
     @staticmethod
-    def _read(path):
-        file = ROOT / path.replace("\\", "/")
-        return file.read_bytes().decode("utf-8-sig", "replace") if file.is_file() else None
-
-    def set_clock(self, clock):
+    def clock_code(clock):
         if clock is None:
-            self.lua.execute("CherrysClock = { Time = function() end, Date = function() end, UTC = function() end, Now = function() end }")
-            return
+            return "CherrysClock = { Time = function() end, Date = function() end, UTC = function() end, Now = function() end }\n"
         hour, minute, second = clock
-        self.lua.execute(f"""
+        return f"""
           local from, start = now, {hour * 3600 + minute * 60 + second}
           local function time() return start + math.floor(now - from) end
           CherrysClock = {{ UTC = function() return time() end, Now = function() return time() end,
             Time = function() local t = time(); return math.floor(t / 3600) % 24, math.floor(t / 60) % 60, t % 60 end,
-            Date = function() return 2026, 12, 25 end }}""")
+            Date = function() return 2026, 12, 25 end }}
+        """
 
-    def load(self):
-        """Runs the addon's files."""
-        files = [line.strip() for line in (KIT / "CherrysKit.toc").read_text(encoding="utf-8-sig").splitlines()
-                 if line.startswith(FOLDER)]
-        xml = tuple(file for file in files if file.endswith(".xml"))
-        chunks = dict(zip(xml, xml_as_lua(xml)))
-        for file in files:
-            self.lua.execute(chunks.get(file) or (KIT / file).read_bytes().decode("utf-8-sig"), name=file)
-
-    def start(self):
-        self.g.SendEvent("VARIABLES_LOADED")
-        self.g.SendEvent("LOADING_END")
-        self.pictures(2)
-
-    def reload(self):
-        """Reload UI."""
-        self.g.Reload()
-        self.load()
-        self.g.ReadSaved()
-        self.start()
-
-    def eval(self, code):
-        return self.lua.eval(code)
-
-    def run(self, code):
-        self.lua.execute(code)
-
-    def pictures(self, count=1, elapsed=0.02):
-        for _ in range(count):
-            self.g.Picture(elapsed)
-
-    def seconds(self, seconds, elapsed=0.02):
-        self.pictures(round(seconds / elapsed), elapsed)
-
-    def click(self, name, key="LBUTTON"):
-        """Clicks a frame that is on the screen."""
-        assert self.g[name] and self.eval(f"{name}:IsVisible(true)"), f"{name} can't be clicked now"
-        self.g.Click(self.g[name], key)
-
-    def command(self, line):
-        """Types a slash command."""
-        name, _, rest = line.partition(" ")
-        for key, handler in self.g.SlashCmdList.items():
-            number = 1
-            while self.g[f"SLASH_{key}{number}"]:
-                if self.g[f"SLASH_{key}{number}"] == name:
-                    return handler(self.g.DEFAULT_CHAT_EDITBOX, rest)
-                number += 1
-        raise AssertionError(f"no command {name}")
+    def set_clock(self, clock):
+        self.lua.execute(self.clock_code(clock))
 
     def option(self, tab, label):
         """The row of an option in the /cinfo window, which it opens."""
@@ -607,7 +516,3 @@ class Game:
     @property
     def tooltip(self):
         return self.g.TooltipText()
-
-    @property
-    def chat(self):
-        return list(self.g.chat.values())

@@ -12,6 +12,8 @@ import subprocess
 import unittest
 import uuid
 
+from node_script import to_the_end
+
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / 'Interface/AddOns/CherrysKit/GlobalBank/Helper'
 EXTENSION = HELPER / 'ChromeExtension'
@@ -26,7 +28,7 @@ def quote(path):
 @unittest.skipUnless(NODE, 'Node required')
 class PageAddressTests(unittest.TestCase):
     def run_js(self, source):
-        result = subprocess.run([NODE, '-e', source, str(EXTENSION)], capture_output=True, text=True, timeout=30)
+        result = subprocess.run([NODE, '-e', to_the_end(source), str(EXTENSION)], capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_the_page_is_answered_on_any_of_its_tabs(self):
@@ -36,6 +38,7 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), vm = requ
 let listener; const sent = [];
 const runtime = {id:'test',getURL:file => 'chrome-extension://test/' + file,
   onMessage:{addListener:fn => { listener = fn; }}, onStartup:{addListener() {}}, onInstalled:{addListener() {}},
+  connectNative:() => ({postMessage:message => sent.push(message.type), disconnect() {}, onMessage:{addListener() {}}, onDisconnect:{addListener() {}}}),
   sendNativeMessage:(host,message,reply) => { sent.push(message.type); reply({ok:true}); }};
 vm.runInNewContext(fs.readFileSync(path.join(process.argv[1], 'background.js'), 'utf8'), {chrome:{runtime},URL,setTimeout:() => 0,clearTimeout() {}});
 const ask = (type, url, more = {}) => listener({type}, {id:'test', url, ...more}, () => {});

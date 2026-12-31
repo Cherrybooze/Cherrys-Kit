@@ -351,7 +351,17 @@ const GBAccounts = (() => {
     // Only while unlocked. The password itself is never held on to.
     let fileKey = null, fileSalt = null, fileIterations = ITERATIONS;
     let key = null, sealedFile = null;
-    let saving = Promise.resolve();
+    // A key entered in place of the one Chrome keeps: that one stays until the new one has opened the file
+    let keyOnTrial = false, askKey = false;
+    // Whether the helper's folder has said what accounts file it holds. Until it has, nothing is written there: it
+    // could be a newer one this page knows nothing of.
+    let folderRead = false;
+    // How often a newer file from there took the place of what this page had. A save asked for before that is dropped.
+    let takenOver = 0;
+    // The files this page made, by their iv: Chrome tells a page about its own changes too
+    const sealedHere = new Set();
+    let saving = Promise.resolve(true);
+    let saveNote = '';
     let characters = [];
     let byLabel = new Map();
     let reveal = false;
@@ -379,31 +389,71 @@ const GBAccounts = (() => {
     };
     // Encrypted first, then to Chrome and to the file beside the helper's. Without the local host, Chrome's copy
     // and the backup button are what there is.
-    // Each copy is written on its own, so a full Chrome storage doesn't also stop the helper's copy.
+    // Each copy is written on its own, so a full Chrome storage doesn't also stop the helper's copy. Says whether
+    // one of them was.
     function save() {
       if (!fileKey) return saving;
-      const snapshot = structuredClone(state);
+      // As they are now: when this save's turn comes, the page may be locked, or have a new password
+      const snapshot = structuredClone(state), using = {key: fileKey, salt: fileSalt, iterations: fileIterations}, of = takenOver;
+      const say = text => {
+        // What the last one said, once it's no longer so
+        if (text || byId('gf-status').textContent === saveNote) byId('gf-status').textContent = text;
+        saveNote = text;
+      };
       saving = saving.then(async () => {
-        sealedFile = await seal(snapshot, fileKey, fileSalt, fileIterations);
+        if (of !== takenOver) return false;
         const failed = [];
+        const refused = error => { failed.push(`the helper's folder didn't take its copy (${error.message || error}), so use the backup button to move these to another PC`); };
+        try {
+          if (await checkFolder()) { await showNewer(); return false; }
+        } catch (error) { refused(error); }
+        sealedFile = await seal(snapshot, using.key, using.salt, using.iterations);
+        sealedHere.add(sealedFile.iv);
         await chrome.storage.local.set({[FILE_STORE]: sealedFile}).catch(error => { failed.push(`Chrome couldn't keep its copy (${error.message || error})`); });
-        await send({type: 'gf-save', text: JSON.stringify(sealedFile)}).catch(error => {
-          failed.push(`the helper's folder didn't take its copy (${error.message || error}), so use the backup button to move these to another PC`);
-        });
-        if (failed.length === 2) byId('gf-status').textContent = `Could not save: ${failed.join('; and ')}.`;
-        else if (failed.length) byId('gf-status').textContent = `Saved, but ${failed[0]}.`;
-      }).catch(error => { byId('gf-status').textContent = `Could not save: ${error.message || error}`; });
+        if (folderRead) await send({type: 'gf-save', text: JSON.stringify(sealedFile)}).catch(refused);
+        say(failed.length === 2 ? `Could not save: ${failed.join('; and ')}.` : failed.length ? `Saved, but ${failed[0]}.` : '');
+        return failed.length < 2;
+      }).catch(error => { say(`Could not save: ${error.message || error}`); return false; });
       return saving;
+    }
+    // Reads the helper's folder if that hasn't worked yet. True when the file there is newer than this page's, which
+    // the page has instead now. Fails when the folder can't be read.
+    async function checkFolder() {
+      if (folderRead) return false;
+      const file = await readFile();
+      folderRead = true;
+      if (!file || (sealedFile && sealedFile.saved >= file.saved)) return false;
+      sealedFile = file;
+      takenOver++;
+      await chrome.storage.local.set({[FILE_STORE]: file}).catch(() => {});
+      return true;
+    }
+    // A newer file than the one this page has open, saved elsewhere: its accounts, or the lock when it has another password
+    async function showNewer() {
+      if (!fileKey) { renderLock(); return; }
+      try {
+        state = await unseal(sealedFile, fileKey);
+        byId('gf-status').textContent = 'The helper\'s folder had newer accounts than this Chrome, and the page shows those now. Your last change wasn\'t saved: make it again.';
+        renderAll();
+      } catch {
+        lock();
+        byId('gf-unlock-status').textContent = 'These accounts were saved with another password since. Unlock them again.';
+      }
     }
     // Links kept by the name the page showed move to the character's server and name once that is known.
     function settleLinks() {
       if (!fileKey) return;
       let moved = 0;
+      const now = new Set(characters.map(character => linkKey(character.key || '')));
       for (const character of characters) {
         const keys = linkKeysOf(character);
-        if (keys.length < 2 || state.links[keys[0]] || !state.links[keys[1]]) continue;
-        state.links[keys[0]] = state.links[keys[1]];
-        delete state.links[keys[1]];
+        if (keys.length < 2 || state.links[keys[0]]) continue;
+        // A transfer that is done: its old server's key is nobody's now, unless a new character has the name there
+        const former = character.formerKey && character.transfer?.state === 'done' ? linkKey(character.formerKey) : '';
+        const from = [keys[1], former].find(old => state.links[old] && (old !== former || !now.has(old)));
+        if (!from) continue;
+        state.links[keys[0]] = state.links[from];
+        delete state.links[from];
         moved++;
       }
       // The site showed which Gameforge account these are on: one not on the list yet is added to it
@@ -411,21 +461,32 @@ const GBAccounts = (() => {
       if (moved) save();
       return moved;
     }
+    let loads = 0;
+    // The accounts file in the helper's folder. Null when there is none, or it's damaged: that one opens for nobody.
+    // Fails when it can't be read, which says nothing about what's there.
     async function readFile() {
-      let text = '';
-      for (;;) {
-        const response = await send({type: 'gf-load', offset: text.length});
-        text += response.json || '';
-        if (!response.json || text.length >= response.total) break;
+      for (let attempt = 0; ; attempt++) {
+        let text = '';
+        const number = ++loads;
+        for (;;) {
+          const response = await send({type: 'gf-load', offset: text.length, load: number});
+          text += response.json || '';
+          if (!response.json || text.length >= response.total) break;
+        }
+        try {
+          const file = text ? JSON.parse(text) : null;
+          return validFile(file) ? file : null;
+        } catch {
+          // Perhaps written while it was read: once more
+          if (attempt) return null;
+        }
       }
-      const file = text ? JSON.parse(text) : null;
-      return validFile(file) ? file : null;
     }
     function renderLock() {
       const locked = !fileKey && !!sealedFile && !!key;
       byId('gf-unlock').hidden = !locked;
       byId('gf-setup').hidden = !!sealedFile;
-      byId('gf-need-key').hidden = !sealedFile || !!key;
+      byId('gf-need-key').hidden = !sealedFile || !!fileKey || (!!key && !askKey);
       byId('gf-locked-note').hidden = !locked;
       byId('gf-open').hidden = !fileKey;
       if (options.lockChanged) options.lockChanged(fileKey ? 'open' : !sealedFile ? 'none' : key ? 'locked' : 'needs-key');
@@ -434,7 +495,7 @@ const GBAccounts = (() => {
       fileKey = null;
       fileSalt = null;
       state = emptyState();
-      reveal = false;
+      reveal = askKey = false;
       byId('gf-reveal').checked = false;
       closeMenu();
       renderLock();
@@ -444,16 +505,21 @@ const GBAccounts = (() => {
       await navigator.clipboard.writeText(text);
     }
     // A copy button turns green with ": copied" after its label, and stays that way until another field is copied:
-    // then its green and its ": copied" fade out, so only the last thing on the clipboard is marked.
+    // then its green and its ": copied" fade out, so only the last thing on the clipboard is marked. When Chrome
+    // refuses the clipboard, it turns red with ": not copied", and what was copied before keeps its mark.
     let copiedButton = null;
     function copyButton(label, text) {
+      const said = make('span', 'gf-copy-done', ': copied');
       const node = button('', async () => {
-        await copy(text()).catch(() => {});
-        markCopied(node);
+        const done = await copy(text()).then(() => true, () => false);
+        said.textContent = done ? ': copied' : ': not copied';
+        node.classList.toggle('is-refused', !done);
+        if (done) markCopied(node);
+        else node.classList.remove('is-copied');
       });
       node.classList.add('gf-copy');
       const words = make('span', 'gf-copy-text', label);
-      words.append(make('span', 'gf-copy-done', ': copied'));
+      words.append(said);
       node.append(words);
       node.disabled = !text();
       return node;
@@ -763,11 +829,15 @@ const GBAccounts = (() => {
       if (!boxes.length) byId('heat-view').append(make('p', 'hint', !characters.length ? 'No characters saved yet.' : inView.length ? 'Every server is hidden on this map: tick one under Servers.' : 'No characters on the servers ticked at the top.'));
     }
 
+    // The rows being edited, by account: {row, secrets: its password boxes}. Each stays until its Save or Cancel.
+    const editing = new Map();
     function renderAccounts() {
       const body = byId('gf-account-rows');
       const counts = {};
       for (const id of Object.values(state.links)) counts[id] = (counts[id] || 0) + 1;
-      body.replaceChildren(...state.accounts.map(account => {
+      for (const id of editing.keys()) if (!state.accounts.some(account => account.id === id)) editing.delete(id);
+      const rows = state.accounts.map(account => {
+        if (editing.has(account.id)) return editing.get(account.id).row;
         const row = make('tr');
         const secret = value => (!value ? '—' : reveal ? value : MASK);
         row.append(make('td', '', account.name), make('td', 'gf-password', secret(account.password)), make('td', 'gf-password', secret(account.secondary)),
@@ -796,15 +866,19 @@ const GBAccounts = (() => {
           const set = button('Save', () => {
             const problem = renameAccount(state, account.id, name.value);
             if (problem) { byId('gf-status').textContent = problem; name.focus(); return; }
-            account.password = password.value;
-            account.secondary = secondary.value;
-            account.notes = notes.value;
+            // By its id: another tab's save can have replaced every account since the row was drawn
+            const own = state.accounts.find(item => item.id === account.id);
+            own.password = password.value;
+            own.secondary = secondary.value;
+            own.notes = notes.value;
+            editing.delete(account.id);
             settleLinks();
             save();
             renderAll();
             if (options.linksChanged) options.linksChanged();
           });
-          actions.replaceChildren(name, password, secondary, notes, set, button('Cancel', renderAccounts));
+          editing.set(account.id, {row, secrets: [password, secondary]});
+          actions.replaceChildren(name, password, secondary, notes, set, button('Cancel', () => { editing.delete(account.id); renderAccounts(); }));
           name.focus();
         });
         const remove = button('Delete', () => {
@@ -812,11 +886,15 @@ const GBAccounts = (() => {
           removeAccount(state, account.id);
           save();
           renderAll();
+          if (options.linksChanged) options.linksChanged();
         });
         actions.append(copyAccount, copyPassword, copySecondary, edit, remove);
         row.append(actions);
         return row;
-      }));
+      });
+      // A row being edited never leaves the page, so what's typed in it and the cursor stay
+      for (const node of [...body.children]) if (!rows.includes(node)) node.remove();
+      rows.forEach((row, at) => { if (body.children[at] !== row) body.insertBefore(row, body.children[at] || null); });
       const select = byId('gf-link-account');
       const chosen = select.value;
       select.replaceChildren(...state.accounts.map(account => {
@@ -932,31 +1010,58 @@ const GBAccounts = (() => {
       if (visible('heatmap')) renderHeat();
     }
 
+    // The helper's folder couldn't be read when the page opened, and turns out to hold a file: that one is used
+    // rather than written over. True when it was.
+    async function foundInFolder(what) {
+      if (!await checkFolder().catch(() => false)) return false;
+      renderLock();
+      renderAll();
+      byId('gf-key-status').textContent = byId('gf-unlock-status').textContent = `The helper's folder has an accounts file already, so that one is used. ${what}`;
+      return true;
+    }
+    let creating = false;
     byId('gf-create').addEventListener('submit', async event => {
       event.preventDefault();
       const first = byId('gf-create-password'), second = byId('gf-create-again');
       const note = byId('gf-setup-status');
       if (first.value.length < 8) { note.textContent = 'Use at least 8 characters.'; return; }
       if (first.value !== second.value) { note.textContent = 'Those two passwords are different.'; return; }
-      key = newKey();
-      fileSalt = crypto.getRandomValues(new Uint8Array(16));
-      fileIterations = ITERATIONS;
-      fileKey = await deriveKey(first.value, key, fileSalt, fileIterations);
-      first.value = second.value = '';
-      note.textContent = '';
-      await chrome.storage.local.set({[KEY_STORE]: key});
-      state = emptyState();
-      await save();
-      renderLock();
-      renderAll();
+      if (creating) return;
+      creating = true;
+      try {
+        if (await foundInFolder('Open it with its own password.')) return;
+        const made = newKey(), salt = crypto.getRandomValues(new Uint8Array(16));
+        const opens = await deriveKey(first.value, made, salt, ITERATIONS);
+        // Without the key kept, nobody could open the file again
+        await chrome.storage.local.set({[KEY_STORE]: made});
+        [key, fileKey, fileSalt, fileIterations] = [made, opens, salt, ITERATIONS];
+        first.value = second.value = '';
+        note.textContent = '';
+        state = emptyState();
+        await save();
+        renderLock();
+        renderAll();
+      } catch (error) {
+        note.textContent = `Could not create it: ${error.message || error}`;
+      } finally {
+        creating = false;
+      }
     });
     async function open(password) {
-      const salt = fromBase64(sealedFile.salt);
-      const trying = await deriveKey(password, key, salt, sealedFile.iterations);
-      state = await unseal(sealedFile, trying);
-      fileKey = trying;
-      fileSalt = salt;
-      fileIterations = sealedFile.iterations;
+      // A change still on its way to the file belongs to what's opened, and so does a newer file in the helper's folder
+      await saving;
+      await checkFolder().catch(() => {});
+      const file = sealedFile, using = key;
+      const salt = fromBase64(file.salt);
+      const trying = await deriveKey(password, using, salt, file.iterations);
+      const opened = await unseal(file, trying);
+      // Another tab saved in the meantime
+      if (sealedFile !== file) { await open(password); return; }
+      [state, fileKey, fileSalt, fileIterations] = [opened, trying, salt, file.iterations];
+      if (keyOnTrial) {
+        await chrome.storage.local.set({[KEY_STORE]: using});
+        keyOnTrial = false;
+      }
       settleLinks();
     }
     byId('gf-unlock').addEventListener('submit', async event => {
@@ -971,7 +1076,7 @@ const GBAccounts = (() => {
         renderLock();
         renderAll();
       } catch {
-        note.textContent = 'That password doesn\'t open them.';
+        note.textContent = 'That password doesn\'t open them. If it\'s the right one, the encryption key may be another file\'s: the Gameforge accounts page takes another key.';
       }
     });
     byId('gf-lock').addEventListener('click', lock);
@@ -979,17 +1084,26 @@ const GBAccounts = (() => {
       event.preventDefault();
       const given = cleanKey(byId('gf-key-input').value);
       if (!given) { byId('gf-key-status').textContent = 'That isn\'t an encryption key: it should be 64 letters and numbers.'; return; }
+      // In place of one kept already: it's kept once it has opened the file
+      keyOnTrial = !!key;
       key = given;
+      askKey = false;
       byId('gf-key-input').value = '';
-      byId('gf-key-status').textContent = '';
-      await chrome.storage.local.set({[KEY_STORE]: key});
+      byId('gf-key-status').textContent = byId('gf-unlock-status').textContent = '';
+      if (!keyOnTrial) await chrome.storage.local.set({[KEY_STORE]: key});
       renderLock();
       renderHeat();
     });
+    byId('gf-other-key').addEventListener('click', () => {
+      askKey = true;
+      renderLock();
+      byId('gf-key-input').focus();
+    });
     byId('gf-copy-key').addEventListener('click', async () => {
       if (!fileKey) return;
-      await copy(key);
-      byId('gf-move-status').textContent = 'Encryption key copied. Keep it somewhere safe, and away from the helper\'s folder.';
+      const done = await copy(key).then(() => true, () => false);
+      byId('gf-move-status').textContent = done ? 'Encryption key copied. Keep it somewhere safe, and away from the helper\'s folder.'
+        : 'Chrome refused the clipboard, so the key was not copied. Click the page and try again.';
     });
     byId('gf-backup').addEventListener('click', () => {
       const link = make('a');
@@ -1004,36 +1118,53 @@ const GBAccounts = (() => {
         try {
           const file = JSON.parse(await event.target.files[0].text());
           if (!validFile(file)) throw new Error('not one of ours');
+          if (await foundInFolder('Load the backup again to replace it.')) return;
+          // The last one saved counts everywhere, so a backup you load counts as saved now
+          file.saved = Date.now();
           sealedFile = file;
           await chrome.storage.local.set({[FILE_STORE]: file});
-          await send({type: 'gf-save', text: JSON.stringify(file)}).catch(() => {});
           status.textContent = '';
           renderLock();
           renderHeat();
+          if (folderRead) await send({type: 'gf-save', text: JSON.stringify(file)}).catch(error => { status.textContent = `Loaded, but the helper's folder didn't take its copy (${error.message || error}).`; });
         } catch {
           status.textContent = 'That isn\'t a Gameforge accounts file.';
+        } finally {
+          event.target.value = '';
         }
-        event.target.value = '';
       });
     }
     byId('gf-change').addEventListener('submit', async event => {
       event.preventDefault();
-      const box = byId('gf-change-password');
-      if (box.value.length < 8) { byId('gf-move-status').textContent = 'Use at least 8 characters.'; return; }
-      fileSalt = crypto.getRandomValues(new Uint8Array(16));
-      fileIterations = ITERATIONS;
-      fileKey = await deriveKey(box.value, key, fileSalt, fileIterations);
-      box.value = '';
-      await save();
-      byId('gf-move-status').textContent = 'Password changed.';
+      const box = byId('gf-change-password'), again = byId('gf-change-again'), note = byId('gf-move-status');
+      if (box.value.length < 8) { note.textContent = 'Use at least 8 characters.'; return; }
+      if (box.value !== again.value) { note.textContent = 'Those two passwords are different.'; return; }
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const opens = await deriveKey(box.value, key, salt, ITERATIONS);
+      box.value = again.value = '';
+      // Locked while the new key was worked out
+      if (!fileKey) return;
+      // All three at once: a save in between would make a file nobody can open
+      const before = [fileKey, fileSalt, fileIterations];
+      [fileKey, fileSalt, fileIterations] = [opens, salt, ITERATIONS];
+      const saved = await save();
+      // Kept nowhere: the next change must not bring the new password in after all
+      if (!saved && fileKey === opens) [fileKey, fileSalt, fileIterations] = before;
+      note.textContent = saved ? 'Password changed.' : 'The new password could not be saved, so the old one still counts.';
     });
     byId('gf-forgot').addEventListener('click', async () => {
       if (!window.confirm('There\'s no way to recover a forgotten password. Delete every Gameforge account saved here and start again? Your items, gold and characters are not affected.')) return;
+      fileKey = null;
+      // One still being saved would come back after the others are gone
+      await saving;
       await chrome.storage.local.remove([KEY_STORE, FILE_STORE]);
-      await send({type: 'gf-delete'}).catch(() => {});
+      let left = '';
+      await send({type: 'gf-delete'}).then(() => { folderRead = true; }, error => { left = `The helper's folder still has its copy (${error.message || error}): delete GameforgeAccounts.json there.`; });
       key = null;
       sealedFile = null;
+      keyOnTrial = false;
       lock();
+      byId('gf-setup-status').textContent = left;
     });
     byId('gf-add').addEventListener('submit', event => {
       event.preventDefault();
@@ -1058,7 +1189,7 @@ const GBAccounts = (() => {
     byId('gf-reveal').checked = false;
     byId('gf-reveal').addEventListener('change', event => {
       reveal = event.target.checked;
-      byId('gf-new-password').type = byId('gf-new-secondary').type = reveal ? 'text' : 'password';
+      for (const box of [byId('gf-new-password'), byId('gf-new-secondary'), ...[...editing.values()].flatMap(row => row.secrets)]) box.type = reveal ? 'text' : 'password';
       renderAccounts();
     });
     byId('gf-filter').addEventListener('input', () => renderLinks());
@@ -1078,8 +1209,10 @@ const GBAccounts = (() => {
     }
     byId('gf-link-pasted').addEventListener('click', () => {
       if (!byId('gf-link-account').value) { byId('gf-status').textContent = 'Add a Gameforge account first.'; return; }
-      const {found, missing} = matchNames(byId('gf-paste').value, characters);
-      link(found, byId('gf-link-account').value);
+      const people = everyone();
+      const known = new Map(people.map(character => [linkKey(character.name), character]));
+      const {found, missing} = matchNames(byId('gf-paste').value, people);
+      link(found.map(name => known.get(linkKey(name))), byId('gf-link-account').value);
       byId('gf-paste').value = missing.join('\n');
       if (missing.length) byId('gf-status').textContent += ` ${number(missing.length)} names aren't saved characters, so they're left in the box.`;
     });
@@ -1103,8 +1236,22 @@ const GBAccounts = (() => {
     byId('gf-side-menu').addEventListener('mouseover', () => clearTimeout(sideTimer));
     // Another tab of this page saved: take its changes rather than overwrite them with the next save here.
     chrome.storage.onChanged?.addListener((changes, area) => {
-      const file = area === 'local' ? changes[FILE_STORE]?.newValue : null;
-      if (!validFile(file) || (sealedFile && file.saved === sealedFile.saved && file.data === sealedFile.data)) return;
+      if (area !== 'local') return;
+      // The key it made or was given
+      if (changes[KEY_STORE] && !fileKey) {
+        key = changes[KEY_STORE].newValue || null;
+        keyOnTrial = false;
+        if (!changes[FILE_STORE]) renderLock();
+      }
+      if (!changes[FILE_STORE]) return;
+      const file = changes[FILE_STORE].newValue;
+      // Another tab deleted them, their key too: a save here would make a file nobody can open
+      if (!file && sealedFile) {
+        key = sealedFile = null;
+        lock();
+        return;
+      }
+      if (!validFile(file) || sealedHere.has(file.iv) || file.iv === sealedFile?.iv) return;
       sealedFile = file;
       if (!fileKey) { renderLock(); return; }
       unseal(file, fileKey).then(opened => { state = opened; renderAll(); }, () => lock());
@@ -1127,11 +1274,13 @@ const GBAccounts = (() => {
         heatLetters = letters;
         byId('heat-letters').value = choice.value;
       }
-      const local = validFile(stored[FILE_STORE]) ? stored[FILE_STORE] : null;
-      const inFolder = await readFile().catch(() => null);
-      sealedFile = !inFolder || (local && local.saved >= inFolder.saved) ? local : inFolder;
-      if (sealedFile && sealedFile !== local) await chrome.storage.local.set({[FILE_STORE]: sealedFile});
-      if (sealedFile && !inFolder) await send({type: 'gf-save', text: JSON.stringify(sealedFile)}).catch(() => {});
+      sealedFile = validFile(stored[FILE_STORE]) ? stored[FILE_STORE] : null;
+      const inFolder = await readFile();
+      folderRead = true;
+      if (inFolder && !(sealedFile && sealedFile.saved >= inFolder.saved)) {
+        sealedFile = inFolder;
+        await chrome.storage.local.set({[FILE_STORE]: sealedFile});
+      } else if (sealedFile && !inFolder) await send({type: 'gf-save', text: JSON.stringify(sealedFile)});
     })().catch(() => {}).finally(() => {
       showHeatColors();
       renderLock();

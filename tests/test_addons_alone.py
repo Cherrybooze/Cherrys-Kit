@@ -92,24 +92,51 @@ frame_meta.methods = {
   RegisterEvent = function(self, event) self._events[event] = true end,
   UnregisterEvent = function(self, event) self._events[event] = nil end,
   GetName = function(self) return self._name end,
-  SetScript = function(self, what, fn) self._scripts[what] = fn end,
-  SetScripts = function(self, what, code) self._cleared[what] = code == "" or nil end,
+  -- As in the client: from Lua this only notes the script down, and the next frame drawn applies it, to frames made
+  -- from Lua alone. A frame from XML never gets it.
+  SetScripts = function(self, what, code) self._noted[what] = code end,
   Hide = function(self) self._hidden = true end,
-  GetScript = function(self, what) return self._scripts[what] end,
   IsVisible = function() return false end,
   IsShown = function() return false end,
   GetWidth = function() return 100 end,
   GetHeight = function() return 100 end,
 }
-function frame_wants(frame, event) return frame._events[event] == true and not frame._cleared.OnEvent end
-function frame_updates(frame) return not frame._cleared.OnUpdate end
+-- A handler is a function in the frame's own table, looked up there at every call; nil means nothing happens.
+function set_handler(frame, what, code, where)
+  local fn, message = loadstring("local this, key = ... " .. code, "=" .. where)
+  if not fn then note_error(message) return end
+  rawset(frame, "__uiLua" .. what .. "__", fn)
+end
+function run_handler(frame, what, where)
+  local fn = rawget(frame, "__uiLua" .. what .. "__")
+  if not fn then return end
+  ran[#ran + 1] = where
+  this = frame
+  local ok, failure = pcall(fn, frame)
+  if not ok then note_error(failure) end
+end
+ran = {}
+function frame_wants(frame, event) return frame._events[event] == true end
+function apply_noted()
+  for _, frame in real.ipairs(frames) do
+    if rawget(frame, "_made") and next(frame._noted) then
+      for what, code in real.pairs(frame._noted) do set_handler(frame, what, code, "script from Lua") end
+      frame._noted = {}
+      run_handler(frame, "OnLoad", "script from Lua")
+    end
+  end
+end
 function new_frame(name)
-  local frame = setmetatable({ _name = name, _events = {}, _scripts = {}, _cleared = {} }, frame_meta)
+  local frame = setmetatable({ _name = name, _events = {}, _noted = {} }, frame_meta)
   frames[#frames + 1] = frame
   if name then rawset(_G, name, frame) end
   return frame
 end
-CreateUIComponent = function(kind, name, parent, template) return new_frame(name) end
+CreateUIComponent = function(kind, name, parent, template)
+  local frame = new_frame(name)
+  frame._made = true
+  return frame
+end
 getglobal = function(name) return _G[name] end
 setglobal = function(name, value) _G[name] = value end
 SlashCmdList, StaticPopupDialogs, UIPanelWindows = {}, {}, {}
@@ -160,14 +187,19 @@ def kit_wide_names():
         elif path.suffix.lower() == ".xml" and path.is_file():
             text = path.read_text(encoding="utf-8", errors="replace")
             names.update(re.findall(r'\bname="([A-Za-z_]\w*)"', text))
+    names.update(("LibStub", "Sol"))  # the libraries of zBag and Ultimate Mail Mod, which write these through _G
     return names - {"GameTooltip", "UIParent", "ChatFrame1", "StaticPopupDialogs", "ChatFrame_OnEvent", "GetTime", "SlashCmdList"}
 
 
 class Install:
-    """One game folder: the hub, and the given addons, on a fresh stand-in client."""
+    """One game folder: the hub, and the given addons, on a fresh stand-in client.
+
+    originals: files of addons beside the kit, only there to be found, or as a dictionary with the code they run
+    after the kit has loaded."""
 
     def __init__(self, addons, folders, originals=(), before=""):
         self.before = before
+        self.after_the_kit = dict(originals) if isinstance(originals, dict) else {}
         self.addons = set(addons)
         self.folders = folders
         self.temp = tempfile.TemporaryDirectory()
@@ -187,7 +219,7 @@ class Install:
         for relative in originals:
             target = self.game / "Interface/AddOns" / relative
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text("-- stands for the original\n", encoding="utf-8")
+            target.write_text(self.after_the_kit.get(relative, "-- stands for the original\n"), encoding="utf-8")
         self.lua = LuaRuntime(unpack_returned_tuples=True)
 
     def close(self):
@@ -228,14 +260,39 @@ class Install:
                 if not ok then note_error(failure) end
               end
             """)
-            self.scripts = []
-            for entry in manifest():
-                top = entry.split("/")[0]
-                if top in self.folders and top not in self.addons:
-                    continue
-                self.load(f"{KIT_PATH}/{entry}")
-            self.fire()
+            self.load_all()
             return self.errors()
+        finally:
+            os.chdir(before)
+
+    def load_all(self):
+        self.scripts = []
+        for entry in manifest():
+            top = entry.split("/")[0]
+            if top in self.folders and top not in self.addons:
+                continue
+            self.load(f"{KIT_PATH}/{entry}")
+        for relative in self.after_the_kit:
+            if (self.game / "Interface/AddOns" / relative).is_file():
+                self.load(f"Interface/AddOns/{relative}")
+        self.fire()
+
+    def reload_ui(self, without=(), added=None):
+        """Every file runs again in the same Lua state, with new frames. The folders in without were moved away, and
+        the files in added came."""
+        for folder in without:
+            shutil.rmtree(self.game / "Interface/AddOns" / folder)
+        for relative, code in (added or {}).items():
+            target = self.game / "Interface/AddOns" / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(code, encoding="utf-8")
+            self.after_the_kit[relative] = code
+        before = os.getcwd()
+        os.chdir(self.game)
+        try:
+            self.lua.execute("frames = {}; said = {}; errors = {}")
+            self.load_all()
+            return [str(line) for line in self.lua.globals().said.values()]
         finally:
             os.chdir(before)
 
@@ -282,8 +339,9 @@ class Install:
                         for script in section:
                             scripts[local_name(script.tag)] = script.text or ""
                 self.walk(child, path, name or parent_name)
-                if "OnLoad" in scripts:
-                    self.lua.globals().run_code(frame, scripts["OnLoad"], f"{path}:{name}:OnLoad")
+                for what, code in scripts.items():
+                    self.lua.globals().set_handler(frame, what, code, f"{path}:{name}:{what}")
+                self.lua.globals().run_handler(frame, "OnLoad", f"{path}:{name}:OnLoad")
                 if scripts:
                     self.scripts.append((frame, name, path, scripts))
             else:
@@ -292,25 +350,20 @@ class Install:
     def fire(self):
         lua = self.lua
         g = lua.globals()
+        g.ran = lua.table()
         for event in EVENTS:
             g.event = event
             for frame, name, path, scripts in self.scripts:
                 if "OnEvent" in scripts and g.frame_wants(frame, event):
-                    g.run_code(frame, scripts["OnEvent"], f"{path}:{name}:OnEvent")
-            lua.execute("""
-              local e = event
-              for _, frame in ipairs(frames) do
-                local fn = frame._scripts.OnEvent
-                if fn and frame._events[e] and not frame._cleared.OnEvent then run_fn(frame, fn) end
-              end
-            """)
+                    g.run_handler(frame, "OnEvent", f"{path}:{name}:OnEvent")
         g.event = None
         for _ in range(3):
             g.elapsedTime = 1
             g.clock_now = g.clock_now + 1
+            g.apply_noted()
             for frame, name, path, scripts in self.scripts:
-                if "OnUpdate" in scripts and g.frame_updates(frame):
-                    g.run_code(frame, scripts["OnUpdate"], f"{path}:{name}:OnUpdate")
+                if "OnUpdate" in scripts:
+                    g.run_handler(frame, "OnUpdate", f"{path}:{name}:OnUpdate")
         lua.execute("""
           for name, fn in pairs(SlashCmdList) do
             if type(fn) == "function" then
@@ -469,6 +522,9 @@ class OriginalAddonsTest(unittest.TestCase):
                 self.assertEqual(new, [])
                 for name in names:
                     self.assertIsNone(g.eval(f"rawget(_G, {name!r})"), name)
+                ran = [str(where) for where in g.globals().ran.values()]
+                self.assertTrue(ran)
+                self.assertEqual([where for where in ran if f"/CherrysKit/{folder}/" in where], [])
                 wrapped = g.eval("(function() local n = 0 for key in pairs(SlashCmdList) do if key == 'CherrysKit_' .. %r then n = n + 1 end end return n end)()" % folder)
                 self.assertEqual(wrapped, 0)
 
@@ -492,7 +548,10 @@ class OriginalAddonsTest(unittest.TestCase):
 
     def test_a_merged_addon_shows_by_any_of_their_globals(self):
         package = next(item for item in all_packages() if item["folder"] == "CherrysInfo")
-        install, _, said = self.run_with(package, originals=[], before="GetIdName = function() return 'the original' end")
+        install, _, said = self.run_with(package, originals=[], before="""
+          GetIdName = function() return 'the original' end
+          GetNameIds = function() return 'the original' end
+        """)
         self.assertFalse(install.lua.globals().CherrysKit.IsEnabled("CherrysInfo"))
         self.assertEqual(install.lua.eval("GetIdName()"), "the original")
         self.assertEqual(len([line for line in said if "takes precedence" in line]), 1)
@@ -546,7 +605,174 @@ class OriginalAddonsTest(unittest.TestCase):
         package = next(item for item in all_packages() if item["folder"] == "CherrysBar")
         install, _, said = self.run_with(package, originals=[], before="XBARVERSION = 1.71")
         self.assertFalse(install.lua.globals().CherrysKit.IsEnabled("CherrysBar"))
-        self.assertEqual(len([line for line in said if "takes precedence" in line]), 1)
+        lines = [line for line in said if "takes precedence" in line]
+        self.assertEqual(len(lines), 1)
+        self.assertIn("another copy of XBar III, in a folder with another name", lines[0])
+        self.assertNotIn("AddOns\\XBar", lines[0])
+
+    ZBAG = {"zBag/zBag.lua": "function zBag_Update() return 'original' end function zBag_OnEvent() return 'original' end"}
+
+    def zbag(self, originals, before=""):
+        package = next(item for item in all_packages() if item["folder"] == "zBag")
+        return self.run_with(package, originals=originals, before=before)
+
+    def row(self, install, folder):
+        """What the hub's window says about an addon: its row's name and the words under it"""
+        install.lua.execute("""
+          shown = {}
+          for i = 1, CherrysKit.MAX_ROWS do
+            for _, part in ipairs({ "Name", "Cmd" }) do
+              local text = _G["CherrysKit_Row" .. i .. part]
+              rawset(text, "SetText", function(_, value) shown[i .. part] = value end)
+            end
+          end
+          CherrysKit.Refresh()
+          for i, entry in ipairs(CherrysKit.visible) do if entry.folder == %r then row = i end end
+        """ % folder)
+        g = install.lua.globals()
+        return str(g.shown[f"{g.row}Name"]), str(g.shown[f"{g.row}Cmd"])
+
+    def test_the_hub_says_to_keep_one_of_the_two(self):
+        install, _, said = self.zbag(self.ZBAG)
+        self.assertEqual(len([line for line in said if "Keep one of the two" in line]), 1)
+        self.assertIn("close the game", " ".join(said))
+        name, words = self.row(install, "zBag")
+        self.assertIn("off", name)
+        self.assertIn("AddOns\\zBag takes precedence", words)
+
+    def test_moved_away_during_the_game_waits_for_a_restart(self):
+        # Reload UI keeps the original's functions, and its hooks into the game's own
+        install, _, _ = self.zbag(self.ZBAG)
+        for _ in range(2):
+            said = install.reload_ui(without=["zBag"] if (install.game / "Interface/AddOns/zBag").is_dir() else [])
+            self.assertFalse(install.lua.globals().CherrysKit.IsEnabled("zBag"))
+            self.assertEqual(install.lua.eval("zBag_Update()"), "original")
+            lines = [line for line in said if "zBag" in line]
+            self.assertEqual(len(lines), 1, said)
+            self.assertIn("Restart the game to use the kit's version", lines[0])
+            self.assertEqual([line for line in said if "takes precedence" in line or "Keep one" in line], [])
+            self.assertIn("restart the game to use it", self.row(install, "zBag")[1])
+        again, new, said = self.zbag([])
+        self.assertEqual((new, [line for line in said if "zBag" in line]), ([], []))
+        self.assertTrue(again.lua.globals().CherrysKit.IsEnabled("zBag"))
+
+    def test_reload_ui_with_both_still_there(self):
+        install, _, first = self.zbag(self.ZBAG)
+        self.assertEqual(sorted(install.reload_ui()), sorted(first))
+        self.assertEqual(install.lua.eval("zBag_Update()"), "original")
+
+    def test_an_original_that_comes_during_the_game_counts_after_reload_ui(self):
+        install, _, _ = self.zbag([])
+        said = install.reload_ui(added=self.ZBAG)
+        self.assertFalse(install.lua.globals().CherrysKit.IsEnabled("zBag"))
+        self.assertIn("Interface\\AddOns\\zBag takes precedence", " ".join(said))
+        self.assertEqual(install.lua.eval("zBag_Update()"), "original")
+
+    def test_an_older_copy_that_adds_to_the_kits_table(self):
+        # RWA = RWA or {}: the same table, with the older version in it
+        package = next(item for item in all_packages() if item["folder"] == "RomWeakAuras")
+        install, _, _ = self.run_with(package, originals={"Auras/Init.lua": 'RWA = RWA or {}; RWA.version = "0.1"'})
+        self.assertFalse(install.lua.globals().CherrysKit.IsEnabled("RomWeakAuras"))
+
+    def test_frames_that_the_kits_copy_makes_from_lua(self):
+        # Their scripts are only noted down, and would start with the next picture
+        package = next(item for item in all_packages() if item["folder"] == "zBag")
+        for originals, scripts in ((self.ZBAG, []), ([], ["OnEvent", "OnLoad", "OnUpdate"])):
+            install = Install(["zBag"], self.folders, originals)
+            self.addCleanup(install.close)
+            with open(install.game / KIT_PATH / package["kit_file"], "a", encoding="utf-8") as file:
+                file.write("""
+                  planted = {}
+                  local frame = CreateUIComponent("Frame", "zBagPlanted", "UIParent")
+                  for _, script in ipairs({ "OnLoad", "OnEvent", "OnUpdate" }) do
+                    frame:SetScripts(script, "plantedRan('" .. script .. "')")
+                  end
+                  plantedFrame = { frame }
+                """)
+            install.lua.execute("ranLater = {}; function plantedRan(script) ranLater[#ranLater + 1] = script end")
+            install.run()
+            install.lua.execute("""
+              for _, frame in ipairs(frames) do
+                if frame:GetName() == "zBagPlanted" then
+                  hidden = rawget(frame, "_hidden") or false
+                  for _, script in ipairs({ "OnEvent", "OnUpdate" }) do run_handler(frame, script, "planted") end
+                end
+              end
+            """)
+            with self.subTest(original=bool(originals)):
+                self.assertEqual(sorted(str(v) for v in install.lua.globals().ranLater.values()), scripts)
+                self.assertEqual(install.lua.eval("hidden"), bool(originals))
+
+    def test_the_kits_own_copy_stays_on_after_reload_ui(self):
+        install, _, _ = self.zbag([])
+        for _ in range(2):
+            said = install.reload_ui()
+            self.assertTrue(install.lua.globals().CherrysKit.IsEnabled("zBag"))
+            self.assertEqual([line for line in said if "is off" in line], [])
+
+    def test_a_hook_by_another_addon_is_not_another_copy(self):
+        hook = {"Other/other.lua": """
+          local original = zBag_Update
+          zBag_Update = function(...) hooked = (hooked or 0) + 1 return original(...) end
+        """}
+        install, new, said = self.zbag(hook)
+        for _ in range(2):
+            self.assertEqual([line for line in said if "is off" in line], [])
+            self.assertTrue(install.lua.globals().CherrysKit.IsEnabled("zBag"))
+            said = install.reload_ui()
+        self.assertEqual(new, [])
+
+    def test_another_copy_replaces_more_than_one_name(self):
+        install, _, said = self.zbag({"Bags/zBag.lua": self.ZBAG["zBag/zBag.lua"]})
+        self.assertFalse(install.lua.globals().CherrysKit.IsEnabled("zBag"))
+        self.assertIn("in a folder with another name", " ".join(said))
+        self.assertIn("another copy takes precedence", self.row(install, "zBag")[1])
+
+    def test_the_answer_stays_once_everything_has_loaded(self):
+        # Addons also hook while the game runs
+        install, _, _ = self.zbag([])
+        install.lua.execute("zBag_Update = function() end; zBag_OnEvent = function() end")
+        self.assertTrue(install.lua.globals().CherrysKit.IsEnabled("zBag"))
+
+    def test_every_function_that_marks_an_addon_has_a_second_one(self):
+        # A table or a version text isn't something another addon hooks
+        install = Install(self.folders, self.folders)
+        self.addCleanup(install.close)
+        install.run()
+        for package in all_packages():
+            for origin in [package["origin"], *package["origin"].get("others", [])]:
+                name = origin.get("fingerprint", "-")
+                if name.startswith("-"):
+                    continue
+                with self.subTest(origin=origin["folder"]):
+                    kinds = [install.lua.eval(f"type(rawget(_G, {item!r}))") for item in (name, origin.get("second_fingerprint", name))]
+                    self.assertNotIn("nil", kinds)
+                    self.assertEqual("second_fingerprint" in origin, kinds[0] == "function")
+
+    def test_zmail_moved_away_gives_the_mailbox_back_after_reload_ui(self):
+        package = next(item for item in all_packages() if item["folder"] == "UltimateMailMod")
+        install, _, _ = self.run_with(package, originals={"zmail/core.toc": "src/core.lua\n", "zmail/src/core.lua": "zmail = {}\n"})
+        hub = install.lua.globals().CherrysKit
+        self.assertEqual((hub.Mailbox(), hub.IsEnabled("UltimateMailMod")), ("zMail", False))
+        install.reload_ui()
+        self.assertEqual(hub.Mailbox(), "zMail")
+        install.reload_ui(without=["zmail"])
+        self.assertEqual((hub.Mailbox(), hub.IsEnabled("UltimateMailMod")), ("UMM", True))
+
+    def test_a_closed_window_is_not_redrawn(self):
+        install, _, _ = self.zbag([])
+        install.lua.execute("""
+          drawn = 0
+          local refresh = CherrysKit.Refresh
+          CherrysKit.Refresh = function() drawn = drawn + 1 return refresh() end
+          CherrysKit.Register({ folder = "zBag", title = "zBag" })
+          CherrysKit.OnEvent("LOADING_END")
+          whileClosed = drawn
+          rawset(CherrysKit_Frame, "IsVisible", function() return true end)
+          CherrysKit.Register({ folder = "zBag", title = "zBag" })
+        """)
+        self.assertEqual(install.lua.eval("whileClosed"), 0)
+        self.assertEqual(install.lua.eval("drawn"), 1)
 
 
 class MissingManifestFilesTest(unittest.TestCase):

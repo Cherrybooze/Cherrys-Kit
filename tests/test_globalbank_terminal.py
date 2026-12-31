@@ -1,9 +1,11 @@
 """The helper's terminal, tested for real: Windows PowerShell 5.1, a real console with no window, real native
 messaging frames and the mailbox between them. Every script is a private copy with its own mutex, and the
-characters are made up, so a helper running on this PC is neither seen nor touched."""
+characters are made up, so a helper running on this PC is neither seen nor touched.
+Without Windows, the commands that need no running helper are tested with PowerShell 7 (CI has it)."""
 from pathlib import Path
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -17,17 +19,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / 'Interface/AddOns/CherrysKit/GlobalBank/Helper'
-SHELL = shutil.which('powershell')
+SHELL = shutil.which('powershell') or shutil.which('pwsh')
+CREATE_NO_WINDOW = 0
 
 if sys.platform == 'win32':
     from gb_console_driver import HelperConsole, CREATE_NO_WINDOW
+
+needs_console = unittest.skipUnless(sys.platform == 'win32', 'needs a Windows console')
 
 
 def snapshot(name, gold=1000, items='', server=''):
     return f'GB1~{name}~Warrior~60~{gold}~60~100~1~x`C~Warrior~60`C~Mage~100{items}' + (f'`S~{server}' if server else '')
 
 
-@unittest.skipUnless(SHELL and sys.platform == 'win32', 'Windows PowerShell required')
+@unittest.skipUnless(SHELL, 'PowerShell required')
 class TerminalFixture(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(prefix='gbterm-'))
@@ -55,6 +60,14 @@ class TerminalFixture(unittest.TestCase):
         self.write_save('Sämple')
         self.update = self.helper / 'GlobalBank-Update.ps1'
         self.console = None
+        self.environment = None
+        if sys.platform != 'win32':
+            # The local host starts the helper by this name
+            program = self.root / 'bin/powershell.exe'
+            program.parent.mkdir()
+            program.write_text(f'#!/bin/sh\nexec "{SHELL}" "$@"\n')
+            program.chmod(0o755)
+            self.environment = {**os.environ, 'PATH': f'{program.parent}{os.pathsep}{os.environ["PATH"]}'}
 
     def write_save(self, name, **fields):
         folder = self.saves / name
@@ -88,7 +101,7 @@ class TerminalFixture(unittest.TestCase):
             body = json.dumps(message).encode()
             payload += struct.pack('<I', len(body)) + body
         result = subprocess.run([SHELL, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', str(self.helper / 'GlobalBank-NativeHost.ps1')],
-                                input=payload, capture_output=True, timeout=120, creationflags=CREATE_NO_WINDOW)
+                                input=payload, capture_output=True, timeout=120, creationflags=CREATE_NO_WINDOW, env=self.environment)
         self.assertEqual(result.returncode, 0, result.stderr.decode(errors='replace'))
         out = result.stdout
         answers = []
@@ -102,8 +115,11 @@ class TerminalFixture(unittest.TestCase):
         self.assertEqual(len(answers), len(messages))
         return answers
 
+    def commands(self, texts, request_id=None):
+        return self.host(*[{'type': 'terminal-command', 'requestId': request_id or uuid.uuid4().hex[:16], 'command': text} for text in texts])
+
     def command(self, text, request_id=None):
-        return self.host({'type': 'terminal-command', 'requestId': request_id or uuid.uuid4().hex[:16], 'command': text})[0]
+        return self.commands([text], request_id)[0]
 
     def texts(self, answer):
         return json.dumps(answer['records'], ensure_ascii=False)
@@ -113,6 +129,7 @@ class TerminalFixture(unittest.TestCase):
         return self.console.process.returncode
 
 
+@needs_console
 class NativeConsoleTests(TerminalFixture):
     def test_startup_shows_loading_first_then_the_real_count(self):
         console = self.start_helper()
@@ -333,6 +350,7 @@ class NativeConsoleTests(TerminalFixture):
         self.assertEqual(self.command('status')['helper']['state'], 'stopped')
 
 
+@needs_console
 class BridgeTests(TerminalFixture):
     def test_the_page_reaches_the_running_helper_not_a_new_process(self):
         self.start_helper()
@@ -504,6 +522,7 @@ class OfflineAndParityTests(TerminalFixture):
                 'show Sampleone', 'char Sämple', 'character Sampletwo', 'view Samp', 'bank Sampleone', 'bag nobody', 'gold nobody', 'ban list', 'daily',
                 'help', '?', 'commands', 'help show', 'help nothing', 'nonsense', 'ban', 'ban Sampleone', 'get', 'copy', 'copy now', 'follow', 'follow off', 'follow sideways', 'clear']
 
+    @needs_console
     def test_both_surfaces_answer_every_fixture_identically(self):
         self.host({'type': 'terminal-command', 'requestId': 'prepare-0001', 'command': 'update'})
         offline = {}
@@ -526,8 +545,8 @@ class OfflineAndParityTests(TerminalFixture):
                                    (['list', 'chars', 'characters'], 'list'), (['search x', 'find x', 'item x', 'items x'], 'search'),
                                    (['show Sampleone', 'char Sampleone', 'character Sampleone', 'view Sampleone', 'bank Sampleone', 'bag Sampleone'], 'show'),
                                    (['update', 'refresh'], 'update'), (['export', 'json'], 'export'), (['exit', 'quit', 'stop'], 'exit')):
-            for command in commands:
-                self.assertEqual(self.command(command)['commandId'], expected, command)
+            for command, answer in zip(commands, self.commands(commands)):
+                self.assertEqual(answer['commandId'], expected, command)
 
     def test_stopped_helper_labels_saved_data_and_refuses_session_commands(self):
         self.command('update')
@@ -537,8 +556,8 @@ class OfflineAndParityTests(TerminalFixture):
         self.assertIn('stopped', answer['records'][0]['text'])
         self.assertEqual(answer['helper']['state'], 'stopped')
         self.assertIsNone(answer['helper']['characters'], 'Not known is not zero')
-        for command in ('heartbeat off', 'heartbeat', 'exit', 'quit'):
-            refused = self.command(command)
+        commands = ('heartbeat off', 'heartbeat', 'exit', 'quit')
+        for command, refused in zip(commands, self.commands(commands)):
             self.assertFalse(refused['ok'], command)
             self.assertEqual(refused['outcome'], 'no-helper')
             self.assertEqual(refused['records'][0]['code'], 'no-helper')
@@ -546,10 +565,10 @@ class OfflineAndParityTests(TerminalFixture):
     def test_errors_are_semantic_and_input_is_never_evaluated(self):
         self.command('update')
         marker = self.root / 'ran.txt'
-        for command, code in ((f'help; New-Item "{marker}"', 'unknown-command'), (f'$(New-Item {marker})', 'unknown-command'),
-                              ('note', 'usage'), ('search', 'usage'), ('gold nobody', 'not-found'), ('show Samp', 'ambiguous'),
-                              ('note Sampleone bad"quote', 'invalid'), ('note Sampleone ' + 'x' * 81, 'invalid'), ('x' * 257, 'invalid'), ('a\u0001b', 'invalid')):
-            answer = self.command(command)
+        wrong = ((f'help; New-Item "{marker}"', 'unknown-command'), (f'$(New-Item {marker})', 'unknown-command'),
+                 ('note', 'usage'), ('search', 'usage'), ('gold nobody', 'not-found'), ('show Samp', 'ambiguous'),
+                 ('note Sampleone bad"quote', 'invalid'), ('note Sampleone ' + 'x' * 81, 'invalid'), ('x' * 257, 'invalid'), ('a\u0001b', 'invalid'))
+        for (command, code), answer in zip(wrong, self.commands([command for command, _ in wrong])):
             self.assertFalse(answer['ok'], command)
             self.assertEqual(answer['outcome'], 'error', command)
             self.assertEqual(answer['records'][-1]['kind'], 'error', command)
@@ -602,7 +621,8 @@ class OfflineAndParityTests(TerminalFixture):
         self.assertEqual(answer['output'].strip().split('\n')[-1], 'Tracking 3 characters, 4,500 gold in total.')
         self.assertEqual(answer['result']['commandId'], 'update')
         self.assertTrue(answer['result']['changed'])
-        self.assertEqual(answer['bridge'], 4)
+        version = re.search(r'\$BridgeVersion = (\d+)', (HELPER / 'GlobalBank-NativeHost.ps1').read_text(encoding='utf-8-sig'))
+        self.assertEqual(answer['bridge'], int(version.group(1)))
 
     def test_a_script_runs_erase_only_for_an_exact_name(self):
         def run(text):

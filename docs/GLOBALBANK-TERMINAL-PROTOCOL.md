@@ -71,6 +71,8 @@ Text only. Tones: `ok`, `info`, `warn`, `error`, `gold`, `muted`.
 
 `complete` is what Tab fills in, `more` lists further completions such as `list gold`, and `arg` is `character`, `excluded` or null. `characters` and `excluded` come from the helper's last written list, so completion still works when it's stopped.
 
+While the page is in sight it asks for the feed every few seconds, on every one of its tabs, and takes the helper's state from `helper` in the answer. It starts no process of its own to ask for that state.
+
 ### Helper state, in every reply
 
 ```
@@ -124,6 +126,19 @@ Real answers from a helper with made-up characters.
 ```json
 {"version": 1, "prefixes": ["/", "get "], "banner": [{"tone": "muted", "small": true, "text": "Try: goldtotal | list gold | search mana stone | show <name> | help", "kind": "message"}], "ok": true, "commands": [{"arg": null, "complete": "goldtotal", "group": "CHARACTERS & ITEMS", "id": "goldtotal", "more": [null], "aliases": ["goldtotal", "totalgold", "total"], "usage": "goldtotal", "text": "Gold of all characters together"}, {"arg": "character", "complete": "gold ", "group": "CHARACTERS & ITEMS", "id": "gold", "more": ["gold total"], "aliases": ["gold"], "usage": "gold <name>", "text": "One character's gold"}, {"arg": null, "complete": "list", "group": "CHARACTERS & ITEMS", "id": "list", "more": ["list gold", "list level", "list items", "list name", "list note", "list saved"], "aliases": ["list", "chars", "characters"], "usage": "list [gold|level|items|name|note|saved] [text]", "text": "Sort characters; add text to filter names or notes"}], "excluded": [], "helper": {"auto": false, "uptimeSeconds": 6, "state": "watching", "hidden": false, "since": "2026-11-01T19:49:11Z", "running": true, "lastScan": "2026-11-01T19:49:12Z", "bridged": true, "stopping": false, "snapshot": "2026-11-01T19:49:12Z", "watching": true, "characters": 2, "gold": 1500, "heartbeatText": true}, "characters": ["Sampleone", "Sampletwo"]}
 ```
+
+## Big files in parts
+
+Not part of the terminal, but over the same local host. A message to Chrome holds at most 1 MB, so the page loads big files in parts, and all parts of one load go over a port of their own.
+
+| Request | Answer |
+| --- | --- |
+| `{type:'bank-data', offset}` | `{ok, json, total, written, bridge}`: up to 300,000 characters of `GlobalBank.json` from `offset` on. `total` is its whole length, and `written` changes with each new file. |
+| `{type:'gf-load', offset}` | `{ok, json, total, bridge}`, the same for `GameforgeAccounts.json`, still encrypted. |
+| `{type:'backup-overview', offset}` | `{ok, json, total, bridge}`, the same for the Macros page's list, which the host makes for the first part. |
+| `{type:'bank-icons', names, last}` | `{ok, icons, later, bridge}`: the pictures of the names, as the game's own texture in base64. `later` lists the names that didn't fit. `last:true` ends the load. |
+
+The page numbers its loads (`load`). background.js keeps one port for each and closes it after the last part, after an error, or after 10 seconds without a request. The host reads the file for the first part and keeps it for the others, so all parts are of the same version of it. This is bridge version 7; every answer of the host says its version in `bridge`. A host from before that ends after one answer, so there every part starts the host again.
 
 ## Older callers
 

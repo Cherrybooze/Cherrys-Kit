@@ -60,7 +60,7 @@ jobs:
       - name: Run Lua regressions
         run: |
           python3 -m pip install -r tests/requirements.txt
-          python3 -m unittest discover -s tests -p 'test_*.py'
+          python3 tools/run_tests.py
 
       - name: Create the release and upload its files
         env:

@@ -5,6 +5,8 @@ import shutil
 import subprocess
 import unittest
 
+from node_script import to_the_end
+
 ROOT = Path(__file__).resolve().parents[1]
 EXTENSION = ROOT / 'Interface/AddOns/CherrysKit/GlobalBank/Helper/ChromeExtension'
 NODE = shutil.which('node')
@@ -32,7 +34,7 @@ const H = 3600e3, D = 24 * H;
 @unittest.skipUnless(NODE, 'Node.js is not installed')
 class CharactersTreeTests(unittest.TestCase):
     def run_js(self, source):
-        result = subprocess.run([NODE, '-e', PRELUDE + source, str(EXTENSION)], capture_output=True, text=True, timeout=30)
+        result = subprocess.run([NODE, '-e', to_the_end(PRELUDE + source), str(EXTENSION)], capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
     def test_each_gameforge_account_once_with_its_rom_accounts_under_it(self):

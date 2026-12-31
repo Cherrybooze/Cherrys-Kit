@@ -90,6 +90,18 @@ class StatSearchTests(unittest.TestCase):
         self.assertIsNone(name("Durability 100/100"))
         self.assertIsNone(name("Physical Defense 120"))
 
+    def test_capital_letters_outside_english(self):
+        self.lua.execute("""
+          bag[3] = { 103, "Ätherstaub der Éclair", "L3" }; bankItems[7] = { "Öl", "B7" }; tips[103] = { "Ätherstaub", "Überleben +5" }""")
+        for text in ("äther", "Ätherstaub der é", "ÄTHERSTAUB"):
+            self.assertEqual(self.find(text), [3], text)
+        for text in ("öl", "ÖL"):
+            self.assertEqual(list(self.g.zBagKit.FindBankItems(text, 300).values()), [7], text)
+            self.assertEqual(list(self.g.FindBankItemByName(text).values()), [7], text)
+        self.assertEqual(self.find("überleben"), [])
+        self.tick_until_idle()
+        self.assertEqual(self.find("überleben"), [3])
+
     def test_name_search_is_immediate_and_stats_match_after_the_throttled_read(self):
         self.assertEqual(self.find("sword"), [2])
         self.assertEqual(self.find("stamina"), [])

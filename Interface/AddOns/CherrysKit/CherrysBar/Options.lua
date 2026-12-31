@@ -35,6 +35,7 @@ O.LIST = {
 
 local picked = "Menu"
 local chipDrag
+local boxShows -- the display and format the text box was last filled with
 
 local function part(i, name)
   return _G["CBar_OptRow" .. i .. name]
@@ -144,7 +145,11 @@ local function refreshPicked()
   end
   if def.tokens then
     CBar_OptionsTokens:SetText(def.tokens)
-    CBar_OptionsFormat:SetText(cfg.fmt)
+    -- Filled only when it has something else to show, so a text that is not applied yet stays through other changes.
+    if boxShows ~= def.key .. cfg.fmt then
+      boxShows = def.key .. cfg.fmt
+      CBar_OptionsFormat:SetText(cfg.fmt)
+    end
     CBar_OptionsFormat:Show()
     CBar_OptionsApply:Show()
     CBar_OptionsFormatReset:Show()
@@ -201,6 +206,7 @@ function O.Toggle()
     CBar_Options:Hide()
   else
     CBar_Options:Show()
+    boxShows = nil
     O.Refresh()
   end
 end
@@ -382,6 +388,7 @@ function O.ResetFormat()
   local def = pickedDef()
   if def then
     G.Displays.Config(def).fmt = def.fmt or ""
+    boxShows = nil
     G.Displays.Rebuild()
     refreshPicked()
   end
@@ -420,6 +427,7 @@ end
 
 function O.ResetAll()
   G.ResetAll()
+  boxShows = nil
   O.Refresh()
   G.Print("every setting is back to its default.")
 end

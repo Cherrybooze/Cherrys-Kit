@@ -41,7 +41,10 @@ class RegionStylesTests(unittest.TestCase):
                     self.font, self.fontSize, self.outline = path, size, outline
                 end
                 function obj:SetJustifyHType(justify) self.justify = justify end
-                function obj:SetText(text) self.text = text end
+                -- a text that is there already is passed over, a new one is drawn in the font of now
+                function obj:SetText(text)
+                    if text ~= self.text then self.text, self.drawn = text, self.fontSize end
+                end
                 function obj:GetText() return self.text end
                 function obj:EnableMouse(on) self.mouse = on end
                 function obj:Show() self.shown = true end
@@ -105,6 +108,22 @@ class RegionStylesTests(unittest.TestCase):
         # A bad saved value falls back to under.
         self.lua.execute("RWA_DB.settings.auraStrata = 'FULLSCREEN'")
         self.assertEqual(self.lua.eval("RWA.ApplyAuraStrata()"), "BACKGROUND")
+
+    def test_a_new_font_size_shows_on_a_text_that_stays_the_same(self):
+        for kind, second in (("text", None), ("icon", -2), ("aurabar", 0)):
+            with self.subTest(kind=kind):
+                self.acquire('{ regionType = "%s", text = "Missing", text2 = "x3", fontSize = 18 }' % kind)
+                self.assertEqual(self.lua.eval("region.text.obj.drawn"), 18)
+                self.lua.execute("data.fontSize = 30; region:Layout(data); region:Update(0)")
+                self.assertEqual(self.lua.eval("region.text.obj.text"), "Missing")
+                self.assertEqual(self.lua.eval("region.text.obj.drawn"), 30)
+                if second is not None:
+                    self.assertEqual(self.lua.eval("region.text2.obj.drawn"), 30 + second)
+
+    def test_a_font_change_keeps_the_text_of_a_label(self):
+        self.lua.execute("UIParent2 = native('Frame', 'UIParent2'); fs = RWA.W.FontString(UIParent2, 'OVERLAY', 12)")
+        self.lua.execute("fs:SetText('Save'); RWA.W.SetFont(fs, 14)")
+        self.assertEqual(self.lua.eval("fs.text .. ' ' .. fs.drawn"), "Save 14")
 
     def test_region_pool_xml_starts_under_windows(self):
         xml = (RWA_DIR / "Frames.xml").read_text(encoding="utf-8-sig")

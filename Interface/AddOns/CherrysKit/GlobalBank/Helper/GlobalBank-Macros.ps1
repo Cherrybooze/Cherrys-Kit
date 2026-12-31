@@ -25,7 +25,13 @@ function Read-MacroLibrary([string]$dataDirectory) {
         foreach ($group in $script:MacroDefaultGroups) { $library.groups.Add($group) }
         return $library
     }
-    $saved = [IO.File]::ReadAllText($path, $script:BackupUtf8) | ConvertFrom-Json
+    $bytes = [IO.File]::ReadAllBytes($path)
+    $saved = try { $script:BackupUtf8.GetString($bytes).TrimStart([char]0xFEFF) | ConvertFrom-Json } catch { $null }
+    if ($null -eq $saved) {
+        $copy = Join-Path (Get-BackupRoot $dataDirectory) 'Library\newest\MacroLibrary.json'
+        if ([IO.File]::Exists($copy)) { throw "The macro library is damaged. To get it back, copy its backup $copy over $path" }
+        throw "The macro library is damaged. To start again from your characters' macros, delete $path"
+    }
     if ($saved.schemaVersion -ne 1) { throw 'The macro library has a format this version does not know.' }
     foreach ($group in @($saved.groups)) { if ($null -ne $group) { $library.groups.Add([string]$group) } }
     foreach ($macro in @($saved.macros)) {
@@ -66,7 +72,7 @@ function ConvertTo-MacroLuaString([string]$value) {
 function Write-MacroAtomic([string]$path, [string]$text) {
     $temporary = "$path.$PID.tmp"
     [IO.File]::WriteAllText($temporary, $text, $script:BackupUtf8)
-    Move-Item -LiteralPath $temporary -Destination $path -Force
+    Move-GBFile $temporary $path
 }
 
 function Write-MacroLibrary([string]$dataDirectory, $library) {
@@ -156,32 +162,36 @@ function Save-MacroLibraryEntry([string]$saveFolder, [string]$dataDirectory, [st
             }
         }
         $known = @($entry.hashes)
+        $unreadable = New-Object 'Collections.Generic.List[string]'
         Set-MacroEntryContent $entry $name $icon $text
         if ($null -ne $groups) { $entry.groups = Get-MacroCleanGroups $library $groups }
-        if ($apply) { $changedCharacters = Set-MacroOnHolders $saveFolder $dataDirectory $known $name $icon $text }
+        if ($apply) { $changedCharacters = Set-MacroOnHolders $saveFolder $dataDirectory $known $name $icon $text $unreadable }
         Write-MacroLibrary $dataDirectory $library
-        return @{entry=$entry;groups=@($library.groups.ToArray());changedCharacters=$changedCharacters}
+        return @{entry=$entry;groups=@($library.groups.ToArray());changedCharacters=$changedCharacters;unreadable=@($unreadable.ToArray())}
     }
 }
 
-function Set-MacroOnHolders([string]$saveFolder, [string]$dataDirectory, $hashes, [string]$name, [int]$icon, [string]$text) {
+# Answers how many characters it changed. Those whose macro file can't be read or written go into $unreadable and stay as they are.
+function Set-MacroOnHolders([string]$saveFolder, [string]$dataDirectory, $hashes, [string]$name, [int]$icon, [string]$text, $unreadable) {
     $beforeFolder = $null
     $changed = 0
     foreach ($path in (Get-BackupFolders $saveFolder)) {
         $file = Join-Path $path 'Macro.bsd'
         if (-not [IO.File]::Exists($file)) { continue }
-        $bytes = [IO.File]::ReadAllBytes($file)
+        try { $bytes = [IO.File]::ReadAllBytes($file) } catch { $bytes = New-Object byte[] 0 }
+        if (-not (Test-MacroBytes $bytes)) { $unreadable.Add((Split-Path -Leaf $path)); continue }
         $touched = $false
-        foreach ($macro in (Get-MacroEntries $bytes)) {
-            if ($hashes -contains (Get-MacroHash $macro.name $macro.text)) {
+        foreach ($macro in (Get-MacroEntries $bytes -hashed)) {
+            if ($hashes -contains $macro.hash) {
                 Set-MacroEntry $bytes $macro.slot $icon $name $text
                 $touched = $true
             }
         }
         if ($touched) {
             if (-not $beforeFolder) { $beforeFolder = New-BackupBeforeFolder $dataDirectory }
-            Write-BackupLive (Get-BackupTarget $saveFolder $dataDirectory (Split-Path -Leaf $path) 'Macro.bsd') $bytes $beforeFolder
-            $changed++
+            # The library is written after this, so one file in use doesn't end it here
+            try { Write-BackupLive (Get-BackupTarget $saveFolder $dataDirectory (Split-Path -Leaf $path) 'Macro.bsd') $bytes $beforeFolder; $changed++ }
+            catch { $unreadable.Add((Split-Path -Leaf $path)) }
         }
     }
     return $changed
@@ -237,7 +247,7 @@ function Edit-MacroGroupList([string]$dataDirectory, [string]$action, [string]$g
                 Test-MacroGroupName $to
                 $at = $library.groups.IndexOf($group)
                 if ($at -lt 0) { throw 'That group no longer exists.' }
-                if ($library.groups.Contains($to)) { $library.groups.RemoveAt($at) } else { $library.groups[$at] = $to }
+                if ($to -cne $group -and $library.groups.Contains($to)) { $library.groups.RemoveAt($at) } else { $library.groups[$at] = $to }
                 foreach ($macro in $library.macros) {
                     if ($macro.groups -ccontains $group) {
                         $macro.groups = @(@($macro.groups | ForEach-Object { if ($_ -ceq $group) { $to } else { $_ } }) | Select-Object -Unique)

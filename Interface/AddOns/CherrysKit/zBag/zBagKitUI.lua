@@ -222,7 +222,7 @@ K.PAGE_NAMES = { "I", "II", "III", "IV", "V", "VI" }
 
 local function searchText()
   local text = BagSearchEditBox and BagSearchInstalled == 1 and BagSearchEditBox:GetText() or ""
-  return string.lower(text or "")
+  return K.Lower(text or "")
 end
 
 -- Fills one of the kit's item buttons (zBag's item template) with bag slot `slot`. Returns true when
@@ -268,7 +268,7 @@ function K.FillItem(item, slot, search, numbers, isRented, rentTime)
   CooldownFrame_SetTime(_G[item:GetName() .. "Cooldown"], duration, remaining)
   K.Label(item, numbers and slot or nil)
   K.StatPrefix(item, index)
-  local match = search == "" or (name and name ~= "" and (string.find(string.lower(name), search, 1, true)
+  local match = search == "" or (name and name ~= "" and (string.find(K.Lower(name), search, 1, true)
     or (K.BagStatsMatch and K.BagStatsMatch(index, search))))
   item:SetAlpha(match and 1 or 0.2)
   return true
@@ -417,7 +417,7 @@ end
 
 local function cherrySearch()
   local text = zBagKitCBSearch and zBagKitCBSearch:GetText() or ""
-  return string.lower(text or "")
+  return K.Lower(text or "")
 end
 
 function K.UpdateCherry()

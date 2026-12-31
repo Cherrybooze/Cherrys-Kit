@@ -22,16 +22,18 @@ local function say(text)
   end
 end
 
+-- Reload UI and a change of character keep every global, so the watcher of new globals of a loading that
+-- was broken off is still there: take it off.
+if type(CherrysLoadTimes) == "table" and type(CherrysLoadTimes.Unwatch) == "function" then
+  pcall(CherrysLoadTimes.Unwatch)
+end
+
 if switchedOn() then
   local ok, err = pcall(dofile, DIR .. "CherrysLoadTimes.lua")
   if not ok then
     say("Cherry's Addon LoadTimes did not load: " .. tostring(err))
   end
 else
-  -- After a Reload UI that follows a session with it on: take its global watcher back off.
-  if type(CherrysLoadTimes) == "table" and type(CherrysLoadTimes.Unwatch) == "function" then
-    pcall(CherrysLoadTimes.Unwatch)
-  end
   CherrysLoadTimes = nil
   SLASH_CherrysKitLoad1 = "/ckload"
   SLASH_CherrysKitLoad2 = "/loadtimes"

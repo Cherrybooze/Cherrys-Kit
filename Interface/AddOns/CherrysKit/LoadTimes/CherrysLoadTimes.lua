@@ -1,99 +1,101 @@
 -- Cherry's Addon LoadTimes: how long each addon takes while the loading screen is up.
 --
 -- It lives in Cherry's Kit (CherrysKit/LoadTimes/) and loads first in the kit, through Load.lua and only
--- when Switch.txt turns it on (it is a troubleshooting tool). build_kit.py adds a
--- Mark("<Folder>") before each kit addon, so the kit is split per addon exactly. Addon folders that
--- load after the kit (folder names after "CherrysKit") are timed together, and until VARIABLES_LOADED
--- it watches new global variables: the longest waits between two new globals are the slow spots, and
--- the global set after a wait usually carries the addon's name. (A client that names its files would
--- also give a per-folder list; the RoM client names every file "?", so it does not.)
+-- when Switch.txt turns it on (it is a troubleshooting tool). KitLoad/<Folder>.lua runs Mark("<Folder>")
+-- before each kit addon's files, so the kit is split per addon.
+--
+-- Addon folders after the kit (later in the alphabet than "CherrysKit") can only be timed together: the
+-- client runs every addon file without a name, so nothing says which folder is loading. Until
+-- VARIABLES_LOADED this file watches new global names instead: the longest waits between two of them are
+-- the slow spots, and the name made after a wait usually carries the addon's name. Folders before the kit
+-- have loaded before this file runs, so they are in no figure.
 -- Type /ckload after the loading screen; "/ckload probe" checks what this client allows.
 
--- RoM keeps Lua globals through Reload UI, so after a reload every addon's globals already exist:
--- the watcher then sees only the few new ones.
-local reloaded = CherrysLoadTimes ~= nil
-CherrysLoadTimes = { version = "1.3.1", standalone = true, reloaded = reloaded }
+-- RoM keeps Lua globals through Reload UI and a change of character. Every addon's names exist already
+-- then, and the watcher sees only the few new ones. The hub's table tells, even if this addon was off so far.
+local reloaded = CherrysLoadTimes ~= nil or CherrysKit ~= nil
+CherrysLoadTimes = { version = "1.3.2", reloaded = reloaded }
 CherrysKit_Load = CherrysLoadTimes
 local L = CherrysLoadTimes
-L.marks = {}     -- kit addons: { name, t, kb }, in load order
+L.marks = {}     -- kit addons: { name, t, kb, pictures }, in load order; "end" comes after the last one
 L.events = {}    -- event -> { first = t, last = t } (login only)
-L.folders = {}   -- every AddOns folder seen: { name, t, kb, globals }, in load order
-L.unknown = 0    -- new globals whose file could not be told
+L.gaps = {}      -- waits after the kit: { wait, before, after }
+L.globals = 0    -- new global names seen
+L.pictures = 0   -- how often the loading screen has been drawn
+L.own = 0        -- seconds that measuring itself took
 
 local clock
-if type(os) == "table" and type(os.clock) == "function" then
-  clock, L.clock = os.clock, "os.clock"
-elseif type(GetTickCount) == "function" then
-  clock, L.clock = function() return GetTickCount() / 1000 end, "GetTickCount"
+if type(GetTickCount) == "function" then
+  local tick = GetTickCount -- moves on in steps of about 16 ms
+  clock, L.clock = function() return tick() / 1000 end, "GetTickCount"
 elseif type(GetTime) == "function" then
-  clock, L.clock = GetTime, "GetTime"
+  clock, L.clock = GetTime, "GetTime" -- only moves on from one picture to the next
 else
-  L.clock = "none"
+  clock, L.clock = function() return 0 end, "none"
 end
 
+-- Seconds, without the time that measuring itself took
 function L.Now()
-  if clock then
-    local ok, t = pcall(clock)
-    if ok and type(t) == "number" then
-      return t
-    end
-  end
-  return 0
+  return clock() - L.own
 end
 
+-- Lua memory in use, in KB. What the garbage collector can free goes first, otherwise the figure mostly
+-- shows when it last ran.
 local function memory()
-  if type(collectgarbage) == "function" then
-    local ok, kb = pcall(collectgarbage, "count")
-    if ok and type(kb) == "number" then
-      return kb
-    end
+  if type(collectgarbage) ~= "function" then
+    return nil
   end
-  return nil
+  local from = clock()
+  local collected = pcall(collectgarbage, "collect")
+  local counted, kb = pcall(collectgarbage, "count")
+  L.own = L.own + (clock() - from)
+  return collected and counted and type(kb) == "number" and kb or nil
 end
 
 L.start = L.Now()
-L.startKb = memory()
 
 ---------------------------------------------------------------------------
--- Which file is running: debug.getinfo when the client has it, otherwise the position an error
--- message gets ("Interface/AddOns/Folder/file.lua:12:").
+-- New globals, until VARIABLES_LOADED
 ---------------------------------------------------------------------------
-local getinfo = type(debug) == "table" and type(debug.getinfo) == "function" and debug.getinfo or nil
-L.method = getinfo and "debug.getinfo" or "error position"
+local pcall, error, rawset, type, tostring = pcall, error, rawset, type, tostring -- whatever an addon does to them
+L.GAP = 0.04 -- seconds; the picture drawn between two files alone takes 17 ms on many screens
+local lastT, lastName = L.start, "the start"
+local named  -- new names since the last picture
+local ended  -- the kit's last addon has loaded
 
--- Source of the code that assigned the global: 1 is pcall, 2 this function, 3 __newindex, 4 the assigner.
-local function sourceOf()
-  if getinfo then
-    local ok, info = pcall(getinfo, 4, "S")
-    if ok and type(info) == "table" and info.source then
-      return info.source
-    end
-  end
-  local _, msg = pcall(error, "", 4)
-  return msg
-end
-
-function L.FolderOf(source)
-  if type(source) ~= "string" then
-    return nil
-  end
-  local folder = string.match(source, "[Aa][Dd][Dd][Oo][Nn][Ss][/\\]([^/\\:\"]+)[/\\]")
-  return folder
-end
-
-local current -- folder entry being loaded
-local function seen(folder)
-  if current and string.lower(current.name) == string.lower(folder) then
-    current.globals = current.globals + 1
+-- Runs in a pcall: the client gives frames their names outside any protection, so no error may leave this.
+local function note(name)
+  local now = L.Now()
+  L.globals = L.globals + 1
+  if L.settings then
     return
   end
-  current = { name = folder, t = L.Now(), kb = memory(), globals = 1 }
-  table.insert(L.folders, current)
+  -- The clock has moved on: an addon file, or the saved settings of all addons? Those run after the last
+  -- addon file, and only they have a name ("...SaveVariables.lua:12:", an addon's file is [string "?"]).
+  -- The code that made the global is 5 levels up: pcall, this function, pcall, the watcher, that code.
+  if now > lastT then
+    local _, source = pcall(error, "", 5)
+    if string.find(source, "SaveVariables%.lua") then
+      L.settings = source
+      if named or not L.filesEnd then
+        L.filesEnd = lastT
+      end
+      L.waitEnd = math.max(L.filesEnd, L.lastPicture or 0)
+      return
+    end
+  end
+  -- A frame's handler passes through a global of the client's own (__uiLuaOnLoad__), which says nothing;
+  -- the frame it belongs to is the last name.
+  local handler = type(name) == "string" and string.find(name, "^__uiLua")
+  if ended and now - lastT >= L.GAP then
+    table.insert(L.gaps, { wait = now - lastT, before = lastName, after = not handler and tostring(name) or nil })
+  end
+  lastT, named = now, true
+  if not handler then
+    lastName = tostring(name)
+  end
 end
 
----------------------------------------------------------------------------
--- Watch new globals until VARIABLES_LOADED
----------------------------------------------------------------------------
 local watcher
 local previous = getmetatable(_G)
 local previousNewindex = type(previous) == "table" and previous.__newindex or nil
@@ -109,19 +111,7 @@ function L.Watch()
     end
   end
   watcher.__newindex = function(t, k, v)
-    -- RoM names every file "?", so after 200 misses stop asking (it costs a pcall per global).
-    local folder
-    if #L.folders > 0 or L.unknown < 200 then
-      local source = sourceOf()
-      L.sampleSource = L.sampleSource or source
-      folder = L.FolderOf(source)
-    end
-    if folder then
-      seen(folder)
-    else
-      L.unknown = L.unknown + 1
-    end
-    L.NoteGlobal(k)
+    pcall(note, k)
     if type(previousNewindex) == "function" then
       previousNewindex(t, k, v)
     elseif type(previousNewindex) == "table" then
@@ -130,9 +120,8 @@ function L.Watch()
       rawset(t, k, v)
     end
   end
-  local ok = pcall(setmetatable, _G, watcher)
-  L.watching, L.watched = ok, ok
-  if not ok then
+  L.watched = pcall(setmetatable, _G, watcher)
+  if not L.watched then
     watcher = nil
   end
 end
@@ -141,31 +130,16 @@ function L.Unwatch()
   if watcher and getmetatable(_G) == watcher then
     pcall(setmetatable, _G, previous)
   end
-  L.watching = false
-end
-
--- Without file names, the slow spots still show: a long wait between two new globals is a big
--- file being read or many frames being made. The global set after the wait names the culprit
--- (addons prefix their globals and frames with their own name).
-L.GAP = 0.02 -- seconds; shorter waits are not kept
-L.gaps = {}  -- { t0, t1, before, after }
-L.globals = 0
-local lastT, lastName = L.start, "(start)"
-function L.NoteGlobal(name)
-  local now = L.Now()
-  L.globals = L.globals + 1
-  if now - lastT >= L.GAP then
-    table.insert(L.gaps, { t0 = lastT, t1 = now, before = lastName, after = tostring(name) })
-  end
-  lastT, lastName = now, tostring(name)
 end
 
 -- The kit's marks (one before each kit addon).
 function L.Mark(name)
-  table.insert(L.marks, { name = name, t = L.Now(), kb = memory() })
+  local mark = { name = name, t = L.Now(), kb = memory(), pictures = L.pictures }
+  table.insert(L.marks, mark)
+  lastT, lastName, ended = mark.t, "the kit", name == "end"
 end
 
--- which = "first" (this addon's frame, before every addon) or "last" (the kit's frame after its
+-- which = "first" (this addon's frame, before every kit addon's) or "last" (the kit's frame after its
 -- addons). Only the first time each event fires counts: that is the login.
 function L.Event(which, event)
   local e = L.events[event] or {}
@@ -174,18 +148,31 @@ function L.Event(which, event)
     e[which] = L.Now()
     if event == "VARIABLES_LOADED" and which == "first" then
       L.filesDone = e[which]
-      L.filesDoneKb = memory()
       L.Unwatch()
+      L.filesDoneKb = memory()
       L.RegisterWithHub()
     end
   end
 end
 
--- First frame drawn after the login LOADING_END: the loading screen is gone.
-function L.Update(frame)
+-- The client draws the loading screen after every two to four files, and updates the frames made so far
+-- each time. The first picture after the login's LOADING_END: the loading screen is gone.
+function L.Update(frame, elapsed)
+  if L.ready or frame ~= CherrysLoadTimes_Frame then
+    return
+  end
+  local now = L.Now()
+  L.pictures, L.lastPicture = L.pictures + 1, now
+  if named and not L.settings then
+    L.filesEnd, named = now, false -- the files that made those names have run
+  end
+  -- The shortest picture while the kit loads: drawing alone can't take longer than that
+  if L.marks[1] and not ended and type(elapsed) == "number" and elapsed > 0 then
+    L.shortest = math.min(L.shortest or elapsed, elapsed)
+  end
   local e = L.events.LOADING_END
-  if e and e.first and not L.ready then
-    L.ready = L.Now()
+  if e and e.first then
+    L.ready = now
     -- Both probe frames stop here; the one that did not run first would keep its OnUpdate.
     for _, name in ipairs({ "CherrysLoadTimes_Frame", "CherrysKit_LoadLast" }) do
       local probe = _G[name]
@@ -200,92 +187,101 @@ end
 -- Report
 ---------------------------------------------------------------------------
 local function ms(seconds)
-  return string.format("%d ms", math.floor(seconds * 1000 + 0.5))
+  return string.format("%.0f ms", math.max(0, seconds) * 1000)
 end
 
+-- After a Reload UI an addon's new data takes the place of the old, so there is nothing to tell.
 local function kb(a, b)
-  if a and b then
-    return string.format("   %+d KB", math.floor(b - a + 0.5))
+  if a and b and not L.reloaded then
+    return string.format(", %+.0f KB", b - a)
   end
   return ""
-end
-
-local function row(name, seconds, a, b)
-  return string.format("  %-22s %s", name, ms(seconds)) .. kb(a, b)
 end
 
 -- The kit's marks end with "end" (after its last addon); a mark's time runs to the next one.
 local function kitLines(lines)
   local marks = L.marks
+  local first, last = marks[1], marks[#marks]
   if #marks < 2 then
     return
   end
   table.insert(lines, "Cherry's Kit, per addon:")
+  local found = CherrysKit and CherrysKit.kitFound or {}
   for i = 1, #marks - 1 do
     local a, b = marks[i], marks[i + 1]
-    if a.name ~= "(probe)" then
-      table.insert(lines, row(a.name, b.t - a.t, a.kb, b.kb))
+    if found[a.name] ~= false then -- false: the hub looked, and it isn't installed
+      table.insert(lines, "  " .. a.name .. ": " .. ms(b.t - a.t) .. kb(a.kb, b.kb))
     end
   end
-  table.insert(lines, "  all kit files          " .. ms(marks[#marks].t - marks[1].t))
+  table.insert(lines, "  all of the kit: " .. ms(last.t - first.t) .. kb(first.kb, last.kb))
+  local drawn = last.pictures - first.pictures
+  if drawn > 0 and L.shortest then
+    table.insert(lines, "    of that, up to " .. ms(drawn * L.shortest) .. " went into drawing the loading screen, "
+      .. drawn .. " times")
+  end
+end
+
+-- From the kit's last file to VARIABLES_LOADED
+local function restLines(lines)
+  local last = L.marks[#L.marks]
+  if not (last and L.filesDone) then
+    return
+  end
+  table.insert(lines, "After the kit:")
+  if L.settings and not L.reloaded then
+    local filesEnd = math.max(L.filesEnd, last.t)
+    local waitEnd = math.max(L.waitEnd, filesEnd)
+    table.insert(lines, "  the addons after it in the alphabet: " .. ms(filesEnd - last.t))
+    if waitEnd > filesEnd then
+      table.insert(lines, "  nothing new, the game waits for its server: " .. ms(waitEnd - filesEnd))
+    end
+    table.insert(lines, (L.lastPicture and "  reading every addon's saved settings: "
+      or "  waiting for the server, and reading every addon's saved settings: ") .. ms(L.filesDone - waitEnd))
+    if last.kb and L.filesDoneKb then
+      table.insert(lines, "  memory for these addons and all saved settings: " .. string.sub(kb(last.kb, L.filesDoneKb), 3))
+    end
+  else
+    table.insert(lines, "  the addons after it in the alphabet, the server and all saved settings together: "
+      .. ms(L.filesDone - last.t) .. kb(last.kb, L.filesDoneKb))
+  end
+  local slowest = {}
+  for i, gap in ipairs(L.gaps) do
+    slowest[i] = gap
+  end
+  table.sort(slowest, function(a, b) return a.wait > b.wait end)
+  if #slowest > 0 then
+    table.insert(lines, "Slowest spots after the kit (the name usually carries the addon's):")
+    for i = 1, math.min(10, #slowest) do
+      local gap = slowest[i]
+      table.insert(lines, "  " .. ms(gap.wait) .. (gap.after and " before " .. gap.after .. " (after " .. gap.before .. ")"
+        or " in " .. gap.before))
+    end
+  end
 end
 
 function L.Lines()
   local lines = { "Addon load times (clock: " .. L.clock .. ")" }
-  if L.reloaded then
-    table.insert(lines, "(after Reload UI: slow spots after the kit only show after a fresh login)")
-  end
   if L.clock == "none" then
     table.insert(lines, "no clock in this client, nothing measured")
     return lines
   end
-  local done = L.filesDone or L.Now()
-  if #L.folders > 0 then
-    table.insert(lines, "Every addon folder, in load order (approximate):")
-    for i, f in ipairs(L.folders) do
-      local nextF = L.folders[i + 1]
-      local stop = nextF and nextF.t or done
-      local stopKb = nextF and nextF.kb or L.filesDoneKb
-      table.insert(lines, row(f.name, stop - f.t, f.kb, stopKb))
-    end
+  if L.reloaded then
+    table.insert(lines, "(The game kept everything from before this Reload UI or change of character. "
+      .. "Memory and the slow spots only show after a restart of the game.)")
   end
   kitLines(lines)
-  local marks = L.marks
-  local kitStart, kitEnd = marks[1] and marks[1].t, marks[#marks] and marks[#marks].t
-  if L.filesDone then
-    local all = L.filesDone - L.start
-    table.insert(lines, "  all addon files        " .. ms(all) .. kb(L.startKb, L.filesDoneKb))
-    if kitStart and kitEnd and #marks > 1 then
-      table.insert(lines, "  addons after the kit   " .. ms(math.max(0, all - (kitEnd - kitStart))))
-    end
-  end
-  if #L.folders == 0 and #L.gaps > 0 then
-    -- slowest waits after the kit, biggest first
-    local outside = {}
-    for _, g in ipairs(L.gaps) do
-      if not (kitStart and kitEnd and g.t1 > kitStart and g.t0 < kitEnd) then
-        table.insert(outside, g)
-      end
-    end
-    table.sort(outside, function(a, b) return (a.t1 - a.t0) > (b.t1 - b.t0) end)
-    if #outside > 0 then
-      table.insert(lines, "Slowest spots after the kit (the name after the wait is usually the addon):")
-      for i = 1, math.min(10, #outside) do
-        local g = outside[i]
-        table.insert(lines, string.format("  %s before %s   (after %s)", ms(g.t1 - g.t0), g.after, g.before))
-      end
-    end
-  end
+  restLines(lines)
   for _, event in ipairs({ "VARIABLES_LOADED", "LOADING_END" }) do
     local e = L.events[event]
     if e and e.first and e.last then
-      table.insert(lines, "  " .. event .. " handlers  " .. ms(math.max(0, e.last - e.first)))
+      table.insert(lines, "The kit's own work at " .. event .. ": " .. ms(e.last - e.first))
     end
   end
   if L.ready then
-    table.insert(lines, "  first addon file to end of loading screen  " .. ms(L.ready - L.start)
-      .. " (includes the game's own loading)")
+    table.insert(lines, "From the kit's first file to the end of the loading screen: " .. ms(L.ready - L.start)
+      .. " (with the game's own loading)")
   end
+  table.insert(lines, "Addon folders before \"CherrysKit\" in the alphabet load before the timer starts. They are not in here.")
   return lines
 end
 
@@ -303,15 +299,15 @@ end
 
 -- /ckload probe: what this client allows, for Cherry to check.
 function L.ProbeLines()
-  local first = L.folders[1]
   return {
     "LoadTimes probe " .. L.version,
-    "clock: " .. L.clock .. ", memory: " .. tostring(L.startKb ~= nil),
-    "file detection: " .. L.method .. ", sample: " .. tostring(L.sampleSource),
-    "watching globals worked: " .. tostring(L.watched == true and #L.folders > 0),
-    "folders seen: " .. #L.folders .. ", globals with unknown file: " .. L.unknown
-      .. ", new globals: " .. L.globals .. ", waits over 20 ms: " .. #L.gaps,
-    "first folder seen: " .. (first and first.name or "none") .. ", kit marks: " .. #L.marks,
+    "clock: " .. L.clock .. ", memory: " .. tostring(L.filesDoneKb ~= nil),
+    "watching globals worked: " .. tostring(L.watched == true and L.globals > 0) .. ", new globals: " .. L.globals
+      .. ", waits over " .. ms(L.GAP) .. ": " .. #L.gaps,
+    "saved settings seen: " .. tostring(L.settings),
+    "kit marks: " .. #L.marks .. ", pictures of the loading screen: " .. L.pictures .. ", shortest: "
+      .. (L.shortest and ms(L.shortest) or "unknown"),
+    "time for measuring: " .. ms(L.own),
     "after Reload UI: " .. tostring(L.reloaded),
   }
 end

@@ -67,7 +67,7 @@ function Read-AddonsToc([string]$folder) {
     try {
         $toc = Get-ChildItem -LiteralPath $folder -Filter '*.toc' -File -ErrorAction Stop | Select-Object -First 1
         if ($toc) {
-            foreach ($line in (Get-Content -LiteralPath $toc.FullName -TotalCount 30 -ErrorAction Stop)) {
+            foreach ($line in (Get-Content -LiteralPath $toc.FullName -TotalCount 30 -Encoding UTF8 -ErrorAction Stop)) {
                 if ($line -match '^##\s*Title:\s*(.+)$' -and -not $found.title) { $found.title = ($Matches[1] -replace '\|c[0-9A-Fa-f]{8}|\|r', '').Trim() }
                 if ($line -match '^##\s*Version:\s*(\S+)' -and -not $found.version) { $found.version = $Matches[1] }
             }
@@ -136,6 +136,13 @@ function Read-AddonsMailbox($paths) {
     return ''
 }
 
+# Puts a finished file in another's place, so whoever reads it finds the old one or the new one. GlobalBank-Bridge.ps1 has
+# the same for the helper; this script also runs on its own, from a temporary folder.
+function Move-AddonsFile([string]$from, [string]$to) {
+    if ([IO.File]::Exists($to)) { try { [IO.File]::Replace($from, $to, [NullString]::Value); return } catch { } }
+    Move-Item -LiteralPath $from -Destination $to -Force
+}
+
 function Write-AddonsMailbox($paths, [string]$choice) {
     $choice = @($script:AddonsMailboxChoices | Where-Object { $_ -eq $choice })[0]
     if (-not $choice) { throw 'Invalid mailbox choice.' }
@@ -149,7 +156,7 @@ function Write-AddonsMailbox($paths, [string]$choice) {
     if (-not $found) { $lines += 'Mailbox = "' + $choice + '"' }
     $tmp = "$path.$PID.tmp"
     [IO.File]::WriteAllText($tmp, (($lines -join "`r`n") + "`r`n"), [Text.Encoding]::ASCII)
-    Move-Item -LiteralPath $tmp -Destination $path -Force
+    Move-AddonsFile $tmp $path
 }
 
 function Get-AddonsMailbox($paths) {
@@ -164,8 +171,6 @@ function Get-AddonsMailbox($paths) {
     return $answer
 }
 
-# Without an install: the chosen one is already here. Leaving zMail means moving its folder out too, since zMail
-# has no switch of its own.
 # LogNextChar's login screen. The game reads a login screen only from Interface\loginxml, outside AddOns, so no
 # package can put it there: LogNextChar\setup\Install.ps1 copies it (the guided setup runs that, or Install login
 # screen.bat). frames\login.lua carries the version; a loginxml without LogNextChar's is someone else's.
@@ -202,6 +207,8 @@ function Start-AddonsLoginScreen($paths) {
     return @{ started = $true }
 }
 
+# Without an install: the chosen one is already here. Leaving zMail means moving its folder out too, since zMail
+# has no switch of its own.
 function Set-AddonsMailbox($paths, [string]$use) {
     $mailbox = Get-AddonsMailbox $paths
     if ($use -eq 'zMail' -and -not $mailbox.zmail) { throw 'zMail is not installed.' }
@@ -226,8 +233,9 @@ function Read-AddonsMarker([string]$folder) {
 function Read-AddonsStatus($paths) {
     try {
         $status = [IO.File]::ReadAllText((Join-Path $paths.data $script:AddonsStatusName)) | ConvertFrom-Json
-        # A window that was closed part way never wrote its end.
+        # A window that was closed part way never wrote its end, and one that never came up not even its start.
         if ($status.state -eq 'running' -and -not (Get-Process -Id ([int]$status.pid) -ErrorAction SilentlyContinue)) { $status.state = 'stopped' }
+        if ($status.state -eq 'starting' -and [DateTimeOffset]::Parse([string]$status.startedAt, [Globalization.CultureInfo]::InvariantCulture) -lt [DateTimeOffset]::UtcNow.AddMinutes(-5)) { $status.state = 'stopped' }
         # The elevated install window leaves the helper for this (the player's own) process to start again.
         if ($status.state -ne 'running' -and $status.state -ne 'starting' -and @($status.restartHelper | Where-Object { $_ }).Count -gt 0) {
             try {
@@ -248,7 +256,7 @@ function Write-AddonsStatus($paths, [hashtable]$status) {
     $path = Join-Path $paths.data $script:AddonsStatusName
     $tmp = "$path.$PID.tmp"
     [IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject $status -Depth 6 -Compress), (New-Object Text.UTF8Encoding($false)))
-    Move-Item -LiteralPath $tmp -Destination $path -Force
+    Move-AddonsFile $tmp $path
 }
 
 function Test-AddonsGameRunning($paths) {
@@ -664,11 +672,15 @@ function Invoke-AddonsInstallWindow([string]$names, [string]$addons, [string]$of
                 }
             }
             $plan = @{ items = $items; localKit = (Get-KitVersion $paths.kit); latestKit = [string]$release.kit_version }
-            if (-not (Install-Update $plan $paths.addons $paths.interface)) { throw 'The install stopped; see this window for why.' }
+            if (-not (Install-Update $plan $paths.addons $paths.interface)) {
+                # Setup 1.3.1 and later says why, and how it left things.
+                throw $(if ($script:UpdateProblem) { 'The install stopped: ' + $script:UpdateProblem } else { 'The install stopped; its window says why.' })
+            }
             Add-SetupLog $paths.interface ('{0}  Global Bank page installed  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm'), (@($items | ForEach-Object { $_.title + ' ' + $_.to }) -join ', '))
             $status.state = 'done'
             $status.done = @($items | ForEach-Object { @{ package = [string]$_.package.package; title = $_.title; from = $_.from; to = $_.to } })
-            $status.text = 'Installed: ' + (@($items | ForEach-Object { $_.title + ' ' + $_.to }) -join ', ') + '. Reload the UI in game (or start it) to load them.'
+            $status.text = 'Installed: ' + (@($items | ForEach-Object { $_.title + ' ' + $_.to }) -join ', ') + '. Start the game to load them.'
+            if (@($items | Where-Object { $_.folder -eq 'GlobalBank' }).Count -gt 0) { $status.text += ' This page came with Global Bank too: click the extension''s button in Chrome, then Reload extension.' }
             Write-Good $status.text
         }
         # A switch: the folders the new addon replaces leave Interface\AddOns only now it is in place.

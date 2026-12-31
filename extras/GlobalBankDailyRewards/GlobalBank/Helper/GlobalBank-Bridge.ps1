@@ -38,6 +38,13 @@ function Write-GBAtomicText([string]$path, [string]$text) {
     }
 }
 
+# Puts a finished file in another's place: whoever reads it (the game, the page) finds the old one or the new one, never none.
+# Move-Item -Force deletes the old one first, so it's only for what the swap can't do, such as a read-only file.
+function Move-GBFile([string]$from, [string]$to) {
+    if ([IO.File]::Exists($to)) { try { [IO.File]::Replace($from, $to, [NullString]::Value); return } catch { } }
+    Move-Item -LiteralPath $from -Destination $to -Force -ErrorAction Stop
+}
+
 # Null when it isn't there or can't be read this moment; a writer replacing it never waits for a reader.
 function Read-GBSharedText([string]$path) {
     try {

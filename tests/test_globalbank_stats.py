@@ -4,6 +4,8 @@ import shutil
 import subprocess
 import unittest
 
+from node_script import to_the_end
+
 ROOT = Path(__file__).resolve().parents[1]
 EXTENSION = ROOT / 'Interface/AddOns/CherrysKit/GlobalBank/Helper/ChromeExtension'
 NODE = shutil.which('node')
@@ -45,7 +47,7 @@ const event = stat => ({target: target(stat), clientX: 20, clientY: 30, preventD
 @unittest.skipUnless(NODE, 'Node required')
 class StatsPageTests(unittest.TestCase):
     def run_js(self, source):
-        result = subprocess.run([NODE, '-e', PAGE + source, str(EXTENSION)], capture_output=True, text=True, timeout=30)
+        result = subprocess.run([NODE, '-e', to_the_end(PAGE + source), str(EXTENSION)], capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_saved_game_colours_and_inline_effects_match_the_name(self):

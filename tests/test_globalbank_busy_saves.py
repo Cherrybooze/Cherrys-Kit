@@ -117,7 +117,7 @@ if ($errors.Count) { throw ($errors | Out-String) }
 foreach ($node in $ast.FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst]},$false)) {
     Invoke-Expression $node.Extent.Text
 }
-. (Join-Path HELPERDIR 'GlobalBank-Data.ps1')
+foreach ($name in 'GlobalBank-Data.ps1', 'GlobalBank-Bridge.ps1') { . (Join-Path HELPERDIR $name) }
 $script:Excluded=@{}; $script:BusySaves=@{}; $script:SaveStamps=@{}
 $script:GBSaveShare=[IO.FileShare]'ReadWrite, Delete'
 $SaveFolder=Join-Path $fixture 'saves'

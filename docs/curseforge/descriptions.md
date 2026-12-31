@@ -42,6 +42,7 @@ Cherry's Kit is the base package that every Cherry's Kit addon needs. On its own
 
 ## Recent changes
 
+- **0.4.36**: a kit addon that stays off because its original is in its own folder really rests now, and the hub says what to do: keep one of the two, and restart the game after moving one out, because Reload UI isn't enough. An addon that hooks zBag or TooltipIds no longer switches the kit's version off, and Ultimate Mail Mod comes back once zMail's folder is gone. An update that can't finish puts every old version back, and the guided setup only stops Global Bank's helper while its own files change.
 - **0.4.35**: the guided setup always ends on the newest published versions: a fresh install from an older ZIP takes the latest release at once, Global Bank's Chrome extension is compared by its own version, an addon newer than the release is never swapped for an older one, and a failed GitHub check says so.
 - **0.4.34**: the guided setup asks for administrator rights at the start, so protected game folders can't stop a move or update part way.
 - **0.4.33**: kit 0.11.117 clarifies published releases and reloading installed files, and corrects the hub version comparison.
@@ -61,7 +62,7 @@ Cherry's Kit is the base package that every Cherry's Kit addon needs. On its own
 - **Install only what you want**: every addon is its own download and runs with just the hub. Whatever it would do with another addon is simply missing until you install that one, with no errors and no lit bug button on the minimap. **Single addons or the full kit**, below, lists what that is.
 - **A real clock for other addons**: the game gives addons no clock. Once the Global Bank for RoM Chrome extension has told the hub the time (Chrome starting is enough), Cherry's Bar's Clock, ZShop's daily reminder and Cherry's Info's chat timestamps use it until Windows restarts. Nothing keeps running for it.
 - **Why everything lives under `CherrysKit`**: One folder, loaded and controlled by the hub, keeps the kit simple to develop and lets the hub's switches cover every addon in it. It also keeps the kit out of the way of anyone who'd rather run their own version of an addon. Compatibility with addons managed separately can't be guaranteed, so when one is there, the kit's version stays off instead of clashing with it.
-- **Original addons**: if the addon a kit addon came from, or an older separate copy, is still in its own folder (for example `Interface\AddOns\zBag` next to `Interface\AddOns\CherrysKit`), it takes precedence. The kit's version stays off, and the hub says so for each one, in chat and in its window. `!setup_cherryskit.bat` moves such folders to `Interface\offloaded_addons`, but only when the kit's own copy is installed. Then Reload UI to use the kit's version.
+- **Original addons**: if the addon a kit addon came from, or an older separate copy, is still in its own folder (for example `Interface\AddOns\zBag` next to `Interface\AddOns\CherrysKit`), it takes precedence. The kit's version stays off, and the hub says so for each one, in chat and in its window. Keep only one of the two, because both still load and get in each other's way. For the kit's version, close the game and run `!setup_cherryskit.bat`, which moves such folders to `Interface\offloaded_addons` when the kit's own copy is installed, or move the folder out yourself. For the original, move the kit's one out of `Interface\AddOns\CherrysKit`.
 - Only lists the kit addons you actually have installed.
 
 ## Single addons or the full kit
@@ -147,7 +148,7 @@ Some kit addons contain parts under Creative Commons **NonCommercial** licences 
 > - **Cherry's Grid:** click a party or raid frame to run a kitty
 > - **Cherry's Bar:** the Kitty mode shows on Cherry's Bar instead of its own plate
 >
-> **Original addon:** KittyCombo 0.973 by Miranda. If `Interface\AddOns\KittyCombo` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
+> **Original addon:** KittyCombo 0.973 by Miranda. If `Interface\AddOns\KittyCombo` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Keep only one of the two, because they get in each other's way. To use this one, close the game and move that folder out of AddOns (`!setup_cherryskit.bat` offers to).
 >
 > **Other addons:** AddonManager lists it when you have that addon.
 
@@ -233,7 +234,7 @@ Write to **cherry** on the Runes of Magic Discord (also named on the "found a bu
 > - **Cherry's KittyCombo:** triggers for KittyCombo's next skills and modes
 > - **Cherry's Info:** mob information for triggers and the macro icon categories in its icon picker, and its quest tracker can use rom weakauras' fonts
 >
-> **Older copy:** this addon has no original to give way to, but if `Interface\AddOns\RomWeakAuras` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one. It's a rewrite of WeakAuras for World of Warcraft, so there's no original for this game.
+> **Older copy:** this addon has no original to give way to, but if `Interface\AddOns\RomWeakAuras` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Keep only one of the two, because they get in each other's way. To use this one, close the game and move that folder out of AddOns (`!setup_cherryskit.bat` offers to). It's a rewrite of WeakAuras for World of Warcraft, so there's no original for this game.
 
 **Track buffs, debuffs, health, resources, casts and cooldowns, and draw your own icons, bars, text and textures on screen. A Runes of Magic rewrite of WeakAuras.**
 
@@ -325,7 +326,7 @@ Write to **cherry** on the Runes of Magic Discord. Add the output of `/rwa probe
 > - **Ultimate Mail Mod:** Ctrl+click a name in chat to fill the mail's To
 > - **Cherry's KittyCombo:** KittyCombo's code boxes use the same copy-box size
 >
-> **Older copy:** this addon has no original to give way to, but if `Interface\AddOns\CherrysChat` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
+> **Older copy:** this addon has no original to give way to, but if `Interface\AddOns\CherrysChat` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Keep only one of the two, because they get in each other's way. To use this one, close the game and move that folder out of AddOns (`!setup_cherryskit.bat` offers to).
 
 **Your normal chat, but you can select and copy it, see emoji as pictures, and talk in encrypted channels. Nothing to set up.**
 
@@ -407,7 +408,7 @@ Write to **cherry** on the Runes of Magic Discord. Add the output of `/cchat pro
 > - **Global Bank:** a Global Bank button on the one-bag window
 > - **Advanced AuctionHouse:** clicks in the bag work in the auction window
 >
-> **Original addon:** zBag 5.07 by adisadicul. If `Interface\AddOns\zBag` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
+> **Original addon:** zBag 5.07 by adisadicul. If `Interface\AddOns\zBag` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Keep only one of the two, because they get in each other's way. To use this one, close the game and move that folder out of AddOns (`!setup_cherryskit.bat` offers to).
 >
 > **Other addons:** AddonManager lists it when you have that addon. BagSearch 1.21, BagSort 1.05b, PocketMaid and Sol are built in, so delete any separate `BagSearch` or `BagSort` folder. The quick-sell filter is based on Lootomatic, which is a separate addon and can stay.
 
@@ -417,7 +418,7 @@ zBag 5.07 by adisadicul, updated for Cherry's Kit.
 
 ## Recent changes
 
-- **5.07-ck23**: the *Always Sell* and *Never Sell* list is kept after every logout, each character has its own, and *Never Sell* always wins. Quick sell's *Don't sell if* options hold for every item and in every language, and bags that the window doesn't show are left alone. Alt + right click never deletes while its box is empty. Sorting full bags leaves no gap. Closed bags no longer look up cooldowns at every skill you use. `/zb` opens the settings. The Polish and Traditional Chinese texts load again.
+- **5.07-ck23**: the *Always Sell* and *Never Sell* list is kept after every logout, each character has its own, and *Never Sell* always wins. Quick sell's *Don't sell if* options hold for every item and in every language, and bags that the window doesn't show are left alone. Alt + right click never deletes while its box is empty. Sorting full bags leaves no gap. Closed bags no longer look up cooldowns at every skill you use. Slot numbers and stack counts take a new size at once. The searches find names that start with *Ä*, *Ö*, *Ü* or *É* in small letters. `/zb` opens the settings. The Polish and Traditional Chinese texts load again.
 - **5.07-ck22**: *Stats* labels also show on gear and on the bank's slots; a single stat's name has its own colour (changeable under **Stat colours...** in **/zb**) and its icon an outline in the tooltip line's colour; a stat that adds two tooltip lines counts as one.
 - **5.07-ck21**: a *Stats* tick beside the bag search writes a single-stat mana stone's stat on its icon (*str*, *stam*, *patt*), or *2x* to *6x* for stones with more stats. *Item shop next to bank (zBag)* in **/zb** puts the one bank's item shop bank in its own box on the right side of the bank, with the bank search under it; *Next to bag (zBag)* does the same for the equipment slots.
 - **5.07-ck20**: *Numbers on mouseover only* sits next to *Show bag slot numbers* in **/zb**, with a new *Slot number font size* setting (- and +) right under it.
@@ -490,7 +491,7 @@ Write to **cherry** on the Runes of Magic Discord. Add the output of `/zb probe`
 > - **LogNextChar:** the character screen shows each character's gold and last save, the server screen shows the helper's status, and its list of your account's characters boxes them together on the page and fills in their servers
 > - **Cherry's Info:** the macro window's Import button brings in macros from the page's library, the page shows its extra macro icons, and its chat timestamps get the real time from the Chrome extension
 >
-> **Older copy:** this addon has no original to give way to, but if `Interface\AddOns\GlobalBank` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
+> **Older copy:** this addon has no original to give way to, but if `Interface\AddOns\GlobalBank` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Keep only one of the two, because they get in each other's way. To use this one, close the game and move that folder out of AddOns (`!setup_cherryskit.bat` offers to).
 
 **See every character's bags, bank and gold in one window, from any character, with item search. Optional: a full bank viewer in Chrome.**
 
@@ -498,7 +499,7 @@ Built for players with many characters and bank alts. Each character saves a sma
 
 ## Recent changes
 
-- **1.6.16**: the Chrome page keeps working after F5, and **Open Global Bank** goes to the page already open instead of opening another. Large Gameforge account lists reach the helper, not only Chrome. Saved times no longer follow the Windows region (08.12), which the transfer log couldn't read. Macros on the page have the same picture as in game. The cascade task asks for permission once more, because it now ignores your own Python settings.
+- **1.6.16**: quick with many characters: with 250 of them a logout takes the helper about a second instead of minutes, and the Chrome page shows them after 2 seconds. The page keeps working after F5, and **Open Global Bank** goes to the page already open. One damaged macro file no longer stops everyone's backups: the Macros page names it and puts the newest backup back, and says which characters a macro couldn't be put on. Daily rewards go to the right character when you have one name on two servers. Removed characters stay removed, installs from the Addons page are followed to their end, and an expired link no longer empties the item depot. Large Gameforge account lists reach the helper, saved times no longer follow the Windows region (08.12), and macros have the same picture as in game. The cascade task asks for permission once more, because it now ignores your own Python settings. In game: gold and mail from right before a kick or a lost connection are saved; moves inside the bank are noticed; characters with one name on two servers, and characters who never opened a mailbox, keep their own data; mail that you deleted or returned leaves the list. Snapshots take a sixth of the time and wait until a fight is over, and the window takes a fifth of the memory with many characters.
 - **1.6.15**: the Chrome page groups characters by account with one heading for each Gameforge account and its RoM accounts under it (a RoM account's only character sits on one line with the account's name), copies a Gameforge account's name with a click and says in red when its password is missing, links characters the site showed with the same e-mail address to one Gameforge account, follows a character renamed in a transfer under its new name, and shows each server's gold on the Gold overview.
 - **1.6.14**: the Chrome page's Mail page puts the mails sent together on one line, with their items as pictures (hover for stats), its own search and a Compact switch; sent mail keeps its real time.
 - **1.6.12**: the Chrome page has a *Transfer log* page listing every character with a transfer still under way, with its route, maintenance and countdown. The Addons page no longer offers the older release as an update for an addon installed from a newer build; it says *Newer than the release*.
@@ -528,7 +529,7 @@ Built for players with many characters and bank alts. Each character saves a sma
 - **Right-click a row**: Copy name, Add/Edit note, or Remove an entry you no longer need (it comes back if that character logs in again).
 - **Resizable window**: drag the bottom right corner. Every character shares the size; `/gb size reset` goes back to the default.
 - **Global Bank button** on the backpack, and just above zBag's one-bag window.
-- Snapshots are taken at login, after your bags or gold change, and when you open the bank; gold is saved the moment it changes.
+- Snapshots are taken at login and logout, a few seconds after your bags or gold change, and when you close the bank. During a fight they wait until it's over.
 - Handles hundreds of characters (lists scroll, data is kept compact).
 - **Never uses the shared SaveVariables.lua**, so it works when you keep that file read-only. Only each character's own save file is used.
 
@@ -553,7 +554,7 @@ The **Global Bank for RoM** extension comes in this download. Its page shows eve
 
 **Set it up:** double-click **Install Chrome extension.bat** in `Interface\AddOns\CherrysKit\GlobalBank\Helper\`. Chrome's extensions page opens with a small setup window: turn on **Developer mode**, click **Load unpacked**, and the setup window fills in the folder. The extension isn't on the Chrome Web Store. The Bank page can read your save folder without the helper (choose it under Connection, and your game folder for icons); the Terminal and Auctions pages need the helper.
 
-**Privacy:** the extension only works on the Gameforge Runes of Magic daily loyalty page and your item depot page. It sends nothing to Cherry or any analytics service; collecting a reward talks to Gameforge, as the page always does.
+**Privacy:** the extension only works on the Gameforge shop's daily loyalty and item depot pages and on the Runes of Magic site's character transfer and account pages. It sends nothing to Cherry or any analytics service; collecting a reward talks to Gameforge, as the page always does.
 
 ## The helper (Windows)
 
@@ -575,7 +576,7 @@ Its window, and the page's Terminal, take typed commands:
 - `erase <name>`: stop tracking a character; `ban list` and `unban <name>` undo it
 - `status`, `heartbeat on|off`, `help`
 
-It reads `Documents\Runes of Magic\<Name>\SaveVariables.lua` and writes the results to `Interface\GlobalBankHelper\`, which it creates next to `Interface\AddOns`. It never changes the game's files, needs no admin rights and doesn't use the internet. In game, `/gb` and the window tell you if the helper isn't running.
+It reads `Documents\Runes of Magic\<Name>\SaveVariables.lua` and writes the results to `Interface\GlobalBankHelper\`, which it creates next to `Interface\AddOns`. The only thing it changes in a save file by itself is to take out auction results that it has read; macros and addon settings change only when you press a button on the page. It needs no admin rights and doesn't use the internet, except for the page's **Addons** buttons. In game, `/gb` and the window tell you if the helper isn't running.
 
 **Sharing:** the CherrysKit folder is safe to share; it never contains your characters. **Don't share `Interface\GlobalBankHelper`**: it shows what all your characters own, and holds your encrypted accounts file.
 
@@ -618,7 +619,7 @@ Write to **cherry** on the Runes of Magic Discord. Add the output of `/gb probe`
 > - **Cherry's Chat:** Ctrl+click a name in chat to fill the mail's To
 > - **LogNextChar:** LogNextChar closes the mail window before switching characters
 >
-> **Original addon:** Ultimate Mail Mod by Shardea of Siochain, later Maxeem of Muinin, mvoigt, Jagodragon and Raihir. If `Interface\AddOns\UltimateMailMod` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
+> **Original addon:** Ultimate Mail Mod by Shardea of Siochain, later Maxeem of Muinin, mvoigt, Jagodragon and Raihir. If `Interface\AddOns\UltimateMailMod` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Keep only one of the two, because they get in each other's way. To use this one, close the game and move that folder out of AddOns (`!setup_cherryskit.bat` offers to).
 >
 > **Other addons:** AddonManager lists it when you have that addon. Its libraries, LibStub and Sol, come with it.
 
@@ -628,7 +629,7 @@ Ultimate Mail Mod 7.0.1 ("continued"), updated for Cherry's Kit with a rewritten
 
 ## Recent changes
 
-- **7.0.1-ck19**: the mail window redesigned, with ideas by pheenix. **Gold mail** is a page of its own: 30 lines with a name and an amount, sent in one go. **Compose** has ten gold presets (click adds, right click takes off) and a gold box that splits big amounts over several mails; a panel beside both lists every step before you press Send. **Mass send** asks a C.O.D. price per item. Both windows ask before mail goes back to its sender. The settings window has the same look, and the new texts are in German too. Also: only the mails a Send took gold from are deleted afterwards; a session with the addon switched off in `/ck`, or with zMail as the mailbox, no longer deletes its settings and name lists; the French texts for sending name the recipient again.
+- **7.0.1-ck19**: the mail window redesigned, with ideas by pheenix. **Gold mail** is a page of its own: 30 lines with a name and an amount, sent in one go. **Compose** has ten gold presets (click adds, right click takes off) and a gold box that splits big amounts over several mails; a panel beside both lists every step before you press Send. **Mass send** asks a C.O.D. price per item. Both windows ask before mail goes back to its sender. The settings window has the same look, and the new texts are in German too. Also: only the mails a Send took gold from are deleted afterwards; a session with the addon switched off in `/ck`, or with zMail as the mailbox, no longer deletes its settings and name lists; the French texts for sending name the recipient again; a mail without gold no longer takes along the gold of one that failed before it; the addon starts without zBag, too.
 - **7.0.1-ck17**: clicking **Inbox** loads mail that came while a portable mailbox was open (at a mailbox in the world the window says to click it again); with full bags, Take all leaves the mails with items and still takes the gold mails; **Recent** and **Mine** keep to the server you play on; mass send always offers **Send safely** next to **Send fast**; the `/umm` settings window is laid out in sections with a tooltip on everything and a **Default speeds** button.
 - **7.0.1-ck16**: items in the arcane transmutor can be mailed: drop one from the open transmutor on a mail and it is sent from there (or from the bag slot it is moved back to).
 - **7.0.1-ck15**: copy and paste in the modern window's text boxes. **Ctrl+A** selects everything in the box, clicking into a filled **To** selects the name (as in the classic window), text pasted from Windows loses the extra carriage returns that come with its line breaks, and a Ctrl+V that puts nothing in the box says why in the line at the bottom.
@@ -715,7 +716,7 @@ Write to **cherry** on the Runes of Magic Discord. Add the output of `/umm x` if
 > - **Global Bank:** Global Bank's helper keeps a searchable cache of your auction searches
 > - **zBag:** clicks in the bag work in the auction window
 >
-> **Original addon:** Advanced AuctionHouse 6.0.2 by Mavoc, TellTod, Noguai and Graves. If `Interface\AddOns\AdvancedAuctionHouse` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one. Its saved searches, price history and settings carry over to this version.
+> **Original addon:** Advanced AuctionHouse 6.0.2 by Mavoc, TellTod, Noguai and Graves. If `Interface\AddOns\AdvancedAuctionHouse` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Keep only one of the two, because they get in each other's way. To use this one, close the game and move that folder out of AddOns (`!setup_cherryskit.bat` offers to). Its saved searches, price history and settings carry over to this version.
 >
 > **Other addons:** AddonManager lists it when you have that addon.
 
@@ -788,13 +789,21 @@ Write to **cherry** on the Runes of Magic Discord. Add the output of `/aah probe
 >
 > **Alone or in the full kit:** the same. Installed alone, with just the hub, it does everything the full kit's copy does, and nothing on this page needs another addon.
 >
-> **Older copy:** this addon has no original to give way to, but if `Interface\AddOns\!CherrysLoadTimes` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
+> **Older copy:** this addon has no original to give way to, but if `Interface\AddOns\!CherrysLoadTimes` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Keep only one of the two, because they get in each other's way. To use this one, close the game and move that folder out of AddOns (`!setup_cherryskit.bat` offers to).
 >
-> **Other addons:** It times every addon the game loads, kit or not, and needs none of them.
+> **Other addons:** It also measures the addons that load after the kit, as one total and with their slowest spots by name, and needs none of them.
 
 **Find out which addons make your loading screen slow.**
 
 A small report of how long each addon took while the loading screen was up, and how much memory it added. It is a troubleshooting tool, so it comes switched off and then uses no memory at all.
+
+## New in 1.3.2
+
+- **The slow spots are back.** With Cherry's KittyCombo installed, or any other addon that runs its files itself, the report took the kit for the only addon folder there was and left out the list of slow spots after it.
+- **The game's own part has its own lines:** waiting for the server, and reading the saved settings of every addon. Both used to count as time of the other addons.
+- **Memory is what an addon keeps.** The figures used to include garbage, so an addon could show thousands of KB too many, or less than nothing.
+- **Fewer wrong hints:** kit addons you don't have get no line with 0 ms, a frame is named instead of its handler, and a report after a Reload UI or a change of character always says so.
+- **Drawing the loading screen:** the game draws it after every two to four files, and the report says how much of the kit's time that is at most.
 
 ## New in 1.3.1
 
@@ -817,13 +826,14 @@ While it is off, nothing of it loads except the switch check, and `/ckload` tell
 
 ## Features
 
-- **Per-addon times for Cherry's Kit addons**: exact load time and memory for every kit addon you have installed.
-- **Other addons**: the time spent outside the kit as one total, plus the 10 slowest spots during loading, each named by the first thing the addon created after the wait (usually its name).
-- Total loading time up to the end of the loading screen, and the time spent in the game's "variables loaded" step.
-- Notices when you used Reload UI, since times after a reload are not comparable.
-- Does nothing after loading; it only reports when you ask.
+- **Per-addon times for Cherry's Kit addons**: load time and memory for every kit addon you have installed.
+- **Other addons**: the time of the addons that load after the kit as one total, plus their 10 slowest spots (waits of 40 ms or more), each named by the first thing the addon created after the wait (usually its name).
+- **The game's own part**: waiting for the server, and reading the saved settings of every addon.
+- Total loading time from the kit's first file to the end of the loading screen, and the kit's own work once the settings are there.
+- Notices when you used Reload UI or changed the character: memory and slow spots only show after a restart of the game.
+- Does nothing after loading; it only reports when you ask. While it is switched on, loading can take up to about a second longer, because it clears out unused memory before each figure. That time is in none of the figures.
 
-**Why not a time for every addon?** The Runes of Magic client names every addon file "?", so there is no way to tell which non-kit addon a piece of loading belongs to. The slow spots list is the best the game allows.
+**Why not a time for every addon?** The Runes of Magic client runs every addon file without a name, so there is no way to tell which non-kit addon a piece of loading belongs to. The slow spots list is the best the game allows. Addons whose folder comes before `CherrysKit` in the alphabet, such as the original `AdvancedAuctionHouse`, load before the timer starts and are in no figure.
 
 ## Chat commands
 
@@ -857,7 +867,7 @@ Write to **cherry** on the Runes of Magic Discord. Add the output of `/ckload pr
 > **Alone or in the full kit:** installed alone, with just the hub, everything on this page works except the parts below. Each needs the addon named, and is missing until you install that addon too, or the full kit:
 > - **Global Bank:** the daily reminder uses the real time, from Global Bank's Chrome extension or helper
 >
-> **Original addon:** ZShop by Pyrr. If `Interface\AddOns\ZShop` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
+> **Original addon:** ZShop by Pyrr. If `Interface\AddOns\ZShop` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Keep only one of the two, because they get in each other's way. To use this one, close the game and move that folder out of AddOns (`!setup_cherryskit.bat` offers to).
 
 **Open the item shop, or go straight to today's daily loyalty reward, with one click.**
 
@@ -865,14 +875,14 @@ ZShop by Pyrr and Cherry, updated for Cherry's Kit.
 
 ## Recent changes
 
-- **1.2.0-ck7**: *Show daily reward button* and *Lock the button in place* do what they say, and the daily button's check mark no longer carries over to the next character.
+- **1.2.0-ck7**: web browser or game window is remembered for every character, and *Show daily reward button* and *Lock the button in place* do what they say. The daily button's picture is right straight after a character change, and a page opened before the game knows the time gets its mark later. After a Reload UI or a character change the game no longer goes on asking its server for bought items every three seconds.
 - **1.2.0-ck6**: on Steam, the daily button opens the reward page in your normal browser, logged in as this character, instead of Steam's overlay, so Global Bank's Chrome extension works on it. The item shop button and `/zshop depot` stay in Steam's browser. Not yet tried in game.
 - **1.2.0-ck5**: ZShop reads the time from Cherry's Kit's clock, so the daily reminder works without the Global Bank helper running.
 
 ## Features
 
 - **Daily reward button**: a small button on screen. Left click opens the item shop right on the daily loyalty reward page. Its picture marks when this level 100 character opened the page today; opening it does not itself confirm a collection. Characters below level 100 get a separate icon. The day resets at midnight German time. Move it with right-drag or Shift+drag; show, hide and lock it in the ZShop window.
-- **Item shop in your web browser** or in the game's own shop window, your choice.
+- **Item shop in your web browser** or in the game's own shop window, your choice, kept for every character.
 - **Item depot** command to open your depot page. With Global Bank's Chrome extension, the depot page fills in its Item Depot tab.
 - ZShop window with its settings, and a row in Cherry's Kit. No other library needed (the original needed aaa_pylib).
 - ZShop never stores your shop login link, and never opens shop pages by itself. It cannot click Collect for you: you still press it on the page.
@@ -886,7 +896,7 @@ ZShop by Pyrr and Cherry, updated for Cherry's Kit.
 - `/zshop depot`: open your item depot
 - `/zshop button`: show or hide the daily reward button
 - `/zshop unmark`: clear today's daily-page opened mark on this character
-- `/zshop browser`: switch between your web browser and the game window
+- `/zshop browser`: switch between your web browser and the game window; the choice is kept
 - `/zshop config`: reload config.lua
 - `/zshop probe`: what this client offers (send it with bug reports)
 
@@ -919,13 +929,13 @@ Write to **cherry** on the Runes of Magic Discord. Add the output of `/zshop pro
 > **Alone or in the full kit:** installed alone, with just the hub, everything on this page works except the parts below. Each needs the addon named, and is missing until you install that addon too, or the full kit:
 > - **Cherry's KittyCombo:** run a kitty when you click a frame
 >
-> **Original addon:** GridCliqueIt by Skaryon, Jacobian and odie2. If `Interface\AddOns\GridCliqueIt` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one. Cherry's Grid is new code that follows its design, and the two would draw the same raid frames.
+> **Original addon:** GridCliqueIt by Skaryon, Jacobian and odie2. If `Interface\AddOns\GridCliqueIt` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Keep only one of the two, because they get in each other's way. To use this one, close the game and move that folder out of AddOns (`!setup_cherryskit.bat` offers to). Cherry's Grid is new code that follows its design, and the two would draw the same raid frames.
 
 **Compact party and raid frames in the look of WoW's Grid. Click a member to run a Cherry's KittyCombo kitty on them.**
 
 ## Recent changes
 
-- **1.1.7**: the frames stay where they are when you change **Grow from**, and `/grid reset` puts them in the middle of the screen from any corner. The Debuffs and Buffs pages change the profile of the group you are in now, and **All classes** on the Clicks page shows its own bindings. The mana bar for healers follows a class swap, a new player in a raid slot is not shown as damage, and of two pets with one name only your target is marked.
+- **1.1.7**: the frames stay where they are when you change **Grow from**, and `/grid reset` puts them in the middle of the screen from any corner. The Debuffs and Buffs pages change the profile of the group you are in now, and **All classes** on the Clicks page shows its own bindings. The mana bar for healers follows a class swap, a new player in a raid slot is not shown as damage, and of two pets with one name only your target is marked. Lines of text in the options are no longer cut off, and Mouse 4 as a game keybind says where it works: over windows that react to a mouse press.
 - **1.1.6**: much less memory churn in fights. Drawing a member no longer makes new tables, and the member list only rebuilds when someone or a setting changed: in a simulated 36-member raid, about 580 KB of new memory a second fell to almost nothing. Its XML file went from 598 KB to 105 KB, with the same frames, so the game has less to read at login.
 - **1.1.5**: **Mouse 4** is one of the click buttons on your frames, with any mix of Shift, Ctrl and Alt, and a check box, off by default, can also make it a game keybind.
 
@@ -937,7 +947,7 @@ Write to **cherry** on the Runes of Magic Discord. Add the output of `/zshop pro
 - **Every status can go to any indicator**, with a priority: health deficit, dead, offline, low health or mana, target, leader, raid role, raid icon, debuffs, heals over time, shields, salves, casting, and your own buff and debuff watches.
 - **Debuffs your way**: all, only listed, or all except listed (names or IDs), a hide list, an "important" list that also lights the border, a maximum time and a no-permanent switch, plus a small debuff row.
 - **Click-casting with kitties**: every mouse button, Mouse 4 included, and every wheel direction, with any mix of Shift, Ctrl and Alt, can target, assist, open the member menu, follow, run a kitty, run a macro or cast a spell. A binding can do two things in a row (for example "Target, then Kitty: heal"), with a delay. Bindings are kept per class pair. The kitty runs on the member you click and your own target comes back.
-- **Mouse 4 as a game keybind** (optional): tick **Use Mouse 4 as a game keybind** on the Clicks page. Off, nothing changes outside Grid. On, Mouse 4 shows in the game's Key Bindings window and runs what you bind there, or a slash command you type on the Clicks page, with Shift, Ctrl or Alt too. It works while the cursor is over a window or button, not over the 3D world, and acts as one press. Over Grid's own frames it follows Grid's click bindings. Untick it and Reload UI to take it off the windows again. Mouse 5 never reaches the game: map it to an unused key in your mouse's software and bind that key.
+- **Mouse 4 as a game keybind** (optional): tick **Use Mouse 4 as a game keybind** on the Clicks page. Off, nothing changes outside Grid. On, Mouse 4 shows in the game's Key Bindings window and runs what you bind there, or a slash command you type on the Clicks page, with Shift, Ctrl or Alt too. It works while the cursor is over a window that reacts to a mouse press, such as Grid's options, and acts as one press; over other windows, buttons and the 3D world the game doesn't tell addons about it. Over Grid's own frames it follows Grid's click bindings. Untick it and Reload UI to take it off the windows again. Mouse 5 never reaches the game. For a skill you use anywhere, map Mouse 4 or 5 to an unused key in your mouse's software and bind that key.
 - **Profiles** chosen per character for solo, party and raid. Lock the frames to hide the tab.
 - `/grid test` shows 36 made-up members so you can set everything up alone.
 
@@ -983,7 +993,7 @@ Write to **cherry** on the Runes of Magic Discord. Add the output of `/grid prob
 > - **Cherry's Chat:** class colours in chat from its player list
 > - **Global Bank:** the macro window's Import button lists its macro library, and chat timestamps and the clock tooltip get the real time from its Chrome extension
 >
-> **Original addons:** pbInfo v0.60 by p.b. a.k.a. novayuna, later odie2, PortraitHP v2019.07.14 by Nonante@Nuada, TooltipIds 1.0b3 by Rock5 and ExtendedMacroIcons 2.15 by Amurilon. If any of `Interface\AddOns\pbInfo`, `Interface\AddOns\PortraitHP`, `Interface\AddOns\TooltipIds`, `Interface\AddOns\ExtendedMacroIcons`, `Interface\AddOns\CherrysQuests` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
+> **Original addons:** pbInfo v0.60 by p.b. a.k.a. novayuna, later odie2, PortraitHP v2019.07.14 by Nonante@Nuada, TooltipIds 1.0b3 by Rock5 and ExtendedMacroIcons 2.15 by Amurilon. If any of `Interface\AddOns\pbInfo`, `Interface\AddOns\PortraitHP`, `Interface\AddOns\TooltipIds`, `Interface\AddOns\ExtendedMacroIcons`, `Interface\AddOns\CherrysQuests` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Keep only one of the two, because they get in each other's way. To use this one, close the game and move that folder out of AddOns (`!setup_cherryskit.bat` offers to).
 
 **Quests, tooltips, ID numbers, target health and macro icons in one addon, with one settings window.**
 
@@ -1071,7 +1081,7 @@ Write to **cherry** on the Runes of Magic Discord. Add the output of `/cinfo pro
 > - **Cherry's KittyCombo:** the Kitty mode display
 > - **Global Bank:** the Clock shows the real time, from Global Bank's Chrome extension
 >
-> **Original addon:** XBar III by matif and Bussdee. If `Interface\AddOns\XBar` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
+> **Original addon:** XBar III by matif and Bussdee. If `Interface\AddOns\XBar` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Keep only one of the two, because they get in each other's way. To use this one, close the game and move that folder out of AddOns (`!setup_cherryskit.bat` offers to).
 >
 > **Other addons:** Its Performance display times the update loops of other addons it finds, kit or not, including Lootomatic. It only reads their names, so none of them are needed.
 
@@ -1081,6 +1091,7 @@ A fork of XBar III, with bars and settings in the spirit of Titan Panel.
 
 ## Recent changes
 
+- **1.1.12**: the bottom bar keeps the whole interface lifted after loading screens. A press that slides off *Log out* or any display does nothing, menus stay put while you move a display, and auto-hide bars tuck away after the mouse brushed the edge. XP counts level-ups and not class swaps, each character has its own session figures, Mail starts with the unread mails from login, and Guild counts members instead of groups.
 - **1.1.9**: Location can show your coordinates. Tick **Show coordinates on the bar** in its right-click menu, or in `/cbar` with Location picked. They're read once a second while it's ticked, and redrawn only when you move.
 - **1.1.7**: the bottom bar no longer moves the game's backpack, which zBag keeps off screen.
 - **1.1.6**: Volume works in the game's real steps (0 to 100), so scrolling and clicking it change the volume as they should.
@@ -1105,7 +1116,7 @@ A fork of XBar III, with bars and settings in the spirit of Titan Panel.
 - `/cbar`: options window
 - `/cbar top`, `/cbar bottom`, `/cbar both`: which bars show
 - `/cbar unlock`, `/cbar lock`: drag displays on the bars, or stop
-- `/cbar reset`: every setting back to its default
+- `/cbar reset`: every setting back to its default; time played and kills stay
 - `/cbar perf`, `/cbar perf 120`, `/cbar perf stop`: record frame times, Lua memory and addons' per-frame cost for 60 seconds (or as long as you say), then print them to chat
 - `/cbar probe`: checks what this game client offers
 
@@ -1140,7 +1151,7 @@ Write to **cherry** on the Runes of Magic Discord. Add the output of `/cbar prob
 > - **Global Bank:** shows each character's gold and last save on the character screen and the helper's status on the server screen, and gives it your account's character list, which boxes them together on its page and fills in their servers
 > - **Ultimate Mail Mod:** closes its window before switching characters, as it does the game's mail window
 >
-> **Older copies:** this addon has no original to give way to, but if any of `Interface\AddOns\LogNextChar`, `Interface\AddOns\CherrysLoginxml` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one. Install login screen.bat, or the guided setup, moves those folders to `Interface\offloaded_addons` for you, along with `CherrysKit\CherrysLoginxmlHook` from before Cherry's Loginxml became part of this addon. The login screen itself is Rom Autologin by Pyrrhus with fixes, and has to live in `Interface\loginxml`, the only place the game reads one: the same installer updates what is there, copies the old folder to `Interface\offloaded_addons` first, and keeps your saved logins.
+> **Older copies:** this addon has no original to give way to, but if any of `Interface\AddOns\LogNextChar`, `Interface\AddOns\CherrysLoginxml` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Keep only one of the two, because they get in each other's way. To use this one, close the game and move that folder out of AddOns (`!setup_cherryskit.bat` offers to). Install login screen.bat, or the guided setup, moves those folders to `Interface\offloaded_addons` for you, along with `CherrysKit\CherrysLoginxmlHook` from before Cherry's Loginxml became part of this addon. The login screen itself is Rom Autologin by Pyrrhus with fixes, and has to live in `Interface\loginxml`, the only place the game reads one: the same installer updates what is there, copies the old folder to `Interface\offloaded_addons` first, and keeps your saved logins.
 >
 > **After installing:** close the game and run `!setup_cherryskit.bat`, or double-click `Interface\AddOns\CherrysKit\LogNextChar\Install login screen.bat`. The game only reads a login screen from `Interface\loginxml`, so this copies it there. Until then, Next and Prev only log you out.
 

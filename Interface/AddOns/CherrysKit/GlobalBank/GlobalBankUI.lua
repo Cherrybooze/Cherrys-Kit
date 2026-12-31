@@ -26,11 +26,14 @@ local function setShown(obj, on)
   end
 end
 
-local function shownNow()
-  return GlobalBankFrame and GlobalBankFrame:IsVisible()
+function GB.IsShown()
+  return GlobalBankFrame ~= nil and GlobalBankFrame:IsVisible() and true or false
 end
 
 function GB.Toggle()
+  if not GB.IsReady() then
+    return
+  end
   if not GlobalBankFrame then
     GB.Print("|cffff6060the Global Bank window didn't load.|r Type /gb probe and send the result.")
     return
@@ -48,6 +51,7 @@ end
 -- The window's OnShow; errors go to chat instead of leaving an empty window.
 function GB.SafeShow()
   local ok, err = pcall(GB.OnShow)
+  GB.opening = false
   if not ok then
     GB.lastError = tostring(err)
     GB.Print("|cffff6060error while opening:|r " .. GB.lastError)
@@ -55,8 +59,9 @@ function GB.SafeShow()
 end
 
 function GB.OnShow()
-  if GB.dirty or not GB.chars[GB.PlayerName() or ""] then
-    GB.Snapshot(GB.bankOpen, GB.bankOpen)
+  GB.opening = true -- each step below changes something, and it is drawn once, at the end (GB.SafeShow ends this)
+  if GB.waits.character or GB.bankDue or not GB.me then
+    GB.Snapshot()
   end
   if not GB.selected then
     GB.selected = GB.PlayerName()
@@ -70,7 +75,7 @@ function GB.OnShow()
 end
 
 function GB.Changed()
-  if shownNow() then
+  if GB.IsShown() and not GB.opening then
     GB.Redraw()
   end
 end
@@ -128,10 +133,7 @@ function GB.OnServerTab(i)
 end
 
 function GB.NextServerPage()
-  GB.serverStart = GB.serverStart + (GB.serverShown or 1)
-  if GB.serverStart > #tabServers() then
-    GB.serverStart = 1
-  end
+  GB.serverStart = GB.serverStart + (GB.serverShown or 1) -- after the last one, drawServerTabs starts at the first again
   GB.Draw()
 end
 
@@ -157,6 +159,7 @@ function GB.OnRowClick(i, key)
   GB.selected = name
   GB.gridOffset = 0
   GB.cellsFor = nil
+  GB.ShowMatches()
   GB.Draw()
 end
 
@@ -339,19 +342,13 @@ end
 
 ---------------------------------------------------------------------------
 -- The chosen character's bag or bank, slot by slot: GB.cells[slot] = item, so an item is drawn where it
--- is kept. Rebuilt only when the character, tab, search or data change.
+-- is kept. Rebuilt only when the character, tab, search or data change. GB.cellsFor is the character they are of, and
+-- nil makes the next drawing start again at the first match.
 ---------------------------------------------------------------------------
 
 local GREEN, GREY, GOLD, RED, ORANGE = "|cff60ff60", "|cffa0a0a0", "|cffffd100", "|cffff6060", "|cffffa040"
 
 local cellsTab, cellsList, cellsSearch = nil, nil, nil
-
-local function tabList(c, tab)
-  if not c then
-    return nil
-  end
-  return (tab == "bank" and c.bank) or (tab == "bag" and c.bag) or nil
-end
 
 local function countMatches(list)
   local n = 0
@@ -367,11 +364,12 @@ end
 
 function GB.BuildCells()
   local c = GB.selected and GB.chars[GB.selected]
-  local list = tabList(c, GB.tab)
-  if GB.cellsFor == c and cellsTab == GB.tab and cellsList == list and cellsSearch == GB.search then
+  local list = c and GB.Items(c, GB.tab)
+  local same = GB.cellsFor ~= nil and GB.cellsFor == GB.selected and cellsTab == GB.tab and cellsSearch == GB.search
+  if same and cellsList == list then
     return
   end
-  GB.cellsFor, cellsTab, cellsList, cellsSearch = c, GB.tab, list, GB.search
+  GB.cellsFor, cellsTab, cellsList, cellsSearch = GB.selected, GB.tab, list, GB.search
   local cells, lit, last, matches, first, spill = {}, {}, 0, 0, nil, {}
   for _, it in ipairs(list or {}) do
     local slot = tonumber(it.slot) or 0
@@ -403,9 +401,19 @@ function GB.BuildCells()
     end
   end
   GB.cells, GB.cellLit, GB.cellCount, GB.cellMatches = cells, lit, size, matches
-  if first then
+  if first and not same then
     GB.gridOffset = math.floor((first - 1) / GB.COLS) -- scroll to the first match
   end
+end
+
+-- The window's OnHide: the other characters go until it opens again, and all that shows them.
+function GB.OnHide()
+  GB.CloseMenu()
+  GB.NoteCancel()
+  GB.GripUp()
+  GB.HideTips()
+  GB.Forget()
+  GB.cells, GB.cellLit, GB.cellCount, GB.cellMatches, GB.cellsFor, cellsList = {}, {}, 0, 0, nil, nil
 end
 
 -- The item in grid cell i as drawn now.
@@ -420,10 +428,7 @@ end
 local LIST_X, TABS_Y = 16, 68
 
 local function drawServerTabs()
-  local list = { "" }
-  for _, server in ipairs(GB.servers) do
-    list[#list + 1] = server
-  end
+  local list = tabServers()
   if GB.serverStart > #list then
     GB.serverStart = 1
   end
@@ -503,7 +508,7 @@ local function drawList()
         if GB.search ~= "" and (GB.found[entry] or 0) > 0 then
           _G[rowName .. "Items"]:SetText(GOLD .. GB.found[entry] .. "|r")
         else
-          _G[rowName .. "Items"]:SetText(GB.Filled(c) .. (c.bank and "" or "*"))
+          _G[rowName .. "Items"]:SetText(GB.Filled(c) .. (GB.Count(c, "bank") and "" or "*"))
         end
         if note then
           note:SetText(GB.Note(entry))
@@ -547,11 +552,12 @@ local function drawDetail()
   local account = GB.accounts and GB.accounts[GB.selected]
   GlobalBankFrameCharGold:SetText(GB.FormatGold(c.money) .. " gold" .. (account and (GREY .. "   " .. account.label .. "|r") or "")
     .. (note ~= "" and ("   " .. GREY .. note .. "|r") or ""))
-  local bagLabel, bankLabel = "Bag (" .. #c.bag .. ")", c.bank and ("Bank (" .. #c.bank .. ")") or "Bank (not seen)"
+  local filledBag, filledBank = GB.Count(c, "bag"), GB.Count(c, "bank") -- no bank: it was never seen
+  local bagLabel, bankLabel = "Bag (" .. filledBag .. ")", filledBank and ("Bank (" .. filledBank .. ")") or "Bank (not seen)"
   if GB.search ~= "" then
-    local inBag, inBank = countMatches(c.bag), countMatches(c.bank)
+    local inBag, inBank = countMatches(GB.Items(c, "bag")), countMatches(GB.Items(c, "bank"))
     bagLabel = "Bag (" .. (inBag > 0 and (GREEN .. inBag .. " found|r") or "0 found") .. ")"
-    bankLabel = c.bank and ("Bank (" .. (inBank > 0 and (GREEN .. inBank .. " found|r") or "0 found") .. ")") or bankLabel
+    bankLabel = filledBank and ("Bank (" .. (inBank > 0 and (GREEN .. inBank .. " found|r") or "0 found") .. ")") or bankLabel
   end
   GlobalBankFrameTabBag:SetText((GB.tab == "bag" and GOLD or "") .. bagLabel)
   GlobalBankFrameTabBank:SetText((GB.tab == "bank" and GOLD or "") .. bankLabel)
@@ -579,14 +585,14 @@ local function drawDetail()
     end
   end
   local text
-  if GB.tab == "bank" and not c.bank then
+  if GB.tab == "bank" and not filledBank then
     text = GREY .. "Bank not seen yet: log in once on " .. c.name .. "."
   elseif searching then
     text = GB.cellMatches .. " matching " .. (GB.cellMatches == 1 and "stack" or "stacks") .. " here, lit up"
   elseif GB.tab == "bank" then
-    text = #c.bank .. " filled bank slots"
+    text = filledBank .. " filled bank slots"
   else
-    text = #c.bag .. " filled of " .. (c.bagMax > 0 and c.bagMax or "?") .. " bag slots"
+    text = filledBag .. " filled of " .. (c.bagMax > 0 and c.bagMax or "?") .. " bag slots"
   end
   GlobalBankFrameGridNote:SetText(text)
 end
@@ -632,6 +638,17 @@ local function drawStatus()
   end
 end
 
+-- The grid can move under the mouse, which leaves no cell then: the tooltip follows what the cell holds now.
+local function refreshTip()
+  local owner, i = GB.tipOwner, GB.tipCell
+  if i and GB.CellItem(i) ~= GB.tipItem then
+    GB.HideTips()
+    if i <= GB.COLS * GB.GRID_ROWS and GB.gridOffset * GB.COLS + i <= GB.cellCount then
+      GB.OnItemEnter(owner, i)
+    end
+  end
+end
+
 -- Draws what GB.BuildList last built: used on its own for scrolling, clicking a character or a tab.
 function GB.Draw()
   if not GlobalBankFrame then
@@ -649,6 +666,7 @@ function GB.Draw()
   drawList()
   drawDetail()
   drawStatus()
+  refreshTip()
 end
 
 function GB.Redraw()
@@ -656,23 +674,28 @@ function GB.Redraw()
     return
   end
   GB.BuildList()
-  if GB.search ~= "" then
-    -- While searching, pick the first match so its items show straight away...
-    if not GB.selected or not GB.found[GB.selected] or not GB.InTab(GB.selected) then
-      GB.selected = GB.order[1]
-      GB.cellsFor = nil
-    end
-    -- ...on the tab that has them.
-    local c = GB.selected and GB.chars[GB.selected]
-    if c and countMatches(tabList(c, GB.tab)) == 0 then
-      local other = GB.tab == "bag" and "bank" or "bag"
-      if countMatches(tabList(c, other)) > 0 then
-        GB.tab = other
-        GB.cellsFor = nil
-      end
-    end
+  -- While searching, pick the first match so its items show straight away. Not again at each change of a bag: the player
+  -- may be looking at the other tab.
+  if GB.search ~= "" and (not GB.selected or not GB.found[GB.selected] or not GB.InTab(GB.selected)) then
+    GB.selected = GB.order[1]
+    GB.cellsFor = nil
+  end
+  if not GB.cellsFor then
+    GB.ShowMatches()
   end
   GB.Draw()
+end
+
+-- While searching, the chosen character shows the tab that has the matches, if only one has any.
+function GB.ShowMatches()
+  local c = GB.search ~= "" and GB.selected and GB.chars[GB.selected]
+  if c and countMatches(GB.Items(c, GB.tab)) == 0 then
+    local other = GB.tab == "bag" and "bank" or "bag"
+    if countMatches(GB.Items(c, other)) > 0 then
+      GB.tab = other
+      GB.cellsFor = nil
+    end
+  end
 end
 
 -- True when key is in the list as it is now (its server's tab, or all servers).
@@ -698,6 +721,7 @@ function GB.TipsOnTop()
 end
 
 function GB.HideTips()
+  GB.tipOwner, GB.tipCell, GB.tipItem = nil, nil, nil
   if GameTooltip then
     GameTooltip:Hide()
   end
@@ -759,6 +783,7 @@ end
 
 function GB.OnItemEnter(owner, i)
   local it = GB.CellItem(i)
+  GB.tipOwner, GB.tipCell, GB.tipItem = owner, i, it
   if not it or not GameTooltip then
     return
   end
@@ -843,8 +868,8 @@ function GB.ApplySize(w, h)
     call(GlobalBankFrameGridScroll, "SetAnchor", "TOPLEFT", "TOPRIGHT", f, -36, GRID_Y)
     call(GlobalBankFrameGridScroll, "SetAnchor", "BOTTOMLEFT", "TOPRIGHT", f, -36, GRID_Y + GB.GRID_ROWS * CELL)
   end)
-  if shownNow() then
-    GB.Redraw()
+  if GB.IsShown() and not GB.opening then
+    GB.Draw()
   end
   return w, h
 end

@@ -12,7 +12,7 @@
 > - **LogNextChar:** the character screen shows each character's gold and last save, the server screen shows the helper's status, and its list of your account's characters boxes them together on the page and fills in their servers
 > - **Cherry's Info:** the macro window's Import button brings in macros from the page's library, the page shows its extra macro icons, and its chat timestamps get the real time from the Chrome extension
 >
-> **Older copy:** this addon has no original to give way to, but if `Interface\AddOns\GlobalBank` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
+> **Older copy:** this addon has no original to give way to, but if `Interface\AddOns\GlobalBank` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Keep only one of the two, because they get in each other's way. To use this one, close the game and move that folder out of AddOns (`!setup_cherryskit.bat` offers to).
 
 **See every character's bags, bank and gold in one window, from any character, with item search. Optional: a full bank viewer in Chrome.**
 
@@ -20,7 +20,7 @@ Built for players with many characters and bank alts. Each character saves a sma
 
 ## Recent changes
 
-- **1.6.16**: the Chrome page keeps working after F5, and **Open Global Bank** goes to the page already open instead of opening another. Large Gameforge account lists reach the helper, not only Chrome. Saved times no longer follow the Windows region (08.12), which the transfer log couldn't read. Macros on the page have the same picture as in game. The cascade task asks for permission once more, because it now ignores your own Python settings.
+- **1.6.16**: quick with many characters: with 250 of them a logout takes the helper about a second instead of minutes, and the Chrome page shows them after 2 seconds. The page keeps working after F5, and **Open Global Bank** goes to the page already open. One damaged macro file no longer stops everyone's backups: the Macros page names it and puts the newest backup back, and says which characters a macro couldn't be put on. Daily rewards go to the right character when you have one name on two servers. Removed characters stay removed, installs from the Addons page are followed to their end, and an expired link no longer empties the item depot. Large Gameforge account lists reach the helper, saved times no longer follow the Windows region (08.12), and macros have the same picture as in game. The cascade task asks for permission once more, because it now ignores your own Python settings. In game: gold and mail from right before a kick or a lost connection are saved; moves inside the bank are noticed; characters with one name on two servers, and characters who never opened a mailbox, keep their own data; mail that you deleted or returned leaves the list. Snapshots take a sixth of the time and wait until a fight is over, and the window takes a fifth of the memory with many characters.
 - **1.6.15**: the Chrome page groups characters by account with one heading for each Gameforge account and its RoM accounts under it (a RoM account's only character sits on one line with the account's name), copies a Gameforge account's name with a click and says in red when its password is missing, links characters the site showed with the same e-mail address to one Gameforge account, follows a character renamed in a transfer under its new name, and shows each server's gold on the Gold overview.
 - **1.6.14**: the Chrome page's Mail page puts the mails sent together on one line, with their items as pictures (hover for stats), its own search and a Compact switch; sent mail keeps its real time.
 - **1.6.12**: the Chrome page has a *Transfer log* page listing every character with a transfer still under way, with its route, maintenance and countdown. The Addons page no longer offers the older release as an update for an addon installed from a newer build; it says *Newer than the release*.
@@ -50,7 +50,7 @@ Built for players with many characters and bank alts. Each character saves a sma
 - **Right-click a row**: Copy name, Add/Edit note, or Remove an entry you no longer need (it comes back if that character logs in again).
 - **Resizable window**: drag the bottom right corner. Every character shares the size; `/gb size reset` goes back to the default.
 - **Global Bank button** on the backpack, and just above zBag's one-bag window.
-- Snapshots are taken at login, after your bags or gold change, and when you open the bank; gold is saved the moment it changes.
+- Snapshots are taken at login and logout, a few seconds after your bags or gold change, and when you close the bank. During a fight they wait until it's over.
 - Handles hundreds of characters (lists scroll, data is kept compact).
 - **Never uses the shared SaveVariables.lua**, so it works when you keep that file read-only. Only each character's own save file is used.
 
@@ -75,7 +75,7 @@ The **Global Bank for RoM** extension comes in this download. Its page shows eve
 
 **Set it up:** double-click **Install Chrome extension.bat** in `Interface\AddOns\CherrysKit\GlobalBank\Helper\`. Chrome's extensions page opens with a small setup window: turn on **Developer mode**, click **Load unpacked**, and the setup window fills in the folder. The extension isn't on the Chrome Web Store. The Bank page can read your save folder without the helper (choose it under Connection, and your game folder for icons); the Terminal and Auctions pages need the helper.
 
-**Privacy:** the extension only works on the Gameforge Runes of Magic daily loyalty page and your item depot page. It sends nothing to Cherry or any analytics service; collecting a reward talks to Gameforge, as the page always does.
+**Privacy:** the extension only works on the Gameforge shop's daily loyalty and item depot pages and on the Runes of Magic site's character transfer and account pages. It sends nothing to Cherry or any analytics service; collecting a reward talks to Gameforge, as the page always does.
 
 ## The helper (Windows)
 
@@ -97,7 +97,7 @@ Its window, and the page's Terminal, take typed commands:
 - `erase <name>`: stop tracking a character; `ban list` and `unban <name>` undo it
 - `status`, `heartbeat on|off`, `help`
 
-It reads `Documents\Runes of Magic\<Name>\SaveVariables.lua` and writes the results to `Interface\GlobalBankHelper\`, which it creates next to `Interface\AddOns`. It never changes the game's files, needs no admin rights and doesn't use the internet. In game, `/gb` and the window tell you if the helper isn't running.
+It reads `Documents\Runes of Magic\<Name>\SaveVariables.lua` and writes the results to `Interface\GlobalBankHelper\`, which it creates next to `Interface\AddOns`. The only thing it changes in a save file by itself is to take out auction results that it has read; macros and addon settings change only when you press a button on the page. It needs no admin rights and doesn't use the internet, except for the page's **Addons** buttons. In game, `/gb` and the window tell you if the helper isn't running.
 
 **Sharing:** the CherrysKit folder is safe to share; it never contains your characters. **Don't share `Interface\GlobalBankHelper`**: it shows what all your characters own, and holds your encrypted accounts file.
 

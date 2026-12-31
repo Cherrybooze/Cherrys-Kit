@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import unittest
 
+from node_script import to_the_end
+
 ROOT = Path(__file__).resolve().parents[1]
 EXTENSION = ROOT / 'Interface/AddOns/CherrysKit/GlobalBank/Helper/ChromeExtension'
 NODE = shutil.which('node')
@@ -29,7 +31,7 @@ const H = 3600e3, D = 24 * H;
 class TransferTests(unittest.TestCase):
     def run_js(self, source, zone='Europe/Helsinki'):
         env = dict(os.environ, TZ=zone)
-        result = subprocess.run([NODE, '-e', PRELUDE + source, str(EXTENSION)], capture_output=True, text=True, env=env, timeout=30)
+        result = subprocess.run([NODE, '-e', to_the_end(PRELUDE + source), str(EXTENSION)], capture_output=True, text=True, env=env, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return result.stdout
 

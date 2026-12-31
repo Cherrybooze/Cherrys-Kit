@@ -13,7 +13,7 @@ Version **1.0.5** · Kit release **0.11.121** · [All addons / hub](../README.md
 > - **Cherry's Chat:** class colours in chat from its player list
 > - **Global Bank:** the macro window's Import button lists its macro library, and chat timestamps and the clock tooltip get the real time from its Chrome extension
 >
-> **Original addons:** pbInfo v0.60 by p.b. a.k.a. novayuna, later odie2, PortraitHP v2019.07.14 by Nonante@Nuada, TooltipIds 1.0b3 by Rock5 and ExtendedMacroIcons 2.15 by Amurilon. If any of `Interface\AddOns\pbInfo`, `Interface\AddOns\PortraitHP`, `Interface\AddOns\TooltipIds`, `Interface\AddOns\ExtendedMacroIcons`, `Interface\AddOns\CherrysQuests` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one.
+> **Original addons:** pbInfo v0.60 by p.b. a.k.a. novayuna, later odie2, PortraitHP v2019.07.14 by Nonante@Nuada, TooltipIds 1.0b3 by Rock5 and ExtendedMacroIcons 2.15 by Amurilon. If any of `Interface\AddOns\pbInfo`, `Interface\AddOns\PortraitHP`, `Interface\AddOns\TooltipIds`, `Interface\AddOns\ExtendedMacroIcons`, `Interface\AddOns\CherrysQuests` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Keep only one of the two, because they get in each other's way. To use this one, close the game and move that folder out of AddOns (`!setup_cherryskit.bat` offers to).
 
 <!-- end of requirements -->
 
@@ -40,6 +40,7 @@ Cherry's Info brings together five addons that used to be separate downloads: **
 - A right click in **Show all client buffs and debuffs** cancels the buff you clicked, also when another one ended a moment before, and the tooltip follows the icon under the mouse.
 - `/cq track` finds an NPC whichever way you write its capitals, and a **Tracking list slot** above 5 works.
 - The macro window shows the game's own icons from the first to the last one. **Delete** and **Import** name the macro they are about and act on that one, whatever you select in the meantime. The icon lists leave memory when the window closes.
+- A new font, size or outline for the quest tracker shows at once, and quests that you take later have it as well.
 - **Font outline** for the quest tracker's extra fonts does what it says. *None* used to draw a thin outline and *Outline* none; your tracker keeps the look it has.
 - pbInfo's own window keeps the old value when a number box is empty, and its **Reset** works.
 - pbInfo's older quest tracker: a click on a quest that isn't read yet, and Ctrl+click on one without an NPC, no longer raise an error.

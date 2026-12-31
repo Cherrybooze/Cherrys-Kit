@@ -10,6 +10,7 @@ import re
 import unittest
 import xml.etree.ElementTree as ET
 
+from font_widths import FontWidths
 import test_umm_mail_shortcuts as support
 
 UMM = support.UMM
@@ -100,13 +101,13 @@ function GetSendMailItem()
   local item = ummSlot and ummBody(ummSlot)
   if item then return item.name, item.icon, item.count end
 end
-function SetSendMailMoney(gold) ummAttachMoney = gold end
-function SetSendMailCOD(gold) ummAttachCOD = gold end
+-- one amount, for gold or for cash on delivery; it stays until a mail has gone
+function SetSendMailMoney(gold) ummAttachMoney, ummAttachCOD = gold, 0 end
+function SetSendMailCOD(gold) ummAttachMoney, ummAttachCOD = 0, gold end
 function SendMail(to, subject, body)
   local item = ummSlot and ummBody(ummSlot)
   local mail = { recipient = to, subject = subject, body = body, money = ummAttachMoney or 0,
     cod = ummAttachCOD or 0, slot = ummSlot, item = item and item.name }
-  ummAttachMoney, ummAttachCOD = 0, 0
   table.insert(ummSent, mail)
   later(ummReply, function()
     if ummFailSends > 0 then
@@ -115,6 +116,7 @@ function SendMail(to, subject, body)
       return
     end
     if mail.slot then takeBody(mail.slot); ummSlot = nil end
+    ummAttachMoney, ummAttachCOD = 0, 0
     table.insert(ummDelivered, mail)
     event("MAIL_SEND_SUCCESS")
     if mail.slot then event("PLAYER_BAG_CHANGED") end
@@ -416,59 +418,6 @@ UMMFixtureWidget("Frame", "UMMFrameTab1Tools", "UMMFrameTab1")
 local toc = UMMFixtureWidget("Frame", "UMMFrameTab1TOC", "UMMFrameTab1")
 for _, name in ipairs({ "HideTOC", "RefreshTOC", "ShowInboxStatus", "Lock", "UnLock" }) do toc[name] = function() end end
 '''
-
-
-class FontWidths:
-    """How wide text is in a TrueType font, as the client reckons it: every letter measured once in a cell
-    64 px high, then scaled to the size asked for."""
-
-    def __init__(self, path):
-        data = path.read_bytes()
-        number = lambda at: int.from_bytes(data[at:at + 2], "big")
-        table = {data[at:at + 4].decode("latin-1"): int.from_bytes(data[at + 8:at + 12], "big")
-                 for at in range(12, 12 + 16 * number(4), 16)}
-        self.cell = number(table["OS/2"] + 74) + number(table["OS/2"] + 76)
-        self.advance = lambda glyph: number(table["hmtx"] + 4 * min(glyph, number(table["hhea"] + 34) - 1))
-        maps = [table["cmap"] + int.from_bytes(data[at + 4:at + 8], "big")
-                for at in range(table["cmap"] + 4, table["cmap"] + 4 + 8 * number(table["cmap"] + 2), 8)]
-        letters = next(at for at in maps if number(at) == 4)
-        ends, size = letters + 14, number(letters + 6)
-
-        def glyph(code):
-            for at in range(ends, ends + size, 2):
-                if code <= number(at):
-                    start, delta, offset = number(at + size + 2), number(at + 2 * size + 2), number(at + 3 * size + 2)
-                    if code < start:
-                        return 0
-                    if not offset:
-                        return (code + delta) % 65536
-                    return (number(at + 3 * size + 2 + offset + 2 * (code - start)) + delta) % 65536
-            return 0
-
-        self.glyph, self.widths = glyph, {}
-
-    def width(self, text, size):
-        total = 0
-        for letter in text or "":
-            if letter not in self.widths:
-                self.widths[letter] = round(self.advance(self.glyph(ord(letter))) * 64 / self.cell) / 64
-            total += self.widths[letter]
-        return total * size
-
-    def lines(self, text, size, room):
-        """How many lines the client's word wrap makes of text."""
-        count, used = 1, 0
-        for part in re.findall(r"\n| |[^ \n]+", text):
-            wide = self.width(part, size)
-            if part == "\n":
-                count, used = count + 1, 0
-            elif used + wide <= room + 0.1:
-                used += wide
-            elif part == " ":
-                used = room   # the space at the end of a line is not carried over
-            else:
-                count, used = count + 1 + int(wide / (room + 0.1)), wide % (room + 0.1)
-        return count
 
 
 FONT = FontWidths(UMM / "Fonts/FiraSans-Medium.ttf")
@@ -3659,6 +3608,19 @@ class QueueTests(ModernWindowFixture, unittest.TestCase):
         self.assertTrue(any(said in text for text in self.chat() + [self.status()]), self.chat()[-3:] + [self.status()])
         self.page("activity")
         self.assertTrue(any(reason in text for text in self.texts("UMMModernActivity")))
+
+    def test_gold_left_over_from_a_failed_mail_goes_with_no_other(self):
+        # the game keeps it for the next mail, also when its own window or another addon had put it there
+        for left in ("SetSendMailMoney(5000, 0)", "SetSendMailCOD(5000, 0)"):
+            with self.subTest(left=left):
+                self.setUp()
+                self.lua.execute(left)
+                self.open()
+                self.mark_an_item()
+                self.type("UMMModernMassTo", "Alt1")
+                self.click("UMMModernMassFast")
+                self.until("not UMMQueue:Busy()")
+                self.assertEqual(self.delivered("item", "money", "cod"), [("Herb", 0, 0)])
 
     def test_every_reason_the_sender_gives_has_words(self):
         words = self.g.UMMReasonText

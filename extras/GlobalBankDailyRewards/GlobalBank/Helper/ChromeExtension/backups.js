@@ -25,6 +25,8 @@ const GBBackups = (() => {
     return `${new Date(stamp.time).toLocaleString()} (${age})`;
   }
   const size = bytes => bytes < 1024 ? `${bytes} B` : `${Math.round(bytes / 1024).toLocaleString('en-US')} KB`;
+  const people = count => `${count.toLocaleString('en-US')} ${count === 1 ? 'character' : 'characters'}`;
+  const reason = error => String(error.message || error);
   // The aura names of a saved RWA_DB, which are the keys one level inside its auras table.
   function auraNames(text) {
     const start = text.search(/^\t\["auras"\] = \{/m);
@@ -40,13 +42,15 @@ const GBBackups = (() => {
     let loading = null;
 
     function say(id, text) { byId(id).textContent = text; }
-    function complain(id, error) { say(id, String(error.message || error)); }
+    function complain(id, error) { say(id, reason(error)); }
 
+    let loads = 0;
     async function load() {
       let json = '';
       let total = 0;
+      const number = ++loads;
       do {
-        const part = await send({type: 'backup-overview', offset: json.length});
+        const part = await send({type: 'backup-overview', offset: json.length, load: number});
         json += part.json;
         total = part.total;
       } while (json.length < total);
@@ -55,6 +59,11 @@ const GBBackups = (() => {
     function refresh() {
       if (!loading) loading = load().finally(() => { loading = null; });
       return loading;
+    }
+    // After a change: a list already on its way may still show the files as they were before it
+    async function reread() {
+      if (loading) await loading.catch(() => {});
+      await refresh();
     }
     const allNames = () => overview ? [...overview.characters.map(character => character.name), ...overview.noMacros].sort((a, b) => a.localeCompare(b)) : [];
     function gameNote() { return overview?.gameRunning ? 'The game is open. The library still works, and Import in the macro window picks up your changes, but changing a character\u2019s own macros or putting files back waits until the game is closed.' : ''; }
@@ -67,8 +76,12 @@ const GBBackups = (() => {
     let selectedId = null;
     let character = null;
     let slot = 0;
-    // The backup this character's macros are compared with, and what it holds
+    // The backup this character's macros are compared with, and what it holds. compareAsks: an answer that comes after
+    // another character or backup was chosen is no longer wanted.
     let compare = null;
+    let compareAsks = 0;
+    let shownMacros = false, readingMacros = false;
+    let shownSettings = false, readingSettings = false;
 
     const entryNamed = id => library().macros.find(entry => entry.id === id) || null;
     const macroTitle = macro => macro.name || macro.text.slice(0, 48) || '(empty)';
@@ -81,11 +94,44 @@ const GBBackups = (() => {
           holders.get(macro.library).push({name: who.name, slot: macro.slot, latest: macro.latest});
         }
       }
-      if (character === null || !allNames().includes(character)) character = overview.characters[0]?.name ?? allNames()[0] ?? null;
-      if (overview.libraryError) say('macro-status', overview.libraryError);
+      if (character === null || !allNames().includes(character)) showCharacter(overview.characters[0]?.name ?? allNames()[0] ?? null);
     }
-    function who() { return overview?.characters.find(entry => entry.name === character) || (character ? {name: character, macros: []} : null); }
-    function slotMacro(index) { return who()?.macros.find(macro => macro.slot === index) || null; }
+    function showCharacter(name) {
+      character = name;
+      compare = null;
+      compareAsks++;
+      slot = 0;
+    }
+    function who(name = character) { return overview?.characters.find(entry => entry.name === name) || (name ? {name, macros: []} : null); }
+    function slotMacro(index, name = character) { return who(name)?.macros.find(macro => macro.slot === index) || null; }
+    // Why a character's macros can't be shown or changed right now, or ''. The game loads what it can of a damaged file and
+    // saves that at the next logout.
+    function troubleWith(person) {
+      if (!person?.problem) return '';
+      if (person.problem === 'busy') return `The macro file of ${person.name} is in use by another program right now. Press Read the save files again in a moment.`;
+      return `The macro file of ${person.name} is damaged, so its macros can’t be shown or changed here. ` + (person.newest || person.earlier || person.undo
+        ? 'Choose a backup below, then press Put all of them back. Do that before this character logs in: the game would save what it could still read.'
+        : 'There is no backup of it. The game keeps what it can still read, and writes a new file when this character logs out.');
+    }
+    // Always in sight on this page: files that can't be read, each with a way to its character, and a library that can't
+    const MAX_NAMED = 30;
+    let troubleKey = '';
+    function drawTrouble() {
+      const wrong = overview.characters.filter(person => person.problem);
+      // An alert is read out each time it's written, so only a new one is
+      const key = JSON.stringify([overview.libraryError, wrong.map(person => [person.name, person.problem])]);
+      if (key === troubleKey) return;
+      troubleKey = key;
+      const line = (words, list) => (!list.length ? [] : [el('p', {}, words,
+        ...list.slice(0, MAX_NAMED).flatMap((person, at) => [at ? ', ' : ' ', el('button', {type: 'button', className: 'link-button', textContent: person.name, onclick: () => {
+          setCharacter(person.name);
+          byId('macro-slot-detail').scrollIntoView({block: 'nearest'});
+        }})]), list.length > MAX_NAMED ? ` and ${list.length - MAX_NAMED} more` : '')]);
+      byId('macro-trouble').replaceChildren(
+        ...(overview.libraryError ? [el('p', {textContent: overview.libraryError})] : []),
+        ...line('Damaged macro files:', wrong.filter(person => person.problem !== 'busy')),
+        ...line('Macro files in use by another program right now:', wrong.filter(person => person.problem === 'busy')));
+    }
 
     // Icons. A macro keeps a number. The game's own icons are numbered from 0, in the order the bridge finds them in its files; the higher
     // numbers come from Cherry's Info's lists, which count from 1.
@@ -95,11 +141,11 @@ const GBBackups = (() => {
     const iconsWanted = new Set();
     let iconsLoading = false;
     function askIconInfo() {
-      if (!iconInfo) iconInfo = send({type: 'macro-icons'}).then(answer => ({categories: answer.categories || [], stock: answer.stock || []})).catch(() => ({categories: [], stock: []}));
+      if (!iconInfo) iconInfo = send({type: 'macro-icons'}).then(answer => ({categories: answer.categories || [], stock: answer.stock || []})).catch(() => { iconInfo = null; return {categories: [], stock: []}; });
       return iconInfo;
     }
     async function askIconList(code) {
-      if (!iconLists.has(code)) iconLists.set(code, send({type: 'macro-icon-list', code}).then(answer => answer.paths || []).catch(() => []));
+      if (!iconLists.has(code)) iconLists.set(code, send({type: 'macro-icon-list', code}).then(answer => answer.paths || []).catch(() => { iconLists.delete(code); return []; }));
       return iconLists.get(code);
     }
     async function iconPath(number) {
@@ -175,7 +221,7 @@ const GBBackups = (() => {
       const answer = await send({type: 'macro-groups', id: entry.id, groups});
       setEntry(answer.entry);
       library().groups = answer.groups;
-      drawLibrary();
+      drawMacros();
     }
     function chip(text, active, onclick, title = '') {
       return el('button', {type: 'button', className: 'macro-chip' + (active ? ' active' : ''), textContent: text, onclick, title, ariaPressed: String(!!active)});
@@ -183,7 +229,7 @@ const GBBackups = (() => {
     function holdersText(entry) {
       const list = holders.get(entry.id) || [];
       if (!list.length) return 'On no character';
-      return `On ${list.length} ${list.length === 1 ? 'character' : 'characters'}`;
+      return `On ${people(list.length)}`;
     }
     function libraryRow(entry) {
       const open = entry.id === selectedId;
@@ -225,26 +271,30 @@ const GBBackups = (() => {
         const answer = await send({type: 'macro-delete', id: entry.id, deleted});
         setEntry(answer.entry);
         selectedId = null;
-        drawLibrary();
+        drawMacros();
         say('macro-status', deleted ? `Deleted "${macroTitle(entry)}" from the library.` : `Brought back "${macroTitle(entry)}".`);
       } catch (error) { complain('macro-status', error); }
     }
     async function copyEntry(entry) {
       const names = options.selectedNames();
       if (!names.length) { say('macro-status', 'Select the characters first: click them on any tab.'); return; }
-      if (!window.confirm(`Put "${macroTitle(entry)}" in the first empty macro slot of ${names.length} ${names.length === 1 ? 'character' : 'characters'}? A copy of each file is kept first.`)) return;
+      if (!window.confirm(`Put "${macroTitle(entry)}" in the first empty macro slot of ${people(names.length)}? A copy of each file is kept first.`)) return;
       say('macro-status', 'Copying…');
       const full = [];
+      let had = 0, asked = 0, trouble = '';
       try {
         // A message to the bridge is limited in size, so a long list goes in parts.
-        for (let i = 0; i < names.length; i += 100) {
-          const answer = await send({type: 'backup-macro-set', characters: names.slice(i, i + 100), slot: 0, firstFree: true, icon: entry.icon, name: entry.name, text: entry.text});
+        for (; asked < names.length; asked += 100) {
+          const answer = await send({type: 'backup-macro-set', characters: names.slice(asked, asked + 100), slot: 0, firstFree: true, icon: entry.icon, name: entry.name, text: entry.text});
           full.push(...(answer.full || []));
+          had += (answer.had || []).length;
         }
-        await afterChange();
-        const done = names.length - full.length;
-        say('macro-status', `Put on ${done} ${done === 1 ? 'character' : 'characters'}. Log in to see it.` + (full.length ? ` No room or no macro file: ${full.join(', ')}.` : ''));
-      } catch (error) { complain('macro-status', error); }
+      } catch (error) { trouble = reason(error); }
+      if (!asked) { say('macro-status', trouble); return; }
+      const done = Math.min(asked, names.length) - full.length - had;
+      const text = [trouble, done ? `Put on ${people(done)}. Log in to see it.` : '', had ? `${people(had)} already had it.` : '',
+        full.length ? `No room, or no macro file that can be read: ${full.join(', ')}.` : ''].filter(Boolean).join(' ');
+      await showChange('macro-status', text);
     }
     function drawLibrary() {
       if (!overview) return;
@@ -268,8 +318,8 @@ const GBBackups = (() => {
       const list = shownEntries();
       byId('macro-rows').replaceChildren(...list.slice(0, MAX_ROWS).map(libraryRow),
         ...(list.length > MAX_ROWS ? [el('p', {className: 'hint', textContent: `And ${(list.length - MAX_ROWS).toLocaleString('en-US')} more. Narrow your search to see them.`})] : []),
-        ...(!list.length ? [el('p', {className: 'hint', textContent: live ? 'No macro matches.' : 'No macros yet. Write one with New macro, or log a character out once it has some.'})] : []));
-      say('macro-summary', `${live.toLocaleString('en-US')} macros in the library, from ${overview.characters.length.toLocaleString('en-US')} of your ${(overview.characters.length + overview.noMacros.length).toLocaleString('en-US')} characters. In game, press Import in the macro window (/emi) to use any of them. ${gameNote()}`);
+        ...(!list.length ? [el('p', {className: 'hint', textContent: live ? 'No macro matches.' : overview.libraryError ? 'The library can’t be read right now.' : 'No macros yet. Write one with New macro, or log a character out once it has some.'})] : []));
+      say('macro-summary', `${live.toLocaleString('en-US')} macros in the library, from ${overview.characters.length.toLocaleString('en-US')} of your ${people(overview.characters.length + overview.noMacros.length)}. In game, press Import in the macro window (/emi) to use any of them. ${gameNote()}`);
     }
 
     // One character's macro window, as the game draws it: seven across, eight down.
@@ -293,7 +343,7 @@ const GBBackups = (() => {
           title: macro ? macroTitle(macro) : `Macro ${index + 1}: empty`,
           ariaPressed: String(index === slot),
           onclick: () => { slot = index; drawWindow(); },
-          ondblclick: () => { slot = index; openEditor({slot: index}); },
+          ondblclick: () => { slot = index; openEditor({slot: index, name: character}); },
           ondragover: event => event.preventDefault(),
           ondrop: event => {
             event.preventDefault();
@@ -304,11 +354,12 @@ const GBBackups = (() => {
       }
       byId('macro-slots').replaceChildren(...buttons);
       const macro = slotMacro(slot);
+      const wrong = troubleWith(who());
       byId('macro-slot-edit').textContent = macro ? 'Edit…' : 'Create…';
-      byId('macro-slot-edit').disabled = !character;
+      byId('macro-slot-edit').disabled = !character || !!wrong;
       byId('macro-slot-clear').disabled = !macro;
       const chosen = entryNamed(selectedId);
-      byId('macro-slot-put').disabled = !chosen || !character;
+      byId('macro-slot-put').disabled = !chosen || !character || !!wrong;
       byId('macro-slot-put').textContent = chosen ? `Put "${macroTitle(chosen).slice(0, 24)}" here` : 'Pick a library macro to put here';
       const detail = byId('macro-slot-detail');
       detail.replaceChildren();
@@ -317,7 +368,7 @@ const GBBackups = (() => {
         const entry = entryNamed(macro.library);
         if (entry) detail.append(el('button', {type: 'button', className: 'link-button', textContent: entry.groups.length ? `In the library: ${entry.groups.join(', ')}` : 'In the library, no group yet', onclick: () => { selectedId = entry.id; drawLibrary(); drawWindow(); }}));
       } else {
-        detail.append(el('p', {className: 'hint', textContent: `Macro ${slot + 1} is empty.`}));
+        detail.append(el('p', wrong ? {className: 'settings-warning', textContent: wrong} : {className: 'hint', textContent: `Macro ${slot + 1} is empty.`}));
       }
       drawCompare();
     }
@@ -342,14 +393,25 @@ const GBBackups = (() => {
       if (!theirs && !mine) return;
       detail.append(el('p', {className: 'macro-backup-label', textContent: theirs ? `In the backup: ${theirs.name || '(no name)'}, icon ${theirs.icon}` : 'This slot is empty in the backup.'}));
       if (theirs) detail.append(el('pre', {className: 'macro-text', textContent: theirs.text}));
+      // Into a damaged file only all of them fit
+      if (person.problem) return;
+      const from = compare.from, index = slot, name = character;
       detail.append(el('button', {type: 'button', textContent: 'Put this one back', onclick: () => {
-        const from = compare.from, index = slot;
-        change('macro-status', {type: 'backup-restore-macros', character, slot: index, from}, () => `Put macro ${index + 1} of ${character} back from ${FROM_NAMES[from]}.`);
+        change('macro-status', {type: 'backup-restore-macros', character: name, slot: index, from}, () => `Put macro ${index + 1} of ${name} back from ${FROM_NAMES[from]}.`);
       }}));
     }
+    // A helper from before 1.6.16 answers that a character has no macro file, where a newer one says it as an error
+    function took(answer, name) {
+      if (answer.full?.length) throw new Error(`${name} has no macro file yet. Log this character in and out once, then try again.`);
+    }
     function putEntry(entry, index) {
-      if (slotMacro(index) && !window.confirm(`Replace macro ${index + 1} of ${character} with "${macroTitle(entry)}"? A copy of the file is kept first.`)) return;
-      change('macro-status', {type: 'backup-macro-set', characters: [character], slot: index, icon: entry.icon, name: entry.name, text: entry.text}, () => `Put "${macroTitle(entry)}" in macro ${index + 1} of ${character}. Log in to see it.`);
+      const name = character;
+      if (!name || troubleWith(who())) return;
+      if (slotMacro(index) && !window.confirm(`Replace macro ${index + 1} of ${name} with "${macroTitle(entry)}"? A copy of the file is kept first.`)) return;
+      change('macro-status', {type: 'backup-macro-set', characters: [name], slot: index, icon: entry.icon, name: entry.name, text: entry.text}, answer => {
+        took(answer, name);
+        return `Put "${macroTitle(entry)}" in macro ${index + 1} of ${name}. Log in to see it.`;
+      });
     }
 
     // The edit window: an icon, a name, the text with its count, and the groups
@@ -368,11 +430,13 @@ const GBBackups = (() => {
         drawEditGroups();
       })));
     }
+    // what: {slot, name: whose}, {entry} of the library, or {} for a new one there
     function openEditor(what) {
-      const macro = what.slot !== undefined ? slotMacro(what.slot) : what.entry || null;
+      if (what.slot !== undefined && (!what.name || troubleWith(who(what.name)))) return;
+      const macro = what.slot !== undefined ? slotMacro(what.slot, what.name) : what.entry || null;
       const entry = what.entry || (macro?.library ? entryNamed(macro.library) : null);
       editing = what;
-      if (what.slot !== undefined) say('macro-edit-title', `Macro ${what.slot + 1} of ${character}`);
+      if (what.slot !== undefined) say('macro-edit-title', `Macro ${what.slot + 1} of ${what.name}`);
       else say('macro-edit-title', what.entry ? 'Macro in the library' : 'New macro in the library');
       byId('macro-edit-name').maxLength = Math.max(MAX_NAME, macro?.name.length || 0);
       byId('macro-edit-name').value = macro?.name || '';
@@ -398,25 +462,26 @@ const GBBackups = (() => {
       if (new TextEncoder().encode(text).length > 1023) { say('macro-edit-error', 'That text is too long for the macro file.'); return; }
       if (new TextEncoder().encode(name).length > 255) { say('macro-edit-error', 'That name is too long for the macro file.'); return; }
       if (!name.trim() && !text.trim()) { say('macro-edit-error', 'Give the macro a name or some text.'); return; }
-      const what = editing;
+      const what = editing, icon = editIcon, groups = [...editGroups];
       say('macro-edit-error', 'Saving…');
+      let done;
       try {
-        let done;
         if (what.slot !== undefined) {
-          const old = slotMacro(what.slot);
-          await send({type: 'backup-macro-set', characters: [character], slot: what.slot, icon: editIcon, name, text, follow: !!old});
+          const old = slotMacro(what.slot, what.name);
+          took(await send({type: 'backup-macro-set', characters: [what.name], slot: what.slot, icon, name, text, follow: !!old}), what.name);
+          done = `Saved macro ${what.slot + 1} of ${what.name}. Log in to see it.`;
           // The groups go with the library's copy of it, whichever way it got there
-          await send({type: 'macro-save', id: old?.library || undefined, name, icon: editIcon, text, groups: editGroups});
-          done = `Saved macro ${what.slot + 1} of ${character}. Log in to see it.`;
+          await send({type: 'macro-save', id: old?.library || undefined, name, icon, text, groups}).catch(error => { done += ` The library didn’t take it: ${reason(error)}`; });
         } else {
-          const answer = await send({type: 'macro-save', id: what.entry?.id, name, icon: editIcon, text, groups: editGroups, apply: byId('macro-edit-apply').checked});
+          const answer = await send({type: 'macro-save', id: what.entry?.id, name, icon, text, groups, apply: byId('macro-edit-apply').checked});
           selectedId = answer.entry.id;
-          done = `Saved "${macroTitle(answer.entry)}" in the library.` + (answer.changedCharacters ? ` Changed on ${answer.changedCharacters} ${answer.changedCharacters === 1 ? 'character' : 'characters'}.` : ' In game, press Import in the macro window to use it.');
+          done = `Saved "${macroTitle(answer.entry)}" in the library.` + (answer.changedCharacters ? ` Changed on ${people(answer.changedCharacters)}.` : ' In game, press Import in the macro window to use it.')
+            + (answer.unreadable?.length ? ` These may still have the old one, because their macro files can’t be read or written: ${answer.unreadable.join(', ')}.` : '');
         }
-        byId('macro-dialog').close();
-        await afterChange();
-        say('macro-status', done);
-      } catch (error) { complain('macro-edit-error', error); }
+      } catch (error) { if (editing === what) complain('macro-edit-error', error); return; }
+      // Cancelled meanwhile, and another one opened: that one stays
+      if (editing === what) byId('macro-dialog').close();
+      await showChange('macro-status', done);
     }
 
     // The icon picker: one category at a time, like the game's
@@ -497,32 +562,53 @@ const GBBackups = (() => {
       } catch (error) { complain('macro-groups-error', error); }
     }
 
-    async function afterChange() {
-      compare = null;
-      await refresh();
+    // What the files hold now, on whichever of the two pages were opened already. from: the page that asks, which is open
+    // even when its first look failed.
+    async function readAgain(from) {
+      await reread();
       afterLoad();
-      drawMacros();
-      if (byId('settings-rows').childElementCount) await drawSettingsRows();
+      if (from === 'macro-status') shownMacros = true;
+      if (from === 'settings-status') shownSettings = true;
+      if (shownMacros) drawMacros();
+      if (shownSettings) {
+        fillCharacterPick();
+        await readSettings();
+        if (!byId('settings-value-box').hidden) await showValue(byId('settings-value-box').dataset.variable, byId('settings-value-from').value);
+      }
+    }
+    // text: what a change did. It happened, also when the files can't be read again right after it.
+    async function showChange(statusId, text) {
+      // The copy from before the last change is another one now
+      if (compare?.from === 'before') compare = null;
+      try { await readAgain(statusId); } catch (error) { text += ` The save files couldn’t be read again: ${reason(error)}`; }
+      say(statusId, text);
     }
     // A change, then a fresh read of what the files hold now.
     async function change(statusId, message, done) {
       say(statusId, 'Working…');
-      try {
-        const answer = await send(message);
-        await afterChange();
-        say(statusId, done(answer));
-      } catch (error) { complain(statusId, error); }
+      let text;
+      try { text = done(await send(message)); } catch (error) { complain(statusId, error); return; }
+      await showChange(statusId, text);
+    }
+    async function lookAgain(statusId) {
+      say(statusId, 'Reading the save files…');
+      compare = null;
+      try { await readAgain(statusId); say(statusId, statusId === 'settings-status' ? backupsAreIn() : ''); } catch (error) { complain(statusId, error); }
     }
     function drawMacros() {
+      if (!overview) return;
+      drawTrouble();
       drawLibrary();
       drawWindow();
     }
-    function setCharacter(name) {
-      if (!allNames().includes(name) || name === character) return;
-      character = name;
-      compare = null;
-      slot = 0;
+    function setCharacter(typed) {
+      const names = allNames(), wanted = typed.trim();
+      const name = names.find(other => other === wanted) ?? names.find(other => other.toLowerCase() === wanted.toLowerCase());
+      if (name === undefined && wanted) say('macro-status', `There is no save folder for ${wanted}.`);
+      if (name !== undefined && name !== character) showCharacter(name);
       drawWindow();
+      // Also while the box has the focus, which drawWindow leaves alone
+      byId('macro-character').value = character || '';
     }
 
     // Addon settings
@@ -534,16 +620,36 @@ const GBBackups = (() => {
       pick.value = allNames().includes(chosen) ? chosen : '';
       settingsCharacter = pick.value;
     }
-    const whoName = () => settingsCharacter || 'the shared file';
-    async function drawSettingsRows() {
-      const answer = await send(settingsCharacter ? {type: 'backup-settings', character: settingsCharacter} : {type: 'backup-settings'});
+    const backupsAreIn = () => `Backups are in ${overview.folder}`;
+    // The last answer, whose it is, and how many were asked for: one that comes after somebody else was chosen is no longer wanted
+    let settings = null;
+    let settingsAsks = 0, valueAsks = 0;
+    async function readSettings() {
+      const number = ++settingsAsks, name = settingsCharacter;
+      const answer = await send(name ? {type: 'backup-settings', character: name} : {type: 'backup-settings'});
+      if (number !== settingsAsks) return;
+      settings = {answer, name};
+      drawSettingsRows();
+    }
+    // Nothing of somebody else's stays to be clicked while the new ones are read
+    function emptySettings() {
+      settings = null;
+      byId('settings-rows').replaceChildren();
+      say('settings-times', '');
+      say('settings-warning', '');
+      byId('settings-value-box').hidden = true;
+      for (const from of ['newest', 'earlier', 'before']) byId('settings-whole-' + from).disabled = true;
+    }
+    function drawSettingsRows() {
+      if (!settings) return;
+      const {answer, name} = settings, whose = name || 'the shared file';
       const kitOnly = byId('settings-kit').checked;
       const rows = (answer.rows || []).filter(row => !kitOnly || addonOf(row.name));
       rows.sort((a, b) => addonOf(a.name).localeCompare(addonOf(b.name)) || a.name.localeCompare(b.name));
       const restoreButton = (row, from) => row[from] === 'changed' || row[from] === 'absent'
         ? el('button', {type: 'button', textContent: 'Put back', onclick: () => {
-          if (window.confirm(`Replace ${row.name} in ${whoName()} with ${FROM_NAMES[from]}? A copy of the file is kept first.`)) {
-            change('settings-status', {type: 'backup-restore-settings', character: settingsCharacter || undefined, variable: row.name, from}, () => `Put ${row.name} back from ${FROM_NAMES[from]}. Log in to see it.`);
+          if (window.confirm(`Replace ${row.name} in ${whose} with ${FROM_NAMES[from]}? A copy of the file is kept first.`)) {
+            change('settings-status', {type: 'backup-restore-settings', character: name || undefined, variable: row.name, from}, () => `Put ${row.name} back from ${FROM_NAMES[from]}. Log in to see it.`);
           }
         }}) : null;
       byId('settings-rows').replaceChildren(...rows.map(row => el('tr', {},
@@ -558,6 +664,7 @@ const GBBackups = (() => {
       byId('settings-whole-before').disabled = !answer.before;
     }
     async function showValue(variable, from) {
+      const number = ++valueAsks;
       say('settings-value-title', variable);
       byId('settings-value-box').hidden = false;
       byId('settings-value-box').dataset.variable = variable;
@@ -566,57 +673,58 @@ const GBBackups = (() => {
       say('settings-auras', '');
       try {
         const answer = await send({type: 'backup-value', character: settingsCharacter || undefined, variable, from});
+        if (number !== valueAsks) return;
         const text = answer.text ?? 'This copy doesn’t have it.';
         say('settings-value', text + (answer.more ? '\n… The rest is too long to show here.' : ''));
         const auras = variable === 'RWA_DB' ? auraNames(text) : [];
         if (auras.length) say('settings-auras', `${auras.length} auras: ${auras.join(', ')}`);
-      } catch (error) { say('settings-value', String(error.message || error)); }
+      } catch (error) { if (number === valueAsks) complain('settings-value', error); }
     }
     async function drawSettings() {
       say('settings-status', 'Reading…');
+      readingSettings = true;
       try {
         if (!overview) await refresh();
         fillCharacterPick();
-        await drawSettingsRows();
-        say('settings-status', `Backups are in ${overview.folder}`);
-      } catch (error) { complain('settings-status', error); }
+        await readSettings();
+        shownSettings = true;
+        say('settings-status', backupsAreIn());
+      } catch (error) { complain('settings-status', error); } finally { readingSettings = false; }
     }
     function restoreWhole(from) {
-      if (window.confirm(`Replace all of ${whoName()} with ${FROM_NAMES[from]}? A copy of the file is kept first.`)) {
-        change('settings-status', {type: 'backup-restore-settings', character: settingsCharacter || undefined, from}, () => `Put ${whoName()} back from ${FROM_NAMES[from]}. Log in to see it.`);
+      if (!settings) return;
+      const {name} = settings, whose = name || 'the shared file';
+      if (window.confirm(`Replace all of ${whose} with ${FROM_NAMES[from]}? A copy of the file is kept first.`)) {
+        change('settings-status', {type: 'backup-restore-settings', character: name || undefined, from}, () => `Put ${whose} back from ${FROM_NAMES[from]}. Log in to see it.`);
       }
     }
 
     byId('macro-search').addEventListener('input', drawLibrary);
     byId('macro-selected').addEventListener('change', drawLibrary);
     byId('macro-deleted').addEventListener('change', drawLibrary);
-    byId('macro-refresh').addEventListener('click', async () => {
-      say('macro-status', 'Reading the save files\u2026');
-      try { await afterChange(); say('macro-status', ''); } catch (error) { complain('macro-status', error); }
-    });
+    byId('macro-refresh').addEventListener('click', () => lookAgain('macro-status'));
     byId('macro-new').addEventListener('click', () => openEditor({}));
     byId('macro-character').addEventListener('change', () => setCharacter(byId('macro-character').value));
     byId('macro-compare').addEventListener('change', async () => {
-      const from = byId('macro-compare').value;
-      if (!from) { compare = null; drawWindow(); return; }
-      try {
-        const answer = await send({type: 'backup-macros', character, from});
-        compare = {from, macros: answer.macros || [], time: answer.time};
-        drawWindow();
-      } catch (error) { complain('macro-status', error); }
+      const from = byId('macro-compare').value, number = ++compareAsks;
+      let answer = null;
+      try { if (from) answer = await send({type: 'backup-macros', character, from}); } catch (error) { if (number === compareAsks) complain('macro-status', error); }
+      if (number !== compareAsks) return;
+      compare = answer && {from, macros: answer.macros || []};
+      drawWindow();
     });
     byId('macro-restore-all').addEventListener('click', () => {
       if (!compare) return;
-      const from = compare.from;
-      if (window.confirm(`Replace all the macros of ${character} with ${FROM_NAMES[from]}? A copy of the file is kept first.`)) {
-        change('macro-status', {type: 'backup-restore-macros', character, slot: -1, from}, () => `Put the macros of ${character} back from ${FROM_NAMES[from]}.`);
+      const from = compare.from, name = character;
+      if (window.confirm(`Replace all the macros of ${name} with ${FROM_NAMES[from]}? A copy of the file is kept first.`)) {
+        change('macro-status', {type: 'backup-restore-macros', character: name, slot: -1, from}, () => `Put the macros of ${name} back from ${FROM_NAMES[from]}.`);
       }
     });
-    byId('macro-slot-edit').addEventListener('click', () => openEditor({slot}));
+    byId('macro-slot-edit').addEventListener('click', () => openEditor({slot, name: character}));
     byId('macro-slot-clear').addEventListener('click', () => {
-      const macro = slotMacro(slot);
-      if (macro && window.confirm(`Delete macro ${slot + 1} (${macroTitle(macro)}) of ${character}? The library keeps its copy, and a copy of the file is kept first.`)) {
-        change('macro-status', {type: 'backup-macro-set', characters: [character], slot, icon: -1, name: '', text: ''}, () => `Deleted macro ${slot + 1} of ${character}.`);
+      const macro = slotMacro(slot), index = slot, name = character;
+      if (macro && window.confirm(`Delete macro ${index + 1} (${macroTitle(macro)}) of ${name}? The library keeps its copy, and a copy of the file is kept first.`)) {
+        change('macro-status', {type: 'backup-macro-set', characters: [name], slot: index, icon: -1, name: '', text: ''}, () => `Deleted macro ${index + 1} of ${name}.`);
       }
     });
     byId('macro-slot-put').addEventListener('click', () => {
@@ -673,24 +781,26 @@ const GBBackups = (() => {
     });
     byId('settings-who').addEventListener('change', () => {
       settingsCharacter = byId('settings-who').value;
-      byId('settings-value-box').hidden = true;
-      drawSettingsRows().catch(error => complain('settings-status', error));
+      emptySettings();
+      drawSettings();
     });
-    byId('settings-kit').addEventListener('change', () => drawSettingsRows().catch(error => complain('settings-status', error)));
+    byId('settings-kit').addEventListener('change', drawSettingsRows);
+    byId('settings-refresh').addEventListener('click', () => lookAgain('settings-status'));
     byId('settings-value-from').addEventListener('change', () => showValue(byId('settings-value-box').dataset.variable, byId('settings-value-from').value));
     for (const from of ['newest', 'earlier', 'before']) byId('settings-whole-' + from).addEventListener('click', () => restoreWhole(from));
 
-    let drawnMacros = false;
     return {
       auraNames,
+      // Read once, and drawn again whenever the page comes up: the selection or the chosen servers may be others by then
       async showMacros() {
-        if (drawnMacros) return;
-        drawnMacros = true;
-        say('macro-status', 'Reading the save files\u2026');
-        try { await refresh(); afterLoad(); drawMacros(); say('macro-status', overview.libraryError || ''); } catch (error) { drawnMacros = false; complain('macro-status', error); }
+        if (shownMacros) { drawMacros(); return; }
+        if (readingMacros) return;
+        readingMacros = true;
+        say('macro-status', 'Reading the save files…');
+        try { await refresh(); afterLoad(); shownMacros = true; drawMacros(); say('macro-status', ''); } catch (error) { complain('macro-status', error); } finally { readingMacros = false; }
       },
-      redrawMacros: drawMacros,
-      showSettings() { if (!byId('settings-rows').childElementCount) drawSettings(); },
+      redrawMacros() { if (shownMacros) drawMacros(); },
+      showSettings() { if (!shownSettings && !readingSettings) drawSettings(); },
     };
   }
   return {create, auraNames, addonOf};

@@ -6,9 +6,9 @@
 -- or the native shop window was shown with that link, since 00:00 German time (Europe/Berlin).
 -- It does not confirm a Collect click or reward collection. /zshop unmark clears it.
 --
--- Saved: ZShop_Char (this character) = { claimed = <os.time()>, x, y, show, lock };
--- ZShop_Settings (shared file) holds x, y, show, lock too, as the default for new characters,
--- because many players keep the shared save file read-only.
+-- Saved: ZShop_Char (this character) = { claimed = <os.time()>, owner, x, y, position, show, lock };
+-- ZShop_Settings (shared file) holds x, y, position, show, lock too, as the default for new characters,
+-- because many players keep the shared save file read-only. Both hold how the shop opens (ChooseBrowser).
 
 local me = ZShop
 me.Button = me.Button or {}
@@ -76,6 +76,8 @@ end
 
 -- Some clients do not expose os.time. The Global Bank helper writes UTC seconds
 -- every 30 seconds; trust it only after observing a new heartbeat in this session.
+-- Read twice in that time at most: it's a file, and the game may be in a fight.
+B.READ_EVERY = 15
 local beatPath = "Interface/GlobalBankHelper/GlobalBankHelperBeat.lua"
 local lastBeat, anchorBeat, anchorTick, lastRead, lastTick
 local function helperNow()
@@ -89,7 +91,7 @@ local function helperNow()
     lastBeat, anchorBeat, anchorTick, lastRead = nil, nil, nil, nil
   end
   lastTick = tick
-  if not lastRead or tick - lastRead >= 5 then
+  if not lastRead or tick - lastRead >= B.READ_EVERY then
     lastRead = tick
     GlobalBank_HelperBeat = nil
     local readOK = pcall(dofile, beatPath)
@@ -128,12 +130,15 @@ function B.Now()
   return now
 end
 
--- Epoch seconds of the last and the next 00:00 in Germany
+-- Epoch seconds of the last and the next 00:00 in Germany. Each has its own offset: the day of a clock change starts
+-- with the old one and lasts 23 or 25 hours.
 function B.ResetTimes(utc)
-  local offset = B.BerlinOffset(utc)
-  local midnight = math.floor((utc + offset) / 86400) * 86400 - offset
-  local nextOne = midnight + 86400
-  return midnight, nextOne - (B.BerlinOffset(nextOne) - offset) -- day of a clock change: 23 or 25 hours
+  local day = math.floor((utc + B.BerlinOffset(utc)) / 86400)
+  local function midnight(d)
+    local winter = d * 86400 - 3600
+    return winter + 3600 - B.BerlinOffset(winter)
+  end
+  return midnight(day), midnight(day + 1)
 end
 
 ---------------------------------------------------------------------------
@@ -180,6 +185,23 @@ function B.Set(key, value)
   shared()[key] = value
 end
 
+-- How the shop opens is one choice for every character, so here the shared file's comes first. A character's own counts
+-- where that file is read-only. file: what config.lua says; once that changes, it counts again.
+function B.ChooseBrowser(value, file)
+  for _, saved in ipairs({ shared(), char() }) do
+    saved.browser, saved.browserFile = value, file
+  end
+end
+
+function B.ChosenBrowser(file)
+  for _, saved in ipairs({ shared(), char() }) do
+    if saved.browser ~= nil and saved.browserFile == file then
+      return saved.browser
+    end
+  end
+  return nil
+end
+
 -- "claimed", "open" or "level" (not level 100 yet)
 function B.State()
   local ok = me.CanDaily()
@@ -193,16 +215,43 @@ function B.State()
   return "open"
 end
 
+-- Daily pages opened while nothing told the time yet, by character: GetTime() then. The first click after Windows
+-- started is one, when it's the page that opens Chrome, whose extension brings the time.
+B.opened = B.opened or {}
+
+local function seconds()
+  local ok, value = pcall(GetTime)
+  return ok and tonumber(value) or nil
+end
+
 function B.MarkClaimed()
-  local now = B.Now()
-  if now and me.CanDaily() then
-    char().claimed = now
+  if me.CanDaily() then
+    local save, now = char(), B.Now()
+    save.claimed = now or save.claimed
+    if save.owner then
+      B.opened[save.owner] = not now and seconds() or nil
+    end
   end
   B.Refresh()
 end
 
+-- The mark for a page opened before the time was known
+function B.MarkLate()
+  local save = char()
+  local at = save.owner and B.opened[save.owner]
+  local now = at and B.Now()
+  if now then
+    B.opened[save.owner] = nil
+    save.claimed = now - math.max(0, (seconds() or at) - at)
+  end
+end
+
 function B.Unmark()
-  char().claimed = nil
+  local save = char()
+  save.claimed = nil
+  if save.owner then
+    B.opened[save.owner] = nil
+  end
   me.Print("daily reward mark removed for this character.")
   B.Refresh()
 end
@@ -320,15 +369,17 @@ function B.SavePlace(button)
 end
 
 function B.Refresh()
+  me.UpdateWindow() -- also when the button goes: its tick box
   local button = _G["ZShopDailyButton"]
   if not button then
     return
   end
+  local state = B.State()
+  B.lastState = state
   if not B.Get("show") or not me.IsOn() then
     button:Hide()
     return
   end
-  local state = B.State()
   local icon = _G["ZShopDailyButtonIcon"]
   if icon then
     icon:SetTexture(state == "claimed" and B.ICON_DONE or state == "level" and B.ICON_LOCKED or B.ICON)
@@ -337,8 +388,12 @@ function B.Refresh()
     pcall(button:GetHighlightTexture().SetTexture, button:GetHighlightTexture(), me.BASE_PATH .. "gfx/daily_hl.tga")
   end
   button:Show()
-  me.UpdateWindow()
+  if B.over then
+    B.OnEnter(button) -- its tooltip says the new state
+  end
 end
+
+B.over = nil -- true while the mouse is on the button, false once it left
 
 function B.OnLoad(button)
   B.Place()
@@ -374,7 +429,8 @@ function B.OnMouseUp(button, key)
       B.SavePlace(button)
     end
   end
-  if not moved and not dragKey then
+  -- The client tells the button a press began on, wherever it ends: off the button, nothing happens.
+  if not moved and not dragKey and B.over ~= false then
     me.Open("daily")
   end
 end
@@ -384,15 +440,18 @@ local function hm(seconds)
   return math.floor(seconds / 3600) .. " h " .. math.floor(seconds % 3600 / 60) .. " min"
 end
 
+-- Lines short enough for the window (test_zshop_window.py measures them)
 function B.StatusText()
   local state = B.State()
   local now = B.Now()
   local text
   if state == "level" then
     local _, level = me.CanDaily()
-    text = "|cff9ea8baNeeds level " .. me.DAILY_LEVEL .. " (this character " .. tostring(level) .. ")|r"
+    text = "|cff9ea8baNeeds level " .. me.DAILY_LEVEL .. " (this character " .. (level or "?") .. ")|r"
   elseif state == "claimed" then
     text = "|cff40ff40Daily page opened today on this character|r"
+  elseif B.opened[char().owner or ""] then
+    text = "|cffffd100Daily page opened; the mark waits for a clock|r"
   else
     text = "|cffffd100Daily page not marked as opened today|r"
   end
@@ -400,12 +459,13 @@ function B.StatusText()
     local _, nextReset = B.ResetTimes(now)
     text = text .. "\n|cff9ea8baResets in " .. hm(nextReset - now) .. " (00:00 German time)|r"
   else
-    text = text .. "\n|cffff6060No clock yet: start the Global Bank helper and wait up to a minute.|r"
+    text = text .. "\n|cffff6060No clock yet: Global Bank's Chrome extension|r\n|cffff6060or its helper brings the time.|r"
   end
   return text
 end
 
 function B.OnEnter(button)
+  B.over = true
   if not GameTooltip then
     return
   end
@@ -422,6 +482,7 @@ function B.OnEnter(button)
 end
 
 function B.OnLeave()
+  B.over = false
   if GameTooltip then
     GameTooltip:Hide()
   end
@@ -437,7 +498,7 @@ function B.SetLocked(value)
   B.Set("lock", value and true or false)
 end
 
--- Every 30 seconds: the icon changes at the reset or when the character reaches level 100.
+-- Every 15 seconds: the icon changes at the reset, when the character reaches level 100 or when the time becomes known.
 B.tick = 0
 function B.OnUpdate(elapsed)
   B.positionTick = (B.positionTick or 0) + (tonumber(elapsed) or 0)
@@ -465,19 +526,15 @@ function B.OnUpdate(elapsed)
       end
     end
   end
-  -- Sample the helper clock even while the daily button is hidden or below level.
-  B.clockTick = (B.clockTick or 0) + (tonumber(elapsed) or 0)
-  if B.clockTick >= 5 then
-    B.clockTick = 0
-    B.Now()
-  end
   B.tick = B.tick + (tonumber(elapsed) or 0)
-  if B.tick >= 30 then
+  if B.tick >= B.READ_EVERY then
     B.tick = 0
-    local state = B.State()
-    if state ~= B.lastState then
-      B.lastState = state
+    B.Now() -- also while the button is hidden or below level: the helper's clock counts once it's seen moving
+    B.MarkLate()
+    if B.State() ~= B.lastState then
       B.Refresh()
+    else
+      me.UpdateWindow()
     end
   end
 end

@@ -8,10 +8,13 @@ import re
 import shutil
 import struct
 import subprocess
+import threading
 import time
 import unittest
 import uuid
 import zlib
+
+from node_script import to_the_end
 
 ROOT = Path(__file__).resolve().parents[1]
 EXTENSION = ROOT / 'Interface/AddOns/CherrysKit/GlobalBank/Helper/ChromeExtension'
@@ -24,7 +27,7 @@ SHELL = shutil.which('powershell') or shutil.which('pwsh')
 class PopupTests(unittest.TestCase):
     def run_js(self, source, zone='Europe/Helsinki'):
         env = dict(os.environ, TZ=zone)
-        result = subprocess.run([NODE, '-e', source, str(EXTENSION)], capture_output=True,
+        result = subprocess.run([NODE, '-e', to_the_end(source), str(EXTENSION)], capture_output=True,
                                 text=True, env=env, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
@@ -107,8 +110,10 @@ const flush = async () => { for (let i = 0; i < 12; i++) await new Promise(resol
         host = (folder / 'GlobalBank-NativeHost.ps1').read_text(encoding='utf-8')
         version = int(re.search(r'\$BridgeVersion = (\d+)', host).group(1))
         self.assertIn('if ($value -is [hashtable]) { $value.bridge = $BridgeVersion }', host)
-        self.assertIn(f'const BRIDGE_VERSION = {version};', (folder / 'ChromeExtension/popup.js').read_text(encoding='utf-8'))
-        self.assertIn(f'(Number(info.bridge) || 0) < {version}', (folder / 'ChromeExtension/control.js').read_text(encoding='utf-8-sig'))
+        # The version the popup and the page can't do without. Newer helper files may know more than that.
+        needed = int(re.search(r'const BRIDGE_VERSION = (\d+);', (folder / 'ChromeExtension/popup.js').read_text(encoding='utf-8')).group(1))
+        self.assertLessEqual(needed, version)
+        self.assertIn(f'(Number(info.bridge) || 0) < {needed}', (folder / 'ChromeExtension/control.js').read_text(encoding='utf-8-sig'))
         self.assertIn('id="get-kit"', (folder / 'ChromeExtension/popup.html').read_text(encoding='utf-8'))
         # An id rule beats .hint[hidden], so the link's own display rule must leave a hidden link hidden.
         self.assertIn('#get-kit:not([hidden]) {', (folder / 'ChromeExtension/popup.html').read_text(encoding='utf-8'))
@@ -226,7 +231,7 @@ async function change(state, autoHelper) {
     chrome:{storage:{local:{get:async key => (typeof key === 'string' ? {[key]: stored[key]} : Object.assign({}, stored)),
       set:async values => Object.assign(stored, values)}},
       runtime:{sendMessage:async message => { sent.push(message); return {ok:true,lastCollected:null,...state}; }}},
-    setTimeout:() => 0, clearTimeout:() => {}, console});
+    setTimeout:(run, ms) => { if (ms === 3000) setImmediate(run); return 0; }, clearTimeout:() => {}, console});
   vm.runInContext(source, context);
   await flush();
   assert.equal(elements['auto-helper'].checked, autoHelper);   // Restored from storage.
@@ -999,20 +1004,23 @@ assert.equal(result.errorKind, 'native-error');
     def test_only_the_local_page_can_ask_for_bank_data_icons_and_commands(self):
         self.run_js(r'''
 const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm'), path = require('node:path');
-let listener; const sent = [];
+let listener; const sent = [], posted = [];
 const runtime = {id:'test',getURL:file => 'chrome-extension://test/' + file,
   onMessage:{addListener:fn => { listener = fn; }}, onStartup:{addListener() {}}, onInstalled:{addListener() {}},
+  connectNative:() => ({postMessage:message => posted.push(message.type), disconnect() {}, onMessage:{addListener() {}}, onDisconnect:{addListener() {}}}),
   sendNativeMessage:(host,message,reply) => { sent.push(message.type); reply({ok:true}); }};
 vm.runInNewContext(fs.readFileSync(path.join(process.argv[1], 'background.js'), 'utf8'), {chrome:{runtime},URL,setTimeout:() => 0,clearTimeout() {}});
 const page = {id:'test',url:runtime.getURL('control.html')};
 const ask = (message, sender = page) => listener(message, sender, () => {});
+// What comes in parts goes over a port, the rest is one message of its own.
 assert.equal(ask({type:'bank-data'}), true);
 assert.equal(ask({type:'bank-icons',names:['interface/icons/x']}), true);
+assert.equal(ask({type:'gf-load'}), true);
+assert.equal(ask({type:'backup-overview'}), true);
 assert.equal(ask({type:'bank-command',command:'list gold'}), true);
-assert.deepEqual(sent, ['bank-data', 'bank-icons', 'bank-command']);
+assert.deepEqual(posted.splice(0), ['bank-data', 'bank-icons', 'gf-load', 'backup-overview']);
+assert.deepEqual(sent, ['bank-command']);
 // The Terminal view goes over its own port, and only from this page, with only well-formed requests.
-const posted = [];
-runtime.connectNative = host => ({postMessage:message => posted.push(message.type), disconnect() {}, onMessage:{addListener() {}}, onDisconnect:{addListener() {}}});
 assert.equal(ask({type:'terminal-feed',session:null,after:0,max:5}), true);
 assert.equal(ask({type:'terminal-catalogue'}), true);
 assert.equal(ask({type:'terminal-command',requestId:'page-0001',command:'status'}), true);
@@ -1030,7 +1038,7 @@ const popup = {id:'test',url:runtime.getURL('popup.html')};
 for (const type of ['helper-auto-start', 'helper-auto-stop', 'helper-stop']) { assert.equal(ask({type}, popup), true); assert.equal(sent.pop(), type); }
 assert.equal(ask({type:'helper-info'}, popup), undefined);
 for (const sender of others) {
-  ask({type:'bank-data'}, sender);
+  for (const type of ['bank-data', 'gf-load', 'backup-overview']) ask({type}, sender);
   if (sender !== others[0]) {
     ask({type:'helper-auto-stop'}, sender);
     ask({type:'helper-auto-start'}, sender);
@@ -1045,7 +1053,88 @@ ask({type:'bank-command',command:5});
 ask({type:'bank-icons',names:[]});
 ask({type:'bank-icons',names:Array(26).fill('x')});
 ask({type:'bank-icons',names:[5]});
-assert.equal(sent.length, 3);
+assert.deepEqual(sent, ['bank-command']);
+assert.equal(posted.length, 4);
+''')
+
+    def test_a_file_in_parts_needs_one_connection(self):
+        self.run_js(r'''
+const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm'), path = require('node:path');
+const ports = [], timers = new Map(); let listener, timer = 0;
+const runtime = {id:'test',lastError:null,getURL:file => 'chrome-extension://test/' + file,
+  onMessage:{addListener:fn => { listener = fn; }}, onStartup:{addListener() {}}, onInstalled:{addListener() {}}, sendNativeMessage() {},
+  connectNative:() => { const port = {posted:[], closed:false, postMessage(message) { this.posted.push(message); }, disconnect() { this.closed = true; },
+    onMessage:{addListener:fn => { port.answer = fn; }}, onDisconnect:{addListener:fn => { port.gone = fn; }}}; ports.push(port); return port; }};
+vm.runInNewContext(fs.readFileSync(path.join(process.argv[1], 'background.js'), 'utf8'), {chrome:{runtime},URL,
+  setTimeout:(fn, ms) => { timers.set(++timer, {fn, ms}); return timer; }, clearTimeout:id => { timers.delete(id); }});
+const plain = value => JSON.parse(JSON.stringify(value));
+const ask = (message, tab = 1) => { const got = {answers:[]}; assert.equal(listener(message, {id:'test',url:runtime.getURL('control.html'),tab:{id:tab}}, answer => got.answers.push(plain(answer))), true); return got; };
+const part = (offset, load, tab) => ask({type:'bank-data',offset,load}, tab);
+
+// Three parts of ten letters: one connection, which ends with the last part
+const first = part(0, 1);
+assert.deepEqual(ports.map(port => plain(port.posted)), [[{type:'bank-data',offset:0}]]);
+ports[0].answer({ok:true,json:'abcd',total:10,bridge:7});
+assert.deepEqual(first.answers, [{ok:true,json:'abcd',total:10,bridge:7}]);
+assert.equal(ports[0].closed, false);
+part(4, 1); ports[0].answer({ok:true,json:'efgh',total:10,bridge:7});
+const last = part(8, 1); ports[0].answer({ok:true,json:'ij',total:10,bridge:7});
+assert.equal(last.answers[0].json, 'ij');
+assert.deepEqual([ports.length, ports[0].posted.length, ports[0].closed, timers.size], [1, 3, true, 0]);
+
+// Another load, another tab and another file each have their own; the same load goes on with its own
+part(0, 2); part(0, 2, 5); ask({type:'gf-load',offset:0,load:2}); ask({type:'backup-overview',offset:0,load:2});
+assert.equal(ports.length, 5);
+ports[1].answer({ok:true,json:'abcd',total:10,bridge:7});
+part(4, 2);
+assert.deepEqual([ports.length, ports[1].posted.length], [5, 2]);
+
+// A host that stops on the way is reported, and the next question gets a new one
+const lost = part(8, 2);
+runtime.lastError = {message:'Native host has exited.'}; ports[1].gone(); runtime.lastError = null;
+assert.deepEqual(lost.answers, [{ok:false,error:'Native host has exited.'}]);
+part(0, 2);
+assert.equal(ports.length, 6);
+// An answer that is an error ends the connection too; a file that isn't there is one short answer
+const refused = part(4, 2); ports[5].answer({ok:true,json:'abcd',total:10,bridge:7}); ports[5].answer({ok:false,error:'The file changed. Try again.',bridge:7});
+assert.deepEqual(refused.answers, [{ok:false,error:'The file changed. Try again.'}]);
+assert.equal(ports[5].closed, true);
+part(0, 3); ports[6].answer({ok:true,json:null,total:0,bridge:7});
+assert.equal(ports[6].closed, true);
+
+// Helper files from before bridge 7 end after one answer, so each part has a connection of its own
+const old = part(0, 4); ports[7].answer({ok:true,json:'abcd',total:10,bridge:6});
+assert.equal(old.answers[0].json, 'abcd');
+assert.equal(ports[7].closed, true);
+part(4, 4);
+assert.deepEqual([ports.length, plain(ports[8].posted)], [9, [{type:'bank-data',offset:4}]]);
+
+// Two loads of one file at a time: each keeps to its own version of it
+part(0, 5); part(0, 6);
+assert.equal(ports.length, 11);
+ports[9].answer({ok:true,json:'abcd',total:4,bridge:7}); ports[10].answer({ok:true,json:'efgh',total:4,bridge:7});
+ports.splice(9);
+
+// Icons, some at a time, until the page says which are the last; a page that doesn't say has one question each
+const names = ['interface/icons/x'], icons = {ok:true,icons:{},later:[],bridge:7};
+ask({type:'bank-icons',names,load:1,last:false}); ports[9].answer(icons);
+assert.equal(ports[9].closed, false);
+ask({type:'bank-icons',names,load:1,last:true}); ports[9].answer(icons);
+assert.deepEqual([ports.length, ports[9].closed], [10, true]);
+ask({type:'bank-icons',names}); ports[10].answer(icons);
+assert.equal(ports[10].closed, true);
+
+// A load that nobody goes on with lets go of its host after ten seconds, but not while an answer is due
+ask({type:'bank-icons',names,load:2,last:false});
+const wait = () => { const [id, {fn, ms}] = [...timers].pop(); timers.delete(id); assert.equal(ms, 10000); fn(); };
+wait();
+assert.equal(ports[11].closed, false);
+ports[11].answer(icons);
+wait();
+assert.equal(ports[11].closed, true);
+// Nobody asks for the rest after an error
+ask({type:'bank-icons',names,load:3,last:false}); ports[12].answer({ok:false,error:'The game\'s interface.fdb was not found.',bridge:7});
+assert.equal(ports[12].closed, true);
 ''')
 
     def test_background_stamps_the_clock_when_chrome_starts_or_the_extension_loads(self):
@@ -1626,6 +1715,39 @@ const geared = bank.statEffects([{stats: ['Keeper'], stone: false, tip: [['', 'S
 assert.deepEqual([...geared.effects.get('Keeper')], ['+442 Stamina']);
 """)
 
+    def test_sent_mail_without_a_time_went_before_the_next_one(self):
+        # The game doesn't always know the time, so the addon keeps such mail with 0
+        self.run_js(r"""
+const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm'), path = require('node:path');
+const context = vm.createContext({console, Intl});
+for (const [file, name] of [['roster.js', 'GBRoster'], ['mail.js', 'GBMail']]) vm.runInContext(fs.readFileSync(path.join(process.argv[1], file), 'utf8') + `;this.${name} = ${name};`, context);
+const now = 1800000000, read = now - 3600, two = value => String(value).padStart(2, '0');
+const stamp = time => { const at = new Date(time * 1000); return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}`; };
+const mail = (subject, at) => ({at, to: 'Bank', subject, gold: 10, diamonds: 0, cod: 0, items: ''});
+// The mails Bank waits for that Alt sent, with when each runs out, when Alt was saved then
+function waiting(saved, ...sent) {
+  const people = [{name: 'Bank', server: 'Aynara', mail: {read, inbox: [], sent: []}}, {name: 'Alt', server: 'Aynara', saved, mail: {read: 0, inbox: null, sent}}];
+  context.GBRoster.prepare(people, null, null);
+  const box = context.GBMail.mailboxes(people, now).get(people[0].key);
+  assert.equal(box.gold, box.waiting.length * 10);
+  return box.waiting.map(item => item.subject + ':' + item.expires).join(' ');
+}
+const month = 30 * 86400;
+// Before one that went before the mailbox was open: it was in there. After it, only the save says when it went at the latest
+assert.equal(waiting(stamp(now - 600), mail('A', 0), mail('B', read - 60), mail('C', 0), mail('D', read + 60), mail('E', 0)), `D:${read + 60 + month} C:0 E:0`);
+assert.equal(waiting(stamp(read - 600), mail('A', 0), mail('B', 0)), '');
+assert.equal(waiting(stamp(now - 600), mail('A', 0)), 'A:0');
+// Two that know no time, and a sender whose save has none either
+assert.equal(waiting('', mail('A', 0), mail('B', 0)), 'A:0 B:0');
+assert.equal(waiting(undefined, mail('A', 0), mail('B', read - 1)), '');
+// Sent back after 30 days, and that long ago at least
+const people = [{name: 'Bank', server: 'Aynara', mail: null}, {name: 'Alt', server: 'Aynara', saved: stamp(now - month - 600), mail: {read: 0, inbox: null, sent: [mail('A', 0)]}}];
+context.GBRoster.prepare(people, null, null);
+assert.equal(context.GBMail.mailboxes(people, now).get(people[0].key).count, 0);
+people[1].saved = stamp(now - month + 600);
+assert.equal(context.GBMail.mailboxes(people, now).get(people[0].key).count, 1);
+""")
+
     def test_mailboxes_sent_mail_and_the_gold_overview_regions(self):
         self.run_js(r"""
 const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm'), path = require('node:path');
@@ -1667,6 +1789,10 @@ const sent = mail.sentLog(people);
 assert.deepEqual([...sent.map(m => m.subject)], ['Away', 'Since', 'Before', 'Too old']);
 assert.equal(sent[1].toKey, people[0].key);
 assert.equal(sent[0].toKey, '');
+// Only as many as are asked for, the newest, and all there is about each
+assert.deepEqual(JSON.parse(JSON.stringify(mail.sentLog(people, 2))), JSON.parse(JSON.stringify(sent.slice(0, 2))));
+assert.deepEqual({...sent[1], list: sent[1].list.length}, {at: now - 60, from: 'Alt', fromKey: people[1].key, to: 'bank', toKey: people[0].key, subject: 'Since', gold: 250000, diamonds: 0, cod: 0,
+  items: 'Herb x3', list: 1, send: '', order: 1});
 // Sends: the mails that went together. A send number says so; older mail goes by name and time.
 const sender = {name: 'Mass', server: 'Aynara', mail: {read: 0, inbox: null, sent: [
   {at: 0, to: 'Zuu', subject: 'Mana Stone Tier 6', gold: 0, diamonds: 0, cod: 0, items: 'Mana Stone Tier 6'},
@@ -1914,6 +2040,25 @@ class NativeStatusTests(unittest.TestCase):
         length = struct.unpack('<I', result.stdout[:4])[0]
         return json.loads(result.stdout[4:4 + length])
 
+    def line(self):
+        # One local host that stays for more questions, as on a port Chrome keeps open
+        host = subprocess.Popen([SHELL, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', str(self.host)],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        late = threading.Timer(60, host.kill)
+        late.start()
+        self.addCleanup(host.stdout.close)
+        self.addCleanup(host.wait)
+        self.addCleanup(host.kill)
+        self.addCleanup(late.cancel)
+
+        def ask(message):
+            payload = json.dumps(message).encode()
+            host.stdin.write(struct.pack('<I', len(payload)) + payload)
+            host.stdin.flush()
+            length = struct.unpack('<I', host.stdout.read(4))[0]
+            return json.loads(host.stdout.read(length))
+        return host, ask
+
     def records(self, records):
         (self.data / 'DailyRewards.json').write_text(json.dumps({'schemaVersion':1,'records':records}))
 
@@ -1957,10 +2102,94 @@ class NativeStatusTests(unittest.TestCase):
         self.assertEqual(base64.b64decode(response['icons']['/interface/Icons/A']), head + plain)
         self.assertEqual(base64.b64decode(response['icons']['interface/icons/raw']), head + plain)
 
+    def test_a_picture_too_big_for_any_message_is_left_out(self):
+        head = struct.pack('<IIII', 4, 400, 400, 1)
+        small = struct.pack('<IIII', 4, 1, 1, 1)
+        big = bytes(400 * 400 * 4)
+        self.fdb([('interface\\icons\\big.dds', 3, head, zlib.compress(big)), ('interface\\icons\\a.dds', 0, small, bytes(4))])
+        response = self.send({'type':'bank-icons','names':['interface/icons/big', 'interface/icons/a']})
+        self.assertEqual((response['ok'], set(response['icons']), response['later']), (True, {'interface/icons/a'}, []))
+
+    def test_an_accounts_file_that_cannot_be_deleted_says_so(self):
+        accounts = self.data / 'GameforgeAccounts.json'
+        accounts.write_text('{}')
+        self.assertTrue(self.send({'type':'gf-delete'})['ok'])
+        self.assertFalse(accounts.exists())
+        # There's none to delete
+        self.assertTrue(self.send({'type':'gf-delete'})['ok'])
+        # A folder by that name can't be deleted as a file, like one another program has open on Windows
+        accounts.mkdir()
+        (accounts / 'x').write_text('')
+        response = self.send({'type':'gf-delete'})
+        self.assertFalse(response['ok'])
+        self.assertTrue(response['error'])
+        self.assertTrue(accounts.exists())
+
     def test_bank_data_returns_the_character_file(self):
         self.assertIsNone(self.send({'type':'bank-data'})['json'])
         (self.data / 'GlobalBank.json').write_text(json.dumps({'characters':[{'name':'Fixture'}]}))
         self.assertEqual(json.loads(self.send({'type':'bank-data'})['json'])['characters'][0]['name'], 'Fixture')
+
+    def test_one_host_answers_for_every_part_of_a_file_and_keeps_to_one_version_of_it(self):
+        # In the game's letters and an emoji whose two halves lie on either side of the 300,000th character
+        text = 'ä' * 299999 + '\U0001f43e' + 'ö' * 400000
+        bank, accounts = self.data / 'GlobalBank.json', self.data / 'GameforgeAccounts.json'
+        bank.write_text(text, encoding='utf-8')
+        accounts.write_text('the accounts', encoding='utf-8')
+        host, ask = self.line()
+        first = ask({'type':'bank-data','offset':0})
+        self.assertEqual((first['json'], first['total'], first['bridge']), ('ä' * 299999, 700001, 7))
+        bank.write_text('a new version', encoding='utf-8')
+        os.utime(bank, (1800000000, 1800000000))
+        second = ask({'type':'bank-data','offset':299999})
+        self.assertEqual((second['json'], second['written']), ('\U0001f43e' + 'ö' * 299998, first['written']))
+        # A question that can't be answered only answers for itself
+        self.assertFalse(ask({'type':'bank-data','offset':700002})['ok'])
+        self.assertFalse(ask({'type':'helper-status'})['ok'])
+        self.assertEqual(ask({'type':'gf-load'})['json'], 'the accounts')
+        self.assertEqual(ask({'type':'bank-data','offset':599999})['json'], 'ö' * 100002)
+        self.assertEqual(ask({'type':'bank-data','offset':700001})['json'], '')
+        # A file written over with one just as long is told apart by when that was
+        renewed = ask({'type':'bank-data','offset':0})
+        self.assertNotEqual(renewed['written'], first['written'])
+        self.assertEqual(renewed, {'ok':True,'json':'a new version','total':13,'bridge':7,'written':renewed['written']})
+        self.assertEqual(ask({'type':'bank-data','offset':0}), renewed)
+        os.utime(bank, (1800000001, 1800000001))
+        self.assertNotIn(ask({'type':'bank-data','offset':0})['written'], (first['written'], renewed['written']))
+        bank.unlink()
+        self.assertEqual(ask({'type':'bank-data','offset':0}), {'ok':True,'json':None,'total':0,'bridge':7})
+        host.stdin.close()
+        self.assertEqual(host.wait(20), 0)
+        # An older extension has a host of its own for each part
+        accounts.write_text(text, encoding='utf-8')
+        self.assertEqual(self.send({'type':'gf-load','offset':599999})['json'], 'ö' * 100002)
+
+    def test_one_host_finds_icons_over_several_questions(self):
+        head = struct.pack('<IIII', 4, 1, 1, 1)
+        picture = lambda n: bytes([n, 20, 30, 40])
+        names = ['a', 'b', 'c', 'd']
+        self.fdb([('interface\\other\\x.dds', 0, head, picture(9))] +
+                 [(f'interface\\icons\\{name}.dds', n % 2 * 3, head, zlib.compress(picture(n)) if n % 2 else picture(n)) for n, name in enumerate(names)])
+        host, ask = self.line()
+        shown = lambda answer: {name: base64.b64decode(data)[16] for name, data in answer['icons'].items()}
+        # c lies behind a and b, so those were met on the way; then d, which nobody read yet
+        self.assertEqual(shown(ask({'type':'bank-icons','names':['interface/icons/c']})), {'interface/icons/c': 2})
+        # Neither is read twice, nor d before it's wanted: other names in the file from here on show that
+        file = self.root / 'fdb/interface.fdb'
+        names_now = file.read_bytes()
+        for old, new in ((b'icons\\a.dds', b'icons\\y.dds'), (b'icons\\d.dds', b'icons\\e.dds')):
+            self.assertEqual(names_now.count(old), 1)
+            names_now = names_now.replace(old, new)
+        with file.open('r+b') as same:
+            same.write(names_now)
+        self.assertEqual(shown(ask({'type':'bank-icons','names':['interface/icons/a']})), {'interface/icons/a': 0})
+        self.assertEqual(shown(ask({'type':'bank-icons','names':['interface/icons/e']})), {'interface/icons/e': 3})
+        # The game writes the same icon in capitals too: each way it was asked for gets its answer
+        self.assertEqual(shown(ask({'type':'bank-icons','names':['Interface/Icons/A', 'interface/icons/a', 'interface/icons/none', 'interface/icons/e', 'interface/icons/c']})),
+                         {'Interface/Icons/A': 0, 'interface/icons/a': 0, 'interface/icons/e': 3, 'interface/icons/c': 2})
+        self.assertEqual(shown(ask({'type':'bank-icons','names':['interface/icons/none', 'interface/icons/b', 'interface/other/x']})), {'interface/icons/b': 1})
+        host.stdin.close()
+        self.assertEqual(host.wait(20), 0)
 
     @unittest.skipUnless(shutil.which('powershell'), 'Windows PowerShell required: the helper is only for Windows')
     def test_commands_run_the_helper_as_plain_text(self):
@@ -2020,7 +2249,7 @@ class NativeStatusTests(unittest.TestCase):
         return self.data / 'GlobalBankExtensionBeat.txt'
 
     def test_clock_message_writes_only_the_time_for_addons(self):
-        self.assertEqual(self.send({'type':'clock'}), {'ok':True,'bridge':6})  # every answer says the bridge's version
+        self.assertEqual(self.send({'type':'clock'}), {'ok':True,'bridge':7})  # every answer says the bridge's version
         text = self.clock_file().read_text(encoding='ascii')
         match = re.fullmatch(r'return \{utc = (\d+), tick = (-?\d+), offset = (-?\d+)\}\s*', text)
         self.assertIsNotNone(match, text)
@@ -2043,12 +2272,36 @@ class NativeStatusTests(unittest.TestCase):
                       {'name':'Unknown','server':'Test','collectedAt':'2026-10-29T01:05:00'}])
         self.assertIsNone(self.send({'type':'helper-status'})['lastCollected'])
 
+    def characters(self, *characters):
+        # The helper's own file: name, server ('' when a snapshot doesn't say) and level
+        lines = []
+        for name, server, level in characters:
+            text = f'GB1~{name}~Mage~{level}~0~60~50~0~2026-12-01 10:00' + (f'`S~{server}' if server else '')
+            lines.append(f'  {{ saved = "2026-12-01 10:00", s = "{text}" }},')
+        (self.data / 'GlobalBankDatabase.lua').write_text('GlobalBank_Import = {\n  made = "2026-12-01 10:00",\n' + '\n'.join(lines) + '\n}\n', encoding='utf-8')
+
+    def kept(self):
+        records = json.loads((self.data / 'DailyRewards.json').read_text(encoding='utf-8-sig'))['records']
+        return [(record['name'], record['server'], record['day']) for record in records]
+
     def test_confirmed_record_still_persists_utc_time(self):
-        (self.data / 'GlobalBank.json').write_text(json.dumps({'characters':[{'name':'Fixture','level':100}]}))
+        self.characters(('Fixture', 'Test', 100))
         self.assertTrue(self.send({'type':'record','name':'Fixture','server':'Test','day':7})['ok'])
         record = self.send({'type':'helper-status'})['lastCollected']
         self.assertEqual(record['name'], 'Fixture')
         self.assertRegex(record['collectedAt'], r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$')
+
+    def test_a_reward_is_recorded_for_the_right_one_of_two_with_one_name(self):
+        self.characters(('Twin', 'Aynara (PvE)', 100), ('Twin', 'Idun', 40), ('Lone', '', 100), ('Small', 'Idun', 99))
+        self.records([{'name':'Twin','server':'Idun','day':3,'collectedAt':'2026-12-01T10:00:00Z'},
+                      {'name':'Twin','server':'Aynara','day':4,'collectedAt':'2026-12-02T10:00:00Z'}])
+        self.assertTrue(self.send({'type':'record','name':'Twin','server':'Aynara','day':7})['ok'])
+        self.assertEqual(self.kept(), [('Twin', 'Idun', 3), ('Twin', 'Aynara', 7)])  # only that server's older record is replaced
+        self.assertTrue(self.send({'type':'record','name':'Lone','server':'Idun','day':8})['ok'])  # its snapshot doesn't name a server
+        for name, server in (('Twin', 'Idun'), ('Small', 'Idun'), ('Nobody', 'Idun')):
+            with self.subTest(name=name, server=server):
+                self.assertFalse(self.send({'type':'record','name':name,'server':server,'day':9})['ok'])
+        self.assertEqual(self.kept(), [('Twin', 'Idun', 3), ('Twin', 'Aynara', 7), ('Lone', 'Idun', 8)])
 
 
 @unittest.skipUnless(SHELL, 'PowerShell required')

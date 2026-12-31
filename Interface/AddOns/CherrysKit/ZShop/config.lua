@@ -1,7 +1,8 @@
 -- ZShop settings. Save the file, then type /zshop config (or Reload UI).
 return {
     -- true = your web browser, false = the game's shop window,
-    -- "shift" = web browser while Shift is held, "copy" = copy the link instead of opening it
+    -- "shift" = web browser while Shift is held, "copy" = copy the link instead of opening it.
+    -- What you choose in the /zshop window counts instead, until you change this line.
     browser = true,
     -- page every item shop button press opens: "home", "daily" or "depot"
     link = "home",

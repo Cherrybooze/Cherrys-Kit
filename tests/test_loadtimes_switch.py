@@ -93,7 +93,7 @@ class LoadTimesSwitchTests(unittest.TestCase):
         self.switch("true")
         self.load()
         self.assertEqual(self.reads(), [GAME_DIR + "LoadTimes/Switch.txt", GAME_DIR + "LoadTimes/CherrysLoadTimes.lua"])
-        self.assertEqual(self.g.CherrysLoadTimes.version, "1.3.1")
+        self.assertEqual(self.g.CherrysLoadTimes.version, "1.3.2")
         self.assertTrue(self.lua.eval("CherrysKit_Load == CherrysLoadTimes"))
         self.assertIsNotNone(self.lua.eval("getmetatable(_G)"))
         self.lua.execute('CherrysKit_Load.Mark("hub"); someAddonGlobal = 1; CherrysKit_Load.Event("first", "VARIABLES_LOADED")')
@@ -109,6 +109,14 @@ class LoadTimesSwitchTests(unittest.TestCase):
         self.assertIsNone(self.lua.eval("getmetatable(_G)"))
         self.assertIsNone(self.g.CherrysLoadTimes)
         self.assertIsNone(self.g.CherrysKit_Load.version)
+
+    def test_a_loading_that_was_broken_off_leaves_no_watcher_behind(self):
+        # The game closed the world before VARIABLES_LOADED, and the next character logs in with the same globals
+        self.switch("true")
+        self.load()
+        self.load()
+        self.lua.execute('CherrysKit_Load.Event("first", "VARIABLES_LOADED")')
+        self.assertIsNone(self.lua.eval("getmetatable(_G)"))
 
     def test_a_missing_or_broken_switch_counts_as_off(self):
         (self.tmp / "LoadTimes/Switch.txt").unlink()

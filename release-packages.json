@@ -1,6 +1,6 @@
 {
   "kit_version": "0.11.120",
-  "hub_version": "0.4.35",
+  "hub_version": "0.4.36",
   "release_summary": "Release 0.11.120: item links in chat answer clicks again after a Reload UI or character change, and right-clicking an item gives the game's Preview again.\n\nCherry's Chat 0.11.5, rom weakauras 0.9.34 and Ultimate Mail Mod 7.0.1-ck18: the addons that watch chat link clicks could wrap each other in a circle after a Reload UI or a character change, so item links in chat stopped answering until the game was restarted; a click that comes back round now goes straight on to the game. Cherry's Chat drops a saved click layout that never carried the link and learns only from the game's chat windows. Right-clicking an item link in Cherry's chat gives the game's own right-click (Preview for skins); names and plain text keep the copy menu. When the screen size or UI scale changes (the game window moved to another monitor), the chat text is measured and laid out again, and /cchat linkprobe reports where the last click landed and the link areas of that row. Unchanged addon packages keep their versions and files byte for byte.",
   "runtime_validation": "Lua 5.1 simulated-client suite: 1616 tests; 1415 passed and 201 skipped (Windows PowerShell or retired), none failing. New tests load the real Ultimate Mail Mod and rom weakauras link hooks and reload them in both orders (the old code loops forever), and cover Cherry's Chat's right-click on items and names, a saved layout without the link, learning only from chat windows, re-watching after a reload, two links on one line and the click report. The release build verifies all 17 install packages, and every package that kept its version is byte for byte the one in 0.11.119, so setup and the Addons page offer exactly the changed ones. Not yet checked in game: CB7-CB10 in docs/TESTING.md, and the earlier open checks.",
   "addons": [
@@ -135,7 +135,8 @@
           "zBag.lua",
           "zBag.toc"
         ],
-        "fingerprint": "zBag_Update"
+        "fingerprint": "zBag_Update",
+        "second_fingerprint": "zBag_OnEvent"
       },
       "also": [
         "AddonManager lists it when you have that addon. BagSearch 1.21, BagSort 1.05b, PocketMaid and Sol are built in, so delete any separate `BagSearch` or `BagSort` folder. The quick-sell filter is based on Lootomatic, which is a separate addon and can stay."
@@ -257,7 +258,7 @@
     {
       "folder": "LoadTimes",
       "title": "Cherry's Addon LoadTimes",
-      "version": "1.3.1",
+      "version": "1.3.2",
       "command": "/ckload",
       "description_file": "11-cherrys-addon-loadtimes.md",
       "summary": "Troubleshooting: loading times and memory use, off until its Switch.txt turns it on.",
@@ -273,7 +274,7 @@
       },
       "hub_key": "CherrysLoadTimes",
       "also": [
-        "It times every addon the game loads, kit or not, and needs none of them."
+        "It also measures the addons that load after the kit, as one total and with their slowest spots by name, and needs none of them."
       ]
     },
     {
@@ -341,7 +342,8 @@
               "TooltipIds.lua",
               "TooltipIds.toc"
             ],
-            "fingerprint": "GetIdName"
+            "fingerprint": "GetIdName",
+            "second_fingerprint": "GetNameIds"
           },
           {
             "kind": "original",
@@ -409,7 +411,7 @@
     {
       "folder": "CherrysBar",
       "title": "Cherry's Bar",
-      "version": "1.1.11",
+      "version": "1.1.12",
       "command": "/cbar",
       "description_file": "17-cherrys-bar.md",
       "summary": "Information bars at the top, bottom or both, with displays set per bar.",

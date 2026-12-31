@@ -1,5 +1,6 @@
 """The Global Bank page's Addons page: its rows in Node, the extension's routing, and the bridge's file moves."""
 from pathlib import Path
+import hashlib
 import json
 import os
 import re
@@ -7,6 +8,9 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import zipfile
+
+from node_script import to_the_end
 
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / 'Interface/AddOns/CherrysKit/GlobalBank/Helper'
@@ -89,8 +93,7 @@ class AddonsSourceTests(unittest.TestCase):
     def test_setup_and_login_screen_ask_for_administrator_rights(self):
         setup = SETUP.read_text(encoding='utf-8')
         self.assertIn('$askAdmin = $onWindows -and -not $env:CHERRYSKIT_NO_ADMIN -and -not $NonInteractive -and -not $Elevated -and -not $UpdatedFrom -and -not $OtherInstall -and -not (Test-Admin)', setup)
-        self.assertIn('if ($needRights -or $askAdmin) {', setup)
-        self.assertIn('-Elevated -UserDocuments "{3}"', setup)
+        self.assertIn('if ($needRights -or $askAdmin) {', setup)  # what that window is given: test_setup_helper
         self.assertIn('& $loginInstaller -Documents $UserDocuments', setup)
         root = ROOT / 'Interface/AddOns/LogNextChar'
         install = (root / 'setup' / 'Install.ps1').read_text(encoding='utf-8')
@@ -177,7 +180,7 @@ class AddonsSourceTests(unittest.TestCase):
 @unittest.skipUnless(NODE, 'Node required')
 class AddonsPageTests(unittest.TestCase):
     def run_js(self, source):
-        result = subprocess.run([NODE, '-e', source, str(EXTENSION)], capture_output=True, text=True, timeout=30)
+        result = subprocess.run([NODE, '-e', to_the_end(source), str(EXTENSION)], capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_rows_join_installed_release_and_offloaded(self):
@@ -475,6 +478,90 @@ ConvertTo-Json -Compress -Depth 5 -InputObject @{ kit = @($list.kit | ForEach-Ob
         self.assertEqual(out.splitlines()[-2:], ['zMail', 'UMM'])
         self.assertEqual((kit / 'Mailbox.txt').read_bytes(), b'-- Which mailbox addon\r\n--\r\n\r\nMailbox = "UMM"\r\n')
         self.assertFalse((self.addons / 'zmail').exists())
+
+    def test_the_page_says_what_the_install_window_did(self):
+        """The window itself, from a copy of its files in a folder of their own, as the page starts it."""
+        readme = {'CherrysKit/zBag/README.md': '# zBag\n\nVersion **5.07-ck20**\n'}
+        before = {path: path.read_bytes() for path in self.addons.rglob('*') if path.is_file()}
+        for stops in (True, False):
+            with self.subTest(stops=stops):
+                run, release = self.root / f'run {stops}', self.root / f'release {stops}'
+                run.mkdir()
+                release.mkdir()
+                for file in (ADDONS, SETUP):
+                    shutil.copy2(file, run / file.name)
+                archive = release / 'CherrysKit-zBag-5.07-ck20.zip'
+                with zipfile.ZipFile(archive, 'w') as made:
+                    # A file where the next one needs a folder only shows once the ZIP is being unpacked.
+                    for name, text in {**readme, **({'CherrysKit/zBag/a': 'x', 'CherrysKit/zBag/a/b.lua': 'x'} if stops else {})}.items():
+                        made.writestr(name, text)
+                (release / 'release-versions.json').write_text(json.dumps({'kit_version': '0.11.116', 'hub_version': '0.4.31', 'packages': [
+                    {'package': 'zBag', 'title': 'zBag', 'version': '5.07-ck20', 'filename': archive.name, 'bytes': archive.stat().st_size,
+                     'sha256': hashlib.sha256(archive.read_bytes()).hexdigest()}]}), encoding='utf-8')
+                script = f"""
+. '{run / ADDONS.name}' -SetupScript '{run / SETUP.name}'
+$script:ReleaseBase = 'http://127.0.0.1:9'
+function Get-LatestRelease {{ return ([IO.File]::ReadAllText('{release / 'release-versions.json'}') | ConvertFrom-Json) }}
+function Invoke-WebRequest {{ param($Uri, $OutFile, [switch]$UseBasicParsing, $TimeoutSec, $ErrorAction) Copy-Item -LiteralPath (Join-Path '{release}' ([string]$Uri -split '/')[-1]) -Destination $OutFile }}
+function Get-GameProcesses {{ return @() }}
+function Get-HelperProcesses {{ return @() }}
+function Start-Sleep {{ }}
+Invoke-AddonsInstallWindow 'zBag' '{self.addons}'
+"""
+                result = subprocess.run([SHELL, '-NoProfile', '-NonInteractive', '-Command', script], capture_output=True, text=True, timeout=120)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                status = json.loads((self.root / 'Interface/GlobalBankHelper/AddonsInstall.json').read_text(encoding='utf-8-sig'))
+                now = {path: path.read_bytes() for path in self.addons.rglob('*') if path.is_file()}
+                self.assertFalse(run.exists())
+                if stops:
+                    self.assertEqual(status['state'], 'failed')
+                    self.assertRegex(status['text'], r'^The install stopped: .*already exists.*\. Everything is back the way it was\.$')
+                    self.assertEqual(now, before)
+                else:
+                    self.assertEqual((status['state'], status['text']), ('done', 'Installed: zBag 5.07-ck20. Start the game to load them.'))
+                    self.assertEqual(now[self.addons / 'CherrysKit/zBag/README.md'], readme['CherrysKit/zBag/README.md'].encode())
+
+    def test_an_install_whose_window_never_came_or_was_closed_counts_as_stopped(self):
+        out = self.run_ps("""
+function State($state, $id, $minutes) {
+    Write-AddonsStatus $paths @{ state = $state; pid = $id; startedAt = [DateTime]::UtcNow.AddMinutes(-$minutes).ToString('o'); text = 'x' }
+    return (Read-AddonsStatus $paths).state
+}
+@((State 'starting' 0 4), (State 'starting' 0 6), (State 'running' $PID 60), (State 'running' 2147483646 1), (State 'done' 0 60), (State 'failed' 0 60)) -join ' '
+""")
+        self.assertEqual(out, 'starting stopped running stopped done failed')
+
+    def test_the_helper_an_install_stopped_is_started_again_once_the_page_knows(self):
+        out = self.run_ps("""
+$script:started = @()
+$script:alive = @()
+function Get-HelperProcesses($addons) { return $script:alive }
+function Start-AddonsHelper($paths, $modes, [switch]$Quiet) { $script:started += ($modes -join '+') }
+$status = @{ state = 'running'; pid = $PID; startedAt = [DateTime]::UtcNow.ToString('o'); text = 'x'; restartHelper = @('automatic (background)', 'window') }
+Write-AddonsStatus $paths $status
+[void](Read-AddonsStatus $paths)
+"while it runs: $($script:started.Count)"
+$status.state = 'done'
+Write-AddonsStatus $paths $status
+foreach ($look in 1..3) { [void](Read-AddonsStatus $paths) }
+"once it's done: $($script:started -join ', ')"
+# One that runs already stays the only one
+$script:alive = @(1)
+Write-AddonsStatus $paths $status
+[void](Read-AddonsStatus $paths)
+"with one running: $($script:started.Count)"
+""")
+        self.assertEqual(out.splitlines(), ['while it runs: 0', "once it's done: automatic (background)+window", 'with one running: 1'])
+
+    def test_titles_keep_letters_beyond_english(self):
+        (self.addons / 'Diyce' / 'Diyce.toc').write_text('## Title: |cffff0000Würfel|r Żółć\n## Version: 2.0\n', encoding='utf-8')
+        out = self.run_ps("(Read-AddonsToc (Join-Path $paths.addons 'Diyce')).title.ToCharArray() | ForEach-Object { [int]$_ }")
+        self.assertEqual(''.join(chr(int(code)) for code in out.split()), 'Würfel Żółć')
+        # Windows PowerShell 5.1 takes a file without a mark for the PC's own letters unless it's told
+        for name in ('Read-AddonsToc', 'Get-AddonsTitles', 'Get-AddonsReplaced'):
+            part = re.search(r'function ' + name + r'\b.*?\n\}', ADDONS.read_text(encoding='utf-8'), re.S).group(0)
+            self.assertEqual(part.count('Get-Content'), part.count('-Encoding UTF8'), name)
+            self.assertGreater(part.count('Get-Content'), 0)
 
     def test_hub_comparison_uses_hub_version_instead_of_the_kit_zip_version(self):
         output = self.run_ps("""

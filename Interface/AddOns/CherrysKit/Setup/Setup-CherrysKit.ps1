@@ -6,7 +6,7 @@
 # shows how to put the files in the game by hand. It asks which mailbox addon the kit uses, says
 # which addons are out of date against the latest release on GitHub and can update them, maps
 # Interface\AddOns, moves older copies of the kit's addons into Interface\offloaded_addons (nothing is
-# deleted), stops the Global Bank helper during updates, checks the tools and Chrome, and can walk through
+# deleted), stops the Global Bank helper while its files change, checks the tools and Chrome, and can walk through
 # the optional Chrome extension setup. It looks for a second install of the game (Steam and Gameforge can sit
 # side by side) and sets that one up too, with one Global Bank data folder and the extension in the Gameforge one.
 #
@@ -47,8 +47,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $script:AskBudget = 5
 $script:AskRest = [Math]::Max(0, $script:AskBudget - $QuestionsUsed)
-$script:SetupVersion = '1.3.0'
-$script:TempFiles = @()
+$script:SetupVersion = '1.3.1'
 # Inside CherrysKit, the folders its manifest doesn't name that still belong to it.
 $script:KitOwnFolders = @('KitLoad', 'Media', 'docs', 'Setup')
 # What may sit beside the CherrysKit folder at a ZIP's root.
@@ -148,15 +147,33 @@ function Read-Choices([string]$question, [int]$count) {
         if ($answer -eq '' -or $answer -match '^(?i)n(o)?$') { return @{ asked = $true; picked = @() } }
         if ($answer -match '^(?i)y(es)?$') { return @{ asked = $true; picked = @(1..$count) } }
         $words = @($answer -split '[,\s]+' | Where-Object { $_ })
-        $picked = @($words | Where-Object { $_ -match '^\d+$' -and [int]$_ -ge 1 -and [int]$_ -le $count } | ForEach-Object { [int]$_ })
+        $picked = @($words | Where-Object { $_ -match '^\d{1,6}$' -and [int]$_ -ge 1 -and [int]$_ -le $count } | ForEach-Object { [int]$_ })
         if ($picked.Count -eq $words.Count) { return @{ asked = $true; picked = $picked } }
         Write-Warn ('Please answer y, n, or numbers from 1 to ' + $count + '.')
     }
 }
 
-function Like-Escape([string]$value) {
-    # '[' and ']' are wildcard characters in -like patterns; game paths can contain them.
-    return ($value -replace '([[\]])', '[$1]')
+# A typed, pasted or remembered folder without quotes, spaces around it or a last backslash; a drive's own keeps that.
+function Get-PlainPath([string]$text) {
+    $path = $text.Trim().Trim('"').Trim().TrimEnd('\')
+    if ($path -match '^[A-Za-z]:$') { $path += '\' }
+    return $path
+}
+
+# The full path of a game folder, or '' when there's no Client.exe in it. Asked the .NET way: Join-Path stops with an
+# error for a drive that isn't there now, like a USB disk with an install an earlier run wrote down.
+function Get-GameFolder([string]$text) {
+    $path = Get-PlainPath $text
+    try {
+        if ($path -and [IO.File]::Exists([IO.Path]::Combine($path, 'Client.exe'))) { return (Resolve-Path -LiteralPath $path).Path }
+    } catch { }
+    return ''
+}
+
+# One argument of a command line. Backslashes at its end would take the closing quote with them ("D:\"), so they double.
+function Format-Argument([string]$text) {
+    if ($text -and $text -notmatch '\s') { return $text }
+    return '"' + ($text -replace '(\\+)$', '$1$1') + '"'
 }
 
 function Test-Admin {
@@ -187,8 +204,7 @@ function Get-KitVersion([string]$kitFolder) {
 # Accepts the game folder, its Interface folder, or Interface\AddOns itself.
 function Resolve-AddonsPath([string]$raw) {
     if (-not $raw) { return $null }
-    $path = $raw.Trim().Trim('"')
-    $path = $path.TrimEnd('\')
+    $path = Get-PlainPath $raw
     if (-not $path -or -not (Test-Path -LiteralPath $path)) { return $null }
     if ((Split-Path -Leaf $path) -ieq 'AddOns') { return (Resolve-Path -LiteralPath $path).Path }
     if ((Split-Path -Leaf $path) -ieq 'Interface' -and (Test-Path -LiteralPath (Join-Path $path 'AddOns'))) {
@@ -200,15 +216,16 @@ function Resolve-AddonsPath([string]$raw) {
 }
 
 function Get-PythonInfo {
-    foreach ($name in @('python', 'py')) {
-        $command = Get-Command $name -ErrorAction SilentlyContinue
-        if (-not $command) { continue }
-        $version = ''
-        try {
-            if ($name -eq 'py') { $version = (& $command.Source -3 --version 2>&1 | Out-String).Trim() }
-            else { $version = (& $command.Source --version 2>&1 | Out-String).Trim() }
-        } catch { $version = '' }
-        if ($version -match 'Python 3') { return @{ found = $true; command = $command.Source; version = $version } }
+    foreach ($name in @('python', 'python3', 'py')) {
+        # Each one there is: the first can be Windows' own python.exe, which only opens the Microsoft Store.
+        foreach ($command in @(Get-Command $name -CommandType Application -All -ErrorAction SilentlyContinue)) {
+            $version = ''
+            try {
+                if ($name -eq 'py') { $version = (& $command.Source -3 --version 2>&1 | Out-String).Trim() }
+                else { $version = (& $command.Source --version 2>&1 | Out-String).Trim() }
+            } catch { $version = '' }
+            if ($version -match '^Python 3') { return @{ found = $true; command = $command.Source; version = $version } }
+        }
     }
     return @{ found = $false; command = ''; version = '' }
 }
@@ -246,9 +263,9 @@ function Get-HelperProcesses([string]$addonsFolder) {
     try {
         $processes = Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe' OR Name = 'pwsh.exe'" -ErrorAction Stop
     } catch { return @() }
-    $needle = Like-Escape $addonsFolder
+    $folder = $addonsFolder.TrimEnd('\') + '\'
     return @($processes | Where-Object {
-        $_.CommandLine -like '*GlobalBank-Update.ps1*-Watch*' -and $_.CommandLine -like ('*' + $needle + '*')
+        $_.CommandLine -like '*GlobalBank-Update.ps1*-Watch*' -and $_.CommandLine.IndexOf($folder, [StringComparison]::OrdinalIgnoreCase) -ge 0
     })
 }
 
@@ -262,10 +279,14 @@ function Get-HelperMode($process) {
     return 'automatic (background)'
 }
 
+# This install's game while it runs. A game started as administrator doesn't tell a normal window where it is, so then
+# its window's title has to do, and a second install's game counts as well.
 function Get-GameProcesses([string]$gameFolder) {
     try {
         return @(Get-Process -Name 'Client' -ErrorAction SilentlyContinue | Where-Object {
-            $_.Path -and ((Split-Path -Parent $_.Path) -ieq $gameFolder)
+            $path = ''
+            try { $path = [string]$_.Path } catch { }
+            if ($path) { (Split-Path -Parent $path) -ieq $gameFolder } else { [string]$_.MainWindowTitle -like '*Runes of Magic*' }
         })
     } catch { return @() }
 }
@@ -300,7 +321,8 @@ function Test-ExtensionRegistered([string]$helperFolder) {
         $key = 'HKCU:\SOFTWARE\Google\Chrome\NativeMessagingHosts\com.cherryskit.globalbank'
         $manifest = (Get-Item -LiteralPath $key -ErrorAction Stop).GetValue('')
         if (-not $manifest -or -not (Test-Path -LiteralPath $manifest)) { return $false }
-        $hostPath = (Get-Content -LiteralPath $manifest -Raw -ErrorAction Stop | ConvertFrom-Json).path
+        # UTF-8, as the installer writes it: Get-Content would take it for Windows' own code page.
+        $hostPath = ([IO.File]::ReadAllText($manifest) | ConvertFrom-Json).path
         return ($hostPath -ieq (Join-Path $helperFolder 'GlobalBank-NativeHost.bat'))
     } catch { return $false }
 }
@@ -489,11 +511,8 @@ function Get-OtherInstalls([string]$game, [string[]]$remembered) {
     if (-not $NonInteractive) { $candidates += $remembered }
     $others = @()
     foreach ($candidate in $candidates) {
-        if (-not $candidate) { continue }
-        $path = ([string]$candidate).Trim().Trim('"').TrimEnd('\')
-        if (-not $path -or -not (Test-Path -LiteralPath (Join-Path $path 'Client.exe'))) { continue }
-        $path = (Resolve-Path -LiteralPath $path).Path
-        if ($path -ieq $game -or @($others | Where-Object { $_ -ieq $path }).Count -gt 0) { continue }
+        $path = Get-GameFolder ([string]$candidate)
+        if (-not $path -or $path -ieq $game -or @($others | Where-Object { $_ -ieq $path }).Count -gt 0) { continue }
         $others += $path
     }
     return $others
@@ -517,7 +536,9 @@ function Test-SameKit([string]$source, [string]$there) {
         $version = Read-InstalledVersion $dir.FullName
         if ($version -and $version -ne (Read-InstalledVersion (Join-Path $there $dir.Name))) { return $false }
     }
-    return $true
+    # The Chrome extension can be updated without a new Global Bank.
+    $extension = Read-ExtensionVersion (Join-Path $source 'GlobalBank')
+    return (-not $extension -or $extension -eq (Read-ExtensionVersion (Join-Path $there 'GlobalBank')))
 }
 
 function Test-SharedData([string]$steamInterface, [string]$gameforgeInterface) {
@@ -759,29 +780,110 @@ function Test-KitZip([string]$zipPath, $package = $null, [string]$within = '') {
     return $true
 }
 
-function Expand-KitZip([string]$zipPath, [string]$addonsFolder) {
+# $added gets every file and folder that wasn't there before, for Undo-Update.
+function Expand-KitZip([string]$zipPath, [string]$addonsFolder, $added) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
     try {
         foreach ($entry in $zip.Entries) {
             if ($entry.FullName.EndsWith('/')) { continue }
             $target = Join-Path $addonsFolder ($entry.FullName -replace '/', [IO.Path]::DirectorySeparatorChar)
-            [void][IO.Directory]::CreateDirectory((Split-Path -Parent $target))
+            $folder = Split-Path -Parent $target
+            $new = @()
+            for ($up = $folder; $up -and -not [IO.Directory]::Exists($up); $up = Split-Path -Parent $up) { $new = @($up) + $new }
+            if (-not [IO.File]::Exists($target)) { $new += $target }
+            foreach ($path in $new) { [void]$added.Add($path) }
+            [void][IO.Directory]::CreateDirectory($folder)
             [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target, $true)
         }
     } finally { $zip.Dispose() }
 }
 
+# Takes an old folder out of an update's way: moved, or copied when some program holds it open. The answer says how, for
+# Undo-Update. A folder that isn't there yet has nothing to keep, and only has to go again.
+function Move-Aside([string]$place, [string]$kept) {
+    if (-not (Test-Path -LiteralPath $place)) { return @{ place = $place; kept = ''; moved = $false } }
+    try {
+        Move-Item -LiteralPath $place -Destination $kept -ErrorAction Stop
+        return @{ place = $place; kept = $kept; moved = $true }
+    } catch {
+        try { Copy-Item -LiteralPath $place -Destination $kept -Recurse -Force }
+        catch {
+            # Half a copy is no copy: with a full disk, say.
+            Remove-Item -LiteralPath $kept -Recurse -Force -ErrorAction SilentlyContinue
+            throw
+        }
+        return @{ place = $place; kept = $kept; moved = $false }
+    }
+}
+
+# Lays the kept files over $place again. One that's the same already is left alone: it may be the one that's in use.
+function Copy-Back([string]$kept, [string]$place, [bool]$folders) {
+    foreach ($item in @(Get-ChildItem -LiteralPath $kept -Force)) {
+        $target = Join-Path $place $item.Name
+        if ($item.PSIsContainer) {
+            if ($folders) { Copy-Back $item.FullName $target $true }
+            continue
+        }
+        if (Test-Path -LiteralPath $target) {
+            # A file that can't even be read now couldn't be replaced before either.
+            try { if ((Get-FileHash -LiteralPath $target).Hash -eq (Get-FileHash -LiteralPath $item.FullName).Hash) { continue } } catch { continue }
+        }
+        [void][IO.Directory]::CreateDirectory($place)
+        Copy-Item -LiteralPath $item.FullName -Destination $target -Force -ErrorAction Stop
+    }
+}
+
+# After an update that stopped part way: what it added goes, then every old version comes back to its place, the last one
+# first. $true when all of them did.
+function Undo-Update($steps, $added) {
+    $all = $true
+    for ($i = $added.Count - 1; $i -ge 0; $i--) {
+        # One that won't go is a new file nobody loads, or stands in an old folder's way, which says so below.
+        try {
+            if ([IO.File]::Exists($added[$i])) { [IO.File]::Delete($added[$i]) }
+            elseif ([IO.Directory]::Exists($added[$i])) { [IO.Directory]::Delete($added[$i]) }
+        } catch { }
+    }
+    for ($i = $steps.Count - 1; $i -ge 0; $i--) {
+        $step = $steps[$i]
+        try {
+            if ($step.bytes) {
+                [IO.File]::WriteAllBytes($step.place, $step.bytes)
+            } elseif ($step.files) {
+                Copy-Back $step.kept $step.place $false
+                Get-ChildItem -LiteralPath $step.kept -File -Force | Remove-Item -Force
+            } elseif ($step.kept -and -not $step.moved) {
+                Copy-Back $step.kept $step.place $true
+                Remove-Item -LiteralPath $step.kept -Recurse -Force
+            } else {
+                if (Test-Path -LiteralPath $step.place) { Remove-Item -LiteralPath $step.place -Recurse -Force -ErrorAction Stop }
+                if ($step.kept) { Move-Item -LiteralPath $step.kept -Destination $step.place -ErrorAction Stop }
+            }
+        } catch {
+            $all = $false
+            Write-Warn ('  ' + (Split-Path -Leaf $step.place) + ' could not go back: ' + $_.Exception.Message)
+            if ($step.kept) { Write-Warn ('  Its old version is in: ' + $step.kept) }
+        }
+    }
+    return $all
+}
+
 # Downloads and checks everything first, so a bad file changes nothing. Then each old folder moves into
 # offloaded_addons and its new version goes in its place, so no old file lingers and the old version stays
-# there to go back to. Returns $true when the new files are in place.
+# there to go back to. If that stops part way, the old versions go back: an addon that's in neither place would be
+# missing in the game, and the next run would take it for one that was never installed.
+# Returns $true when the new files are in place; $script:UpdateProblem says why not, and how things are left.
 function Install-Update($plan, [string]$addonsFolder, [string]$interfaceFolder) {
     $kitFolder = Join-Path $addonsFolder 'CherrysKit'
     $work = Join-Path ([IO.Path]::GetTempPath()) ('CherrysKit-update-' + [Guid]::NewGuid().ToString('N'))
     [void][IO.Directory]::CreateDirectory($work)
     $previous = ''
+    $steps = New-Object Collections.ArrayList
+    $added = New-Object Collections.ArrayList
+    $script:UpdateProblem = ''
+    $saved = $ProgressPreference
     try {
-        $saved = $ProgressPreference
         $ProgressPreference = 'SilentlyContinue'
         foreach ($item in $plan.items) {
             $package = $item.package
@@ -801,7 +903,6 @@ function Install-Update($plan, [string]$addonsFolder, [string]$interfaceFolder) 
                 throw ($package.filename + ' holds files outside ' + $where)
             }
         }
-        $ProgressPreference = $saved
 
         # What players edit by hand survives the update.
         $keep = @{}
@@ -817,38 +918,33 @@ function Install-Update($plan, [string]$addonsFolder, [string]$interfaceFolder) 
             if (Get-OutsideRoot $item.package) {
                 # Its own addon beside the kit: the old copy goes to offloaded_addons on its own, ready to move back.
                 $old = Get-PackagePath $item.package $addonsFolder
-                if (Test-Path -LiteralPath $old) {
-                    $name = Split-Path -Leaf $old
-                    $kept = Join-Path (Split-Path -Parent $previous) ($name + ' (before update ' + $stamp + ')')
-                    try { Move-Item -LiteralPath $old -Destination $kept -ErrorAction Stop }
-                    catch { Copy-Item -LiteralPath $old -Destination $kept -Recurse -Force }
-                    Write-Dim ('  The old ' + $item.title + ' is in: ' + $kept)
-                }
+                $step = Move-Aside $old (Join-Path (Split-Path -Parent $previous) ((Split-Path -Leaf $old) + ' (before update ' + $stamp + ')'))
+                $step.title = $item.title
+                [void]$steps.Add($step)
             } elseif ($item.within) {
                 # Files laid over an addon: a copy of that addon goes aside, unless it already moved for its own update.
                 $old = Join-Path $kitFolder $item.within
                 $aside = Join-Path $previous $item.within
-                if ((Test-Path -LiteralPath $old) -and -not (Test-Path -LiteralPath $aside)) { Copy-Item -LiteralPath $old -Destination $aside -Recurse -Force }
-            } elseif ($item.folder) {
-                $old = Join-Path $kitFolder $item.folder
-                if (Test-Path -LiteralPath $old) {
-                    try { Move-Item -LiteralPath $old -Destination (Join-Path $previous $item.folder) -ErrorAction Stop }
-                    catch { Copy-Item -LiteralPath $old -Destination (Join-Path $previous $item.folder) -Recurse -Force }
+                if ((Test-Path -LiteralPath $old) -and -not (Test-Path -LiteralPath $aside)) {
+                    Copy-Item -LiteralPath $old -Destination $aside -Recurse -Force
+                    [void]$steps.Add(@{ place = $old; kept = $aside; moved = $false })
                 }
+            } elseif ($item.folder) {
+                [void]$steps.Add((Move-Aside (Join-Path $kitFolder $item.folder) (Join-Path $previous $item.folder)))
             } else {
                 # The hub: its own folders move, and its files beside the addons get copied and replaced.
-                foreach ($name in $script:KitOwnFolders) {
-                    $old = Join-Path $kitFolder $name
-                    if (Test-Path -LiteralPath $old) {
-                        try { Move-Item -LiteralPath $old -Destination (Join-Path $previous $name) -ErrorAction Stop }
-                        catch { Copy-Item -LiteralPath $old -Destination (Join-Path $previous $name) -Recurse -Force }
-                    }
-                }
+                foreach ($name in $script:KitOwnFolders) { [void]$steps.Add((Move-Aside (Join-Path $kitFolder $name) (Join-Path $previous $name))) }
                 Get-ChildItem -LiteralPath $kitFolder -File -Force | Copy-Item -Destination $previous -Force
+                [void]$steps.Add(@{ place = $kitFolder; kept = $previous; files = $true })
+                # The launchers beside the kit come with it. Their old versions are only needed if this stops.
+                foreach ($name in $script:RootFiles) {
+                    $file = Join-Path $addonsFolder $name
+                    if (Test-Path -LiteralPath $file) { [void]$steps.Add(@{ place = $file; bytes = [IO.File]::ReadAllBytes($file) }) }
+                }
             }
         }
         foreach ($item in $plan.items) {
-            Expand-KitZip (Join-Path $work $item.package.filename) $addonsFolder
+            Expand-KitZip (Join-Path $work $item.package.filename) $addonsFolder $added
             $done = if ($item.from -eq 'new') { '  Installed ' } else { '  Updated ' }
             Write-Good ($done + $item.title + ' ' + $(if ($item.from -eq 'new') { $item.to } else { 'to ' + $item.to }) + '.')
         }
@@ -856,6 +952,7 @@ function Install-Update($plan, [string]$addonsFolder, [string]$interfaceFolder) 
             $path = Join-Path $kitFolder $name
             if (Test-Path -LiteralPath (Split-Path -Parent $path)) { [IO.File]::WriteAllBytes($path, $keep[$name]) }
         }
+        foreach ($step in $steps) { if ($step.title -and $step.kept) { Write-Dim ('  The old ' + $step.title + ' is in: ' + $step.kept) } }
         if (Get-ChildItem -LiteralPath $previous -Force | Select-Object -First 1) {
             Write-Dim ('  The old versions are in: ' + $previous)
         } else {
@@ -863,12 +960,26 @@ function Install-Update($plan, [string]$addonsFolder, [string]$interfaceFolder) 
         }
         return $true
     } catch {
-        Write-Warn ('  The update stopped: ' + $_.Exception.Message)
-        if ($previous) { Write-Warn ('  Some folders had already moved: the old versions are in ' + $previous) }
-        else { Write-Dim '  Nothing was changed.' }
-        Write-Dim '  Run this setup again to retry.'
+        $script:UpdateProblem = $_.Exception.Message
+        Write-Warn ('  The update stopped: ' + $script:UpdateProblem)
+        if ($steps.Count -eq 0) {
+            $left = 'Nothing was changed.'
+            Write-Dim '  Nothing was changed, so it can simply be tried again.'
+        } elseif (Undo-Update $steps $added) {
+            $left = 'Everything is back the way it was.'
+            Write-Warn '  Everything is back the way it was. Close the game, the Global Bank page in Chrome and any'
+            Write-Warn '  window showing these folders, then try again.'
+        } else {
+            $left = 'Not everything could go back: some old versions are still in Interface\offloaded_addons.'
+            Write-Warn '  Move what''s named above back where it was, then try again.'
+        }
+        $script:UpdateProblem = $script:UpdateProblem.TrimEnd('.', ' ') + '. ' + $left
+        if ($previous -and -not (Get-ChildItem -LiteralPath $previous -Force -ErrorAction SilentlyContinue | Select-Object -First 1)) {
+            Remove-Item -LiteralPath $previous -Force -ErrorAction SilentlyContinue
+        }
         return $false
     } finally {
+        $ProgressPreference = $saved
         Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
@@ -911,11 +1022,12 @@ function Get-Dependencies([string]$kitFolder, $release) {
             $missing += @{ title = 'Google Chrome'; why = "Global Bank's Chrome extension and its bank page need it"; id = 'Google.Chrome'; link = 'https://www.google.com/chrome/' }
         }
     }
+    # Only Global Bank's button that lines the game's windows up runs on it.
     $python = Get-PythonInfo
     if ($python.found) {
         $have += $python.version
-    } else {
-        $missing += @{ title = 'Python 3'; why = "only the kit's own build and test tools use it, not the addons"; id = 'Python.Python.3.12'; link = 'https://www.python.org/downloads/' }
+    } elseif (Test-Path -LiteralPath (Join-Path $kitFolder 'GlobalBank')) {
+        $missing += @{ title = 'Python 3'; why = "only Global Bank's Cascade game windows button needs it, nothing else does"; id = 'Python.Python.3.12'; link = 'https://www.python.org/downloads/' }
     }
     if ($release) {
         $plan = Get-UpdatePlan $kitFolder $release
@@ -997,7 +1109,12 @@ function Set-MailboxAddon([string]$choice, [string]$addonsFolder, [string]$inter
                 $note = @{ from = 'addons'; folder = 'zmail'; title = 'zMail'; at = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture) }
                 try { [IO.File]::WriteAllText((Join-Path $kept $script:OffloadNote), (ConvertTo-Json -InputObject $note -Compress)) } catch { }
                 Write-Dim ('  zMail can''t be turned off in game, so it waits in: ' + $kept)
-            } catch { Write-Warn ('  zMail could not be moved out of AddOns: ' + $_.Exception.Message) }
+            } catch {
+                # Where it is, the game would load it next to Ultimate Mail Mod.
+                Write-Warn ('  zMail could not be moved out of AddOns: ' + $_.Exception.Message)
+                Write-Warn '  So the mailbox addon stays as it was. Close the game, then run this setup again to switch.'
+                return
+            }
         }
         Write-MailboxChoice $kitFolder 'UMM'
         Write-Good '  The kit uses Ultimate Mail Mod.'
@@ -1034,10 +1151,22 @@ function Set-MailboxAddon([string]$choice, [string]$addonsFolder, [string]$inter
     }
 }
 
+# UTF-8, since folders can have any letter in their names.
 function Add-SetupLog([string]$interfaceFolder, [string]$text) {
     try {
-        Add-Content -LiteralPath (Join-Path $interfaceFolder 'CherrysKit-setup.log') -Value $text -ErrorAction Stop
+        [IO.File]::AppendAllText((Join-Path $interfaceFolder 'CherrysKit-setup.log'), $text + [Environment]::NewLine, (New-Object Text.UTF8Encoding($false)))
     } catch { Write-Dim ('(could not write the setup log: ' + $_.Exception.Message + ')') }
+}
+
+# Its lines. Setup before 1.3.1 wrote them in Windows' own code page, so each line is read the way it was written.
+function Read-SetupLog([string]$interfaceFolder) {
+    try { $bytes = [IO.File]::ReadAllBytes((Join-Path $interfaceFolder 'CherrysKit-setup.log')) } catch { return @() }
+    $latin = [Text.Encoding]::GetEncoding(28591)
+    $strict = New-Object Text.UTF8Encoding($false, $true)
+    return @($latin.GetString($bytes) -split '\r?\n' | Where-Object { $_ } | ForEach-Object {
+        $line = $latin.GetBytes($_)
+        try { $strict.GetString($line) } catch { [Text.Encoding]::Default.GetString($line) }
+    })
 }
 
 # --------------------------------------------------------------------------------------------
@@ -1047,7 +1176,7 @@ function Add-SetupLog([string]$interfaceFolder, [string]$text) {
 $setupFolder = $PSScriptRoot
 $kitFolder = Split-Path -Parent $setupFolder
 $defaultLanding = Split-Path -Parent $kitFolder
-$landing = if ($Landing) { $Landing.TrimEnd('\') } else { $defaultLanding }
+$landing = if ($Landing) { Get-PlainPath $Landing } else { $defaultLanding }
 
 function Test-AddOnsFolder([string]$folder) {
     if (-not $folder -or -not (Test-Path -LiteralPath $folder)) { return $false }
@@ -1098,11 +1227,8 @@ function Find-GameInstalls {
     }
     $found = @()
     foreach ($candidate in $candidates) {
-        if (-not $candidate) { continue }
-        $path = ([string]$candidate).Trim().Trim('"').TrimEnd('\')
-        if (-not $path -or -not (Test-Path -LiteralPath (Join-Path $path 'Client.exe'))) { continue }
-        $path = (Resolve-Path -LiteralPath $path).Path
-        if (@($found | Where-Object { $_ -ieq $path }).Count -eq 0) { $found += $path }
+        $path = Get-GameFolder ([string]$candidate)
+        if ($path -and @($found | Where-Object { $_ -ieq $path }).Count -eq 0) { $found += $path }
     }
     return $found
 }
@@ -1111,9 +1237,11 @@ function Find-GameInstalls {
 # may not exist yet when the game has never had addons, and the game folder; $null when there's no such folder.
 function Resolve-GameTarget([string]$raw) {
     if (-not $raw) { return $null }
-    $path = $raw.Trim().Trim('"').TrimEnd('\')
-    if (-not $path -or -not (Test-Path -LiteralPath $path -PathType Container)) { return $null }
-    $path = (Resolve-Path -LiteralPath $path).Path
+    $path = Get-PlainPath $raw
+    try {
+        if (-not $path -or -not (Test-Path -LiteralPath $path -PathType Container)) { return $null }
+        $path = (Resolve-Path -LiteralPath $path).Path
+    } catch { return $null }
     $leaf = Split-Path -Leaf $path
     if ($leaf -ieq 'AddOns' -and (Split-Path -Leaf (Split-Path -Parent $path)) -ieq 'Interface') {
         return @{ addons = $path; game = (Split-Path -Parent (Split-Path -Parent $path)) }
@@ -1139,7 +1267,10 @@ function Show-MoveHelp([string]$folder, [string[]]$games) {
 }
 
 function Show-ExtractHelp([string]$folder, [string[]]$games) {
-    $zip = @(Get-ChildItem -LiteralPath (Split-Path -Parent $folder) -Filter 'CherrysKit-Full-*.zip' -File -ErrorAction SilentlyContinue |
+    # Extracted straight onto a drive, there's no folder above it.
+    $beside = Split-Path -Parent $folder
+    if (-not $beside) { $beside = $folder }
+    $zip = @(Get-ChildItem -LiteralPath $beside -Filter 'CherrysKit-Full-*.zip' -File -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1)
     Write-Host ''
     Write-Host 'Extract the ZIP again, straight into the game:' -ForegroundColor White
@@ -1167,6 +1298,8 @@ Write-Host 'Interface\offloaded_addons (nothing is deleted). Ctrl+C stops at any
 
 $installMode = $false
 $addons = $null
+# Whether someone said this folder is the one: picked it, or said yes to it. Copying the kit there needs no second yes.
+$script:TargetChosen = $Elevated -or $OtherInstall
 
 if ($Target) {
     $addons = Resolve-AddonsPath $Target
@@ -1193,12 +1326,12 @@ if ($Target) {
     if (Confirm-Step 'Install Cherry''s Kit into that AddOns folder, and move this extra folder to offloaded_addons?' $true $true) {
         $addons = (Resolve-Path -LiteralPath $parent).Path
         $installMode = $true
+        $script:TargetChosen = $true
     }
 }
 
 # Not in a game's AddOns folder: say where this copy is, offer the Runes of Magic installs this PC has, and
 # otherwise take a typed folder, or show how to put the files in the game by hand.
-$script:TargetChosen = $false
 if (-not $addons) {
     $games = @()
     $above = Get-GameAbove $landing
@@ -1229,7 +1362,7 @@ if (-not $addons) {
             $answer = $answer.Trim()
             if ($answer -match '^(?i)n(o)?$') { break }
             if ($answer -eq '' -or ($games.Count -eq 1 -and $answer -match '^(?i)y(es)?$')) { $answer = '1' }
-            $picked = @($answer -split '[,\s]+' | Where-Object { $_ -match '^\d+$' -and [int]$_ -ge 1 -and [int]$_ -le $games.Count } | ForEach-Object { [int]$_ })
+            $picked = @($answer -split '[,\s]+' | Where-Object { $_ -match '^\d{1,6}$' -and [int]$_ -ge 1 -and [int]$_ -le $games.Count } | ForEach-Object { [int]$_ })
             if ($picked.Count -eq 0) { Write-Warn ('Please type a number from 1 to ' + $games.Count + ', or n.'); continue }
             $addons = Get-AddonsOf $games[$picked[0] - 1]
             # The second one is set up after this one, as the other install.
@@ -1282,11 +1415,7 @@ $installedKit = Join-Path $addons 'CherrysKit'
 $sourceKit = $kitFolder
 
 # A previous run's line makes updates easier to follow; written at the end of every run.
-$previousRun = $null
-try {
-    $logLines = @(Get-Content -LiteralPath (Join-Path $interfaceFolder 'CherrysKit-setup.log') -ErrorAction Stop)
-    if ($logLines.Count -gt 0) { $previousRun = $logLines[-1] }
-} catch { }
+$previousRun = @(Read-SetupLog $interfaceFolder) | Select-Object -Last 1
 
 # The launcher may be running from a folder this setup moves: don't hold it open.
 try { [IO.Directory]::SetCurrentDirectory($interfaceFolder); Set-Location -LiteralPath $interfaceFolder } catch { }
@@ -1375,8 +1504,16 @@ if ($needRights -or $askAdmin) {
         if ($elevate) {
             # The folder chosen here goes along, so the new window doesn't ask for it again, and so does this
             # player's Documents folder: the administrator can be another Windows user with Documents of their own.
-            $arguments = '-NoLogo -NoProfile -ExecutionPolicy Bypass -File "{0}" -Landing "{1}" -Target "{2}" -Elevated -UserDocuments "{3}"' -f $PSCommandPath, $landing, $addons, [Environment]::GetFolderPath('MyDocuments')
-            if ($mailboxWanted) { $arguments += ' -MailboxAddon ' + $mailboxWanted }
+            $next = @('-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-Landing', $landing, '-Target', $addons, '-Elevated')
+            $documents = [Environment]::GetFolderPath('MyDocuments')
+            if ($documents) { $next += @('-UserDocuments', $documents) }
+            if ($mailboxWanted) { $next += @('-MailboxAddon', $mailboxWanted) }
+            if ($AlsoInstall) { $next += @('-AlsoInstall', (Get-PlainPath $AlsoInstall)) }
+            if ($AskAgain) { $next += '-AskAgain' }
+            if ($NoUpdateCheck) { $next += '-NoUpdateCheck' }
+            if ($ReleaseFolder) { $next += @('-ReleaseFolder', (Get-PlainPath $ReleaseFolder)) }
+            if ($ReinstallAll) { $next += '-ReinstallAll' }
+            $arguments = @($next | ForEach-Object { Format-Argument $_ }) -join ' '
             Write-Host 'A Windows permission prompt will appear; setup continues in a new window.' -ForegroundColor Yellow
             $started = $false
             try {
@@ -1394,9 +1531,11 @@ if ($needRights -or $askAdmin) {
 }
 
 $isAdmin = Test-Admin
+# Someone else's administrator account: what belongs to the player's own Windows user can't be done from here.
+$otherUser = $isAdmin -and $UserDocuments -and $UserDocuments -ine [Environment]::GetFolderPath('MyDocuments')
 
 # --------------------------------------------------------------------------------------------
-# Global Bank helper: this is the update route, so the helper is stopped before files move.
+# Global Bank helper: stopped before its own files change, and only then. It starts again at the end.
 # --------------------------------------------------------------------------------------------
 $helperStopped = @()
 $helperModes = @()
@@ -1409,59 +1548,53 @@ $helperUpdate = Join-Path $installedKit 'GlobalBank\Helper\GlobalBank-Update.ps1
 $helperDir = Join-Path $installedKit 'GlobalBank\Helper'
 $dataDir = Join-Path $interfaceFolder 'GlobalBankHelper'
 
-# Always @(...): one process comes back on its own, and a lone CIM instance has no .Count in Windows PowerShell.
-$runningHelpers = @(Get-HelperProcesses $addons)
-if ($runningHelpers.Count -eq 0) {
-    # A stop flag left behind would end the next helper at once.
-    if (Test-Path -LiteralPath $helperFlag) {
-        try { Remove-Item -LiteralPath $helperFlag -Force; Write-Dim '  Removed a leftover stop flag from an earlier run.' } catch { }
-    }
-} else {
+# A stop flag left behind would end the next helper at once.
+if ((Test-Path -LiteralPath $helperFlag) -and @(Get-HelperProcesses $addons).Count -eq 0) {
+    try { Remove-Item -LiteralPath $helperFlag -Force; Write-Dim '  Removed a leftover stop flag from an earlier run.' } catch { }
+}
+
+function Stop-RunningHelper {
+    # Always @(...): one process comes back on its own, and a lone CIM instance has no .Count in Windows PowerShell.
+    $runningHelpers = @(Get-HelperProcesses $addons)
+    if ($runningHelpers.Count -eq 0) { return }
     Write-Head 'Global Bank helper'
+    $modes = @()
     foreach ($process in $runningHelpers) {
         $mode = Get-HelperMode $process
-        $helperModes += $mode
+        $modes += $mode
         Write-Host ('  Running: ' + $mode + ' (started ' + $process.CreationDate.ToString('yyyy-MM-dd HH:mm') + ')') -ForegroundColor Gray
     }
-    $stopHelper = Confirm-Step 'Stop the Global Bank helper now (it restarts after the setup)?' $true $true
-    if ($stopHelper) {
-        try {
-            New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
-            [System.IO.File]::WriteAllText($helperFlag, 'stop')
-        } catch {
-            Write-Warn ('  Could not write the stop flag: ' + $_.Exception.Message)
-        }
-        # As long as Chrome's own Stop button waits: the helper can be in the middle of an update.
-        $waited = 0
-        while ($waited -lt 20) {
+    if (-not (Confirm-Step 'Its files are about to change. Stop the Global Bank helper until the setup is done?' $true $true)) { return }
+    try {
+        New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
+        [System.IO.File]::WriteAllText($helperFlag, 'stop')
+    } catch {
+        Write-Warn ('  Could not write the stop flag: ' + $_.Exception.Message)
+    }
+    # As long as Chrome's own Stop button waits: the helper can be in the middle of an update.
+    $waited = 0
+    while ($waited -lt 20) {
+        Start-Sleep -Seconds 2
+        $waited += 2
+        if (@(Get-HelperProcesses $addons).Count -eq 0) { break }
+    }
+    $remaining = @(Get-HelperProcesses $addons)
+    if ($remaining.Count -gt 0) {
+        Write-Warn '  The helper did not stop on its own.'
+        if (Confirm-Step 'Force-stop it now?' $true $false) {
+            foreach ($process in $remaining) { Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue }
             Start-Sleep -Seconds 2
-            $waited += 2
-            if (@(Get-HelperProcesses $addons).Count -eq 0) { break }
-        }
-        $remaining = @(Get-HelperProcesses $addons)
-        if ($remaining.Count -eq 0) {
-            Write-Good '  The helper stopped.'
-            $helperStopped = $runningHelpers
-        } else {
-            Write-Warn '  The helper did not stop on its own.'
-            $force = Confirm-Step 'Force-stop it now?' $true $false
-            if ($force) {
-                foreach ($process in $remaining) { Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue }
-                Start-Sleep -Seconds 2
-            }
-            $stillThere = @(Get-HelperProcesses $addons)
-            if ($stillThere.Count -eq 0) {
-                Write-Good '  The helper stopped.'
-                $helperStopped = $runningHelpers
-            } else {
-                Write-Warn '  The helper is still running; continue and close it by hand if updates look stuck.'
-            }
-        }
-        # A helper that was force-stopped never read the flag, and the next one would end at once.
-        if ($helperStopped.Count -gt 0 -and (Test-Path -LiteralPath $helperFlag)) {
-            try { Remove-Item -LiteralPath $helperFlag -Force } catch { }
         }
     }
+    # A helper that goes on, or was force-stopped, never read the flag, and the next one would end at once.
+    if (Test-Path -LiteralPath $helperFlag) { try { Remove-Item -LiteralPath $helperFlag -Force } catch { } }
+    if (@(Get-HelperProcesses $addons).Count -gt 0) {
+        Write-Warn '  The helper goes on running, with its old files. Close it when the setup is done, and start it again.'
+        return
+    }
+    Write-Good '  The helper stopped.'
+    $script:helperStopped = $runningHelpers
+    $script:helperModes = $modes
 }
 
 # --------------------------------------------------------------------------------------------
@@ -1481,6 +1614,7 @@ if ($sourceResolved -ine $installedResolved) {
     }
     $doInstall = $script:TargetChosen -or (Confirm-Step 'Copy Cherry''s Kit into this folder now?' $true $true)
     if ($doInstall) {
+        if ((Test-Path -LiteralPath (Join-Path $installedKit 'GlobalBank')) -and (Test-Path -LiteralPath (Join-Path $sourceKit 'GlobalBank'))) { Stop-RunningHelper }
         $offload = Join-Path $interfaceFolder 'offloaded_addons'
         New-Item -ItemType Directory -Path $offload -Force | Out-Null
         if ($installedKitExists) {
@@ -1500,8 +1634,14 @@ if ($sourceResolved -ine $installedResolved) {
             $path = Join-Path $installedKit $name
             if (Test-Path -LiteralPath $path) { $keep[$name] = [IO.File]::ReadAllBytes($path) }
         }
-        Get-ChildItem -LiteralPath $sourceKit -Force | Copy-Item -Destination $installedKit -Recurse -Force
-        foreach ($name in $keep.Keys) { [IO.File]::WriteAllBytes((Join-Path $installedKit $name), $keep[$name]) }
+        try { Get-ChildItem -LiteralPath $sourceKit -Force | Copy-Item -Destination $installedKit -Recurse -Force }
+        catch {
+            Write-Warn '  Not everything could be copied. Close the game, the Global Bank page in Chrome and any window'
+            Write-Warn '  showing this folder, then run this setup again: it copies all of it once more.'
+            throw
+        } finally {
+            foreach ($name in $keep.Keys) { [IO.File]::WriteAllBytes((Join-Path $installedKit $name), $keep[$name]) }
+        }
         foreach ($name in $script:RootFiles) {
             $launcher = Join-Path $landing $name
             if (Test-Path -LiteralPath $launcher) { Copy-Item -LiteralPath $launcher -Destination $addons -Force }
@@ -1543,6 +1683,7 @@ if ($release -and -not $UpdatedFrom -and (Test-Path -LiteralPath (Join-Path $ins
                 $updateNow = Confirm-Step $question $true ([bool]$ReleaseFolder)
             }
             if ($updateNow) {
+                if (@($updatePlan.items | Where-Object { $_.folder -eq 'GlobalBank' -or $_.within -eq 'GlobalBank' }).Count -gt 0) { Stop-RunningHelper }
                 if (Install-Update $updatePlan $addons $interfaceFolder) {
                     Add-SetupLog $interfaceFolder ('{0}  updated {1} to {2}  {3}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm'), $updatePlan.localKit, $updatePlan.latestKit, (@($updatePlan.items | ForEach-Object { $_.title }) -join ', '))
                     $newSetup = Join-Path (Join-Path $installedKit 'Setup') 'Setup-CherrysKit.ps1'
@@ -1553,7 +1694,9 @@ if ($release -and -not $UpdatedFrom -and (Test-Path -LiteralPath (Join-Path $ins
                         if ($FromBat) { $next += '-FromBat' }
                         if ($AskAgain) { $next += '-AskAgain' }
                         if ($ReleaseFolder) { $next += @('-ReleaseFolder', $ReleaseFolder) }
-                        if ($helperModes.Count -gt 0) { $next += @('-HelperWas', $helperModes[0]) }
+                        if ($helperStopped.Count -gt 0) { $next += @('-HelperWas', $helperModes[0]) }
+                        if ($UserDocuments) { $next += @('-UserDocuments', $UserDocuments) }
+                        if ($AlsoInstall) { $next += @('-AlsoInstall', $AlsoInstall) }
                         & ([Diagnostics.Process]::GetCurrentProcess().MainModule.FileName) @next
                         exit $LASTEXITCODE
                     }
@@ -1570,10 +1713,8 @@ if (-not $OtherInstall -and (Test-Path -LiteralPath (Join-Path $installedKit 'Ch
     $dependencies = Get-Dependencies $installedKit $release
     $turnedDown = @()
     if (-not $AskAgain) {
-        try {
-            $lines = @(Get-Content -LiteralPath (Join-Path $interfaceFolder 'CherrysKit-setup.log') -ErrorAction Stop | Where-Object { $_ -match '  turned down  ' })
-            if ($lines.Count -gt 0) { $turnedDown = @(($lines[-1] -split '  turned down  ')[1] -split ', ') }
-        } catch { }
+        $lines = @(Read-SetupLog $interfaceFolder | Where-Object { $_ -match '  turned down  ' })
+        if ($lines.Count -gt 0) { $turnedDown = @(($lines[-1] -split '  turned down  ')[1] -split ', ') }
     }
     $asking = @($dependencies.missing | Where-Object { $turnedDown -notcontains $_.title })
     $notAsking = @($dependencies.missing | Where-Object { $turnedDown -contains $_.title })
@@ -1665,7 +1806,7 @@ if ($toMove.Count -gt 0) {
             }
         }
         Write-Host ('Moved ' + $moved + ' of ' + $toMove.Count + ' into ' + $offload) -ForegroundColor Gray
-        Write-Dim 'Reload UI in game (or restart it) so the kit''s versions load.'
+        Write-Dim 'If the game is running, close it and start it again: until then what these left behind keeps the kit''s versions off.'
     } else {
         Write-Warn 'Nothing moved. The kit leaves its own copies off where an older one exists;'
         Write-Warn 'the hub tells you which addon gave way, in chat and in its window.'
@@ -1709,8 +1850,7 @@ if ($ShareData -and $thisKind -eq 'Steam') { Set-SharedData $interfaceFolder $Sh
 
 $gameforgeAddons = ''
 if (-not $OtherInstall -and (Test-Path -LiteralPath (Join-Path $installedKit 'CherrysKit.toc'))) {
-    $logLines = @()
-    try { $logLines = @(Get-Content -LiteralPath (Join-Path $interfaceFolder 'CherrysKit-setup.log') -ErrorAction Stop) } catch { }
+    $logLines = @(Read-SetupLog $interfaceFolder)
     $remembered = @($logLines | Where-Object { $_ -match '  other install  ' } | ForEach-Object { ($_ -split '  other install  ')[1] })
     $others = @(Get-OtherInstalls $gameFolder $remembered)
     $saidNone = @($logLines | Where-Object { $_ -match '  no other install$' }).Count -gt 0
@@ -1722,12 +1862,18 @@ if (-not $OtherInstall -and (Test-Path -LiteralPath (Join-Path $installedKit 'Ch
         $pasted = ''
         try { $pasted = Read-Line ('Do you have one too? Paste its game folder, or press Enter if not') } catch { Write-Dim $_.Exception.Message }
         if ($pasted -and $pasted.Trim()) {
-            $others = @(Get-OtherInstalls $gameFolder @($pasted))
-            if ($others.Count -eq 0) { Write-Warn '  There is no Client.exe in that folder, so it was left out. To try again, run this setup with -AskAgain.' }
+            # Its Interface folder or Interface\AddOns will do too, as in the first menu.
+            $place = Resolve-GameTarget $pasted
+            $pastedGame = if ($place) { $place.game } else { $pasted }
+            $others = @(Get-OtherInstalls $gameFolder @($pastedGame))
+            if ($pastedGame -ieq $gameFolder) { Write-Warn '  That is the install this setup is working on. For another one, run this setup with -AskAgain.' }
+            elseif ($others.Count -eq 0) { Write-Warn '  There is no Client.exe in that folder, so it was left out. To try again, run this setup with -AskAgain.' }
         } else {
             Add-SetupLog $interfaceFolder ('{0}  no other install' -f (Get-Date -Format 'yyyy-MM-dd HH:mm'))
         }
     }
+    # Named on the command line, or picked together with this one at the start: no need to ask about it again.
+    $alsoChosen = if ($AlsoInstall) { Get-GameFolder $AlsoInstall } else { '' }
     foreach ($other in $others) {
         $otherKind = Get-InstallKind $other
         $otherAddons = Get-AddonsOf $other
@@ -1748,10 +1894,13 @@ if (-not $OtherInstall -and (Test-Path -LiteralPath (Join-Path $installedKit 'Ch
             if (Test-Path -LiteralPath (Join-Path $otherKit 'CherrysKit.toc')) { Write-Host ('  It has Cherry''s Kit ' + (Get-KitVersion $otherKit) + ', hub ' + (Read-InstalledVersion $otherKit) + '.') -ForegroundColor Gray }
             else { Write-Host '  It has no Cherry''s Kit yet.' -ForegroundColor Gray }
             Write-Dim '  Older copies of the kit''s addons move to its offloaded_addons; the others stay.'
-            if (Confirm-Step ('Install Cherry''s Kit ' + (Get-KitVersion $installedKit) + ' there too?') $true ([bool]$AlsoInstall)) {
+            if (($alsoChosen -and $other -ieq $alsoChosen) -or (Confirm-Step ('Install Cherry''s Kit ' + (Get-KitVersion $installedKit) + ' there too?') $true $false)) {
                 $next = @('-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path (Join-Path $installedKit 'Setup') 'Setup-CherrysKit.ps1'),
                     '-Landing', $addons, '-Target', $otherAddons, '-NonInteractive', '-NoUpdateCheck', '-OtherInstall', '-FromBat')
                 if ($wantLogin) { $next += '-LoginScreenToo' }
+                # Its login screen reads this player's own save files too, whoever's window that turns out to be.
+                $documents = if ($UserDocuments) { $UserDocuments } else { [Environment]::GetFolderPath('MyDocuments') }
+                if ($documents) { $next += @('-UserDocuments', $documents) }
                 $chosen = Read-MailboxChoice $installedKit
                 if ($chosen -eq 'UMM' -or $chosen -eq 'zMail') { $next += @('-MailboxAddon', $chosen) }
                 if ($share) { $next += @('-ShareData', $share) }
@@ -1761,7 +1910,7 @@ if (-not $OtherInstall -and (Test-Path -LiteralPath (Join-Path $installedKit 'Ch
                 if (-not (Test-Writable $otherAddons) -and -not (Test-Admin)) {
                     Write-Host '  That folder needs administrator rights: a Windows permission prompt will appear.' -ForegroundColor Yellow
                     try {
-                        $quoted = @($next | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
+                        $quoted = @($next | ForEach-Object { Format-Argument $_ }) -join ' '
                         $code = (Start-Process -FilePath $shell -Verb RunAs -ArgumentList $quoted -Wait -PassThru -ErrorAction Stop).ExitCode
                     } catch { $code = 1; Write-Warn '  Administrator rights were not given, so that install was left as it is.' }
                 } else {
@@ -1796,14 +1945,21 @@ if ($NonInteractive) {
 } elseif (Test-ExtensionRegistered $helperDir) {
     # Chrome keeps loading the extension from this folder, so an update only needs a refresh.
     Write-Head 'Chrome extension'
-    Write-Good '  Already set up for this folder. Its new files are in place, so it only needs a refresh:'
-    Write-Host '  click its toolbar button, then Reload extension (or its Reload arrow on chrome://extensions).' -ForegroundColor Gray
+    if ($installedNow -or $UpdatedFrom) {
+        Write-Good '  Already set up for this folder. Its new files are in place, so it only needs a refresh:'
+        Write-Host '  click its toolbar button, then Reload extension (or its Reload arrow on chrome://extensions).' -ForegroundColor Gray
+    } else { Write-Good '  Already set up for this folder.' }
     Write-Dim '  Not listed in Chrome? Run Install Chrome extension.bat from GlobalBank\Helper.'
 } else {
     Write-Head 'Chrome extension (optional)'
     Write-Host "  The extension shows the bank page in Chrome and can start the helper." -ForegroundColor Gray
     Write-Host '  Setup registers a local bridge for your Windows user and opens Chrome.' -ForegroundColor Gray
-    $runExtension = Confirm-Step 'Run the Chrome extension installer now?' $true
+    $runExtension = $false
+    if ($otherUser) {
+        # Registered from here, the bridge would belong to the administrator's Windows user.
+        Write-Host '  This window runs as another Windows user, so do that step yourself. Double-click:' -ForegroundColor Gray
+        Write-Host ('  ' + $extensionBat) -ForegroundColor Cyan
+    } else { $runExtension = Confirm-Step 'Run the Chrome extension installer now?' $true }
     if ($runExtension) {
         if ($isAdmin) {
             # Chrome's setup must land in your own Windows account, not the administrator's.
@@ -1833,21 +1989,28 @@ if ($helperStopped.Count -gt 0) {
     Write-Head 'Global Bank helper'
     if (-not (Test-Path -LiteralPath $helperUpdate)) {
         Write-Warn '  It was stopped for the update, and its new copy is not in this install, so it stays stopped.'
-    } elseif ($isAdmin) {
-        Write-Dim '  The helper was stopped for the update. Start it again with the extension''s'
-        Write-Dim '  button in Chrome, or by double-clicking Start Global Bank helper.bat.'
     } else {
-        $restart = Confirm-Step 'Start the Global Bank helper again now?' $true $true
-        if ($restart) {
-            $hidden = @($helperModes | Where-Object { $_ -eq 'automatic (background)' }).Count -eq $helperModes.Count
-            $auto = @($helperModes | Where-Object { $_ -like 'automatic*' }).Count -eq $helperModes.Count
+        $hidden = @($helperModes | Where-Object { $_ -eq 'automatic (background)' }).Count -eq $helperModes.Count
+        $auto = @($helperModes | Where-Object { $_ -like 'automatic*' }).Count -eq $helperModes.Count
+        $helperBat = Join-Path (Split-Path -Parent $helperUpdate) 'Start Global Bank helper.bat'
+        if ($isAdmin -and $auto) {
+            # Started from here it would run as administrator. Chrome starts it for the player's own user.
+            Write-Host '  It was stopped for the update. Chrome starts it again when you reload the extension (its toolbar' -ForegroundColor Gray
+            Write-Host '  button, then Reload extension), or the next time Chrome starts.' -ForegroundColor Gray
+        } elseif ($otherUser) {
+            Write-Host '  It was stopped for the update. To start it again, double-click:' -ForegroundColor Gray
+            Write-Host ('  ' + $helperBat) -ForegroundColor Cyan
+        } elseif (Confirm-Step 'Start the Global Bank helper again now?' $true $true) {
             try {
                 if ($auto -and $hidden) {
                     Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList ('-NoLogo -NoProfile -ExecutionPolicy Bypass -File "{0}" -Watch -Auto' -f $helperUpdate)
                 } elseif ($auto) {
                     Start-Process -FilePath 'powershell.exe' -ArgumentList ('-NoLogo -NoProfile -ExecutionPolicy Bypass -File "{0}" -Watch -Auto' -f $helperUpdate)
+                } elseif ($isAdmin) {
+                    # Through Explorer, which runs as the player, so the helper does too.
+                    Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $helperBat + '"')
                 } else {
-                    Start-Process -FilePath (Join-Path $helperDir 'Start Global Bank helper.bat')
+                    Start-Process -FilePath $helperBat
                 }
                 Write-Good '  The helper is starting again the way it ran before.'
             } catch {
@@ -1866,7 +2029,7 @@ if (Test-Path -LiteralPath (Join-Path $interfaceFolder 'offloaded_addons')) {
     Write-Host ('  Older copies live in: ' + (Join-Path $interfaceFolder 'offloaded_addons')) -ForegroundColor Gray
     Write-Dim '  Move any folder back to Interface\AddOns to use it again.'
 }
-Write-Host '  In game: start it (or Reload UI) and type /ck to open the hub.' -ForegroundColor Gray
+Write-Host '  In game: start it (if it''s running, close it first) and type /ck to open the hub.' -ForegroundColor Gray
 
 $helperNote = if ($helperStopped.Count -gt 0) { 'helper stopped for the update' } else { 'helper untouched' }
 Add-SetupLog $interfaceFolder ('{0}  kit {1}  at {2}  moved {3}  {4}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm'), (Get-KitVersion $installedKit), $addons, $moved, $helperNote)

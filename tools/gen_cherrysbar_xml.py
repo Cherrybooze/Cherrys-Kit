@@ -80,6 +80,7 @@ def bar(name):
 		{anchor(rel="UIParent")}
 		<Scripts>
 			<OnEnter>{calls}.Reveal(&quot;{lower}&quot;);</OnEnter>
+			<OnLeave>{calls}.Hover(&quot;{lower}&quot;, false);</OnLeave>
 		</Scripts>
 	</Frame>
 	<Frame name="CBar_Pin{name}" parent="UIParent" frameStrata="BACKGROUND" frameLevel="1" enableMouse="true" hidden="true">
@@ -93,7 +94,7 @@ def bar(name):
 		<Scripts>
 			<OnEnter>{calls}.HandleEnter(&quot;{lower}&quot;, &quot;pin&quot;, this);</OnEnter>
 			<OnLeave>{calls}.HandleLeave(&quot;{lower}&quot;);</OnLeave>
-			<OnMouseUp>{calls}.PinClick(&quot;{lower}&quot;);</OnMouseUp>
+			<OnMouseUp>{calls}.HandleUp(&quot;{lower}&quot;, &quot;pin&quot;, this);</OnMouseUp>
 		</Scripts>
 	</Frame>
 	<Frame name="CBar_Lock{name}" parent="UIParent" frameStrata="BACKGROUND" frameLevel="1" enableMouse="true" hidden="true">
@@ -107,7 +108,7 @@ def bar(name):
 		<Scripts>
 			<OnEnter>{calls}.HandleEnter(&quot;{lower}&quot;, &quot;lock&quot;, this);</OnEnter>
 			<OnLeave>{calls}.HandleLeave(&quot;{lower}&quot;);</OnLeave>
-			<OnMouseUp>{calls}.SetLocked(true);</OnMouseUp>
+			<OnMouseUp>{calls}.HandleUp(&quot;{lower}&quot;, &quot;lock&quot;, this);</OnMouseUp>
 		</Scripts>
 	</Frame>"""
 
@@ -155,7 +156,7 @@ def menu_row(i):
 				<Scripts>
 					<OnEnter>CherrysBar.Menu.RowEnter({i}, this);</OnEnter>
 					<OnLeave>CherrysBar.Menu.RowLeave({i});</OnLeave>
-					<OnMouseUp>CherrysBar.Menu.RowClick({i}, key);</OnMouseUp>
+					<OnMouseUp>CherrysBar.Menu.RowUp({i}, key);</OnMouseUp>
 					<OnMouseWheel>CherrysBar.Menu.Wheel(delta);</OnMouseWheel>
 				</Scripts>
 			</Frame>"""
