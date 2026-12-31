@@ -228,11 +228,11 @@ class BackupTests(SaveFolderCase):
 $held = New-Object IO.FileStream("$save/Dora/Macro.bsd", [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
 try {
     [void](Update-Backups $save $data)
-    "$($script:BackupDamaged -join ',')|$([bool]$script:BackupError)"
+    "$(($script:BackupDamaged | Sort-Object) -join ',')|$([bool]$script:BackupError)"
     (Get-BackupOverview $save $data).characters | ForEach-Object { "$($_.name) $($_.problem) $($_.macros.Count) $([bool]$_.newest)" }
 } finally { $held.Dispose() }
 [void](Update-Backups $save $data)
-"$($script:BackupDamaged -join ',')|$([bool]$script:BackupError)"
+"$(($script:BackupDamaged | Sort-Object) -join ',')|$([bool]$script:BackupError)"
 """).splitlines()
         self.assertEqual(out[0], 'Alice,Cara|True')
         self.assertEqual(sorted(out[1:-1]), ['Alice damaged 0 True', 'Cara damaged 0 False', 'Dora busy 0 False', 'Zed  1 True'])
@@ -263,7 +263,8 @@ try { [void](Update-Backups $save $data) } finally { $held.Dispose() }
 $real = ${function:Get-MacroFileState}
 $script:read = @()
 function Get-MacroFileState([string]$path) { $script:read += Split-Path -Leaf (Split-Path -Parent $path); return & $real $path }
-function Look([string]$what) { $script:read = @(); $n = Update-Backups $save $data; "${what}: $($script:read -join ',') $n" }
+# By name: a folder lists what it has in the file system's own order, which is by name on Windows only
+function Look([string]$what) { $script:read = @(); $n = Update-Backups $save $data; "${what}: $(($script:read | Sort-Object) -join ',') $n" }
 Look 'first'
 Look 'nothing new'
 [IO.File]::SetLastWriteTimeUtc("$save/Bob/Macro.bsd", [DateTime]::UtcNow.AddMinutes(-1))
