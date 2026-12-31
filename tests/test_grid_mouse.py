@@ -4,12 +4,15 @@ import unittest
 
 from lupa.lua51 import LuaRuntime
 
+import xml_templates
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 KIT = ROOT / "Interface" / "AddOns" / "CherrysKit"
 GRID = KIT / "CherrysGrid"
 
-# As in the client: a script is a function in the frame's table, which only runs once SetScripts has
-# flagged it, and compiling one puts its name in _G for a moment.
+# As in the client (uiframe.cpp): a handler is a function in the frame's own table, and the client only
+# looks for the ones the frame's XML has. SetScripts from Lua is noted down for a frame that's still being
+# made, so on one from XML it never does anything.
 CLIENT = r"""
 KDF_UNDEFINE = "Not set"
 messages, macros, used = {}, {}, {}
@@ -29,30 +32,29 @@ function UnitName(unit) return unit == "party1" and "Member" or "Me" end
 
 local frameClass = {}
 frameClass.__index = frameClass
-function frameClass:SetScripts(name, code)
-  __uiLuaOnMouseDown__ = true
-  __uiLuaOnMouseDown__ = nil
-  self.flagged = self.flagged or {}
-  self.flagged[name] = true
-  self["__uiLua" .. name .. "__"] = assert(loadstring("return function(this, key) " .. code .. " end"))()
-end
+function frameClass:SetScripts(name, code) self.noted = name end
 function frameClass:GetName() return self.name end
 function frameClass:IsVisible() return self.visible end
 function frameClass:Show() self.visible = true end
 function frameClass:Hide() self.visible = false end
-function newFrame(name)
-  local frame = setmetatable({ name = name }, frameClass)
+-- onMouseDown: what the frame's XML has as its handler, if it has one
+function newFrame(name, onMouseDown)
+  local frame = setmetatable({ name = name, __uiLuaOnMouseDown__ = onMouseDown }, frameClass)
+  reacts[frame] = onMouseDown ~= nil
   _G[name] = frame
   return frame
 end
+reacts = {}
 -- What the client does with a press on the frame under the cursor
 function press(frame, key)
-  if frame.flagged and frame.flagged.OnMouseDown then
-    frame.__uiLuaOnMouseDown__(frame, key)
+  local handler = rawget(frame, "__uiLuaOnMouseDown__")
+  if reacts[frame] and handler then
+    handler(frame, key)
   end
 end
 
-KeyDefineFrame = newFrame("KeyDefineFrame")
+newFrame("KeyDefineFrame")
+newFrame("Window", function(this, key) this.dragged = key end)
 for i = 1, 12 do
   newFrame("KDFItem" .. i .. "Key1")
   newFrame("KDFItem" .. i .. "Key2")
@@ -117,11 +119,10 @@ class GridMouseTests(unittest.TestCase):
         )
 
     def test_off_by_default_nothing_is_touched(self):
-        self.run_lua('newFrame("SomeWindow"); CherrysGrid.Mouse.Apply()')
+        self.run_lua('itsOwn = Window.__uiLuaOnMouseDown__; CherrysGrid.Mouse.Apply()')
         self.assertFalse(self.run_lua('return CherrysGrid.Mouse.IsOn()'))
         self.assertTrue(self.run_lua('return gameCallsUntouched()'))
-        for frame in ("SomeWindow", "KeyDefineFrame", "KDFItem1Key1"):
-            self.assertIsNone(self.run_lua(f'return {frame}.flagged'), frame)
+        self.assertTrue(self.run_lua('return Window.__uiLuaOnMouseDown__ == itsOwn'))
 
     def test_the_check_box_is_unticked_and_only_opens_the_rest_when_ticked(self):
         rows = self.clicks_rows()
@@ -164,9 +165,8 @@ class GridMouseTests(unittest.TestCase):
         self.run_lua(
             """
             memberRan = {}
-            newFrame("CGrid_Unit1")
-            CGrid_Unit1:SetScripts("OnMouseDown", "memberRan[#memberRan + 1] = key")
-            ownScript = CGrid_Unit1.__uiLuaOnMouseDown__
+            ownScript = function(this, key) memberRan[#memberRan + 1] = key end
+            newFrame("CGrid_Unit1", ownScript)
             """
         )
         self.turn_on()
@@ -175,42 +175,51 @@ class GridMouseTests(unittest.TestCase):
         self.assertEqual(self.run_lua('return memberRan[1]'), "XBUTTON")
         self.assertEqual(self.run_lua('return #used'), 0)
 
-    def test_ticked_it_reaches_every_frame_and_keeps_its_script(self):
+    def test_ticked_it_reaches_the_windows_that_react_to_a_press_and_keeps_their_script(self):
         self.run_lua(
             """
             pressed = {}
-            newFrame("Plain")
-            newFrame("Mover")
-            Mover:SetScripts("OnMouseDown", "pressed[#pressed + 1] = key")
+            newFrame("Mover", function(this, key) pressed[#pressed + 1] = this.name .. " " .. key end)
             """
         )
         self.turn_on()
         self.run_lua('SetBindingKey("TOGGLEBACKPACK", "MOUSE4", "B")')
-        self.run_lua('press(Plain, "XBUTTON")')
-        self.assertEqual(self.run_lua('return used[1]'), "backpack")
         self.run_lua('press(Mover, "LBUTTON"); press(Mover, "XBUTTON")')
-        self.assertEqual(self.run_lua('return table.concat(pressed, " ")'), "LBUTTON XBUTTON")
-        self.assertEqual(self.run_lua('return #used'), 2)
+        self.assertEqual(self.run_lua('return table.concat(pressed, ", ")'), "Mover LBUTTON, Mover XBUTTON")
+        self.assertEqual(self.run_lua('return table.concat(used, " ")'), "backpack")
 
-    def test_hooking_every_frame_survives_setscripts_touching_globals(self):
-        self.run_lua('for i = 1, 500 do newFrame("Many" .. i) end')
+    def test_a_frame_without_a_handler_is_left_alone(self):
+        # the client wouldn't call one that Lua puts there, so Grid must not count on it
+        self.run_lua('newFrame("Plain")')
         self.turn_on()
-        for i in (1, 250, 500):
-            self.assertTrue(self.run_lua(f'return Many{i}.flagged.OnMouseDown'))
+        self.run_lua('SetBindingKey("TOGGLEBACKPACK", "MOUSE4", "B"); press(Plain, "XBUTTON")')
+        self.assertEqual(self.run_lua('return #used'), 0)
+        self.assertIsNone(self.run_lua('return rawget(Plain, "__uiLuaOnMouseDown__")'))
+        self.assertIsNone(self.run_lua('return Plain.noted'))
 
-    def test_frames_made_later_are_picked_up_after_a_loading_screen(self):
+    def test_windows_made_later_are_picked_up_after_a_loading_screen_and_each_only_once(self):
         self.turn_on()
-        self.run_lua('newFrame("Late"); CherrysGrid.Mouse.Apply()')
-        self.assertTrue(self.run_lua('return Late.flagged.OnMouseDown'))
+        self.run_lua('CherrysGrid.Mouse.SetCommand("MOUSE4", "/wave"); newFrame("Late", function() end)')
+        self.run_lua('press(Late, "XBUTTON")')
+        self.assertEqual(self.run_lua('return #macros'), 0)
+        self.run_lua('CherrysGrid.Mouse.Apply(); CherrysGrid.Mouse.Apply()')
+        self.run_lua('press(Late, "XBUTTON"); press(Window, "XBUTTON")')
+        self.assertEqual(self.run_lua('return #macros'), 2)
+
+    def test_every_window_among_many_globals_is_found(self):
+        self.run_lua('for i = 1, 500 do newFrame("Many" .. i, function() end); _G["Text" .. i] = "text" end')
+        self.turn_on()
+        self.run_lua('CherrysGrid.Mouse.SetCommand("MOUSE4", "/wave"); for i = 1, 500 do press(_G["Many" .. i], "XBUTTON") end')
+        self.assertEqual(self.run_lua('return #macros'), 500)
 
     def test_a_held_binding_gets_a_press_and_a_release(self):
         self.turn_on()
-        self.run_lua('SetBindingKey("ACTIONBAR1BUTTON1", "MOUSE4", "1"); press(KeyDefineFrame, "XBUTTON")')
+        self.run_lua('SetBindingKey("ACTIONBAR1BUTTON1", "MOUSE4", "1"); press(Window, "XBUTTON")')
         self.assertEqual(self.run_lua('return table.concat(used, " ")'), "down1 up1")
 
     def test_other_buttons_do_nothing(self):
         self.turn_on()
-        self.run_lua('SetBindingKey("TOGGLEBACKPACK", "MOUSE4", "B"); press(KeyDefineFrame, "RBUTTON")')
+        self.run_lua('SetBindingKey("TOGGLEBACKPACK", "MOUSE4", "B"); press(Window, "RBUTTON")')
         self.assertEqual(self.run_lua('return #used'), 0)
 
     def test_each_modifier_has_its_own_binding(self):
@@ -219,9 +228,9 @@ class GridMouseTests(unittest.TestCase):
             """
             CherrysGrid.Mouse.SetCommand("CTRL+MOUSE4", "/one")
             CherrysGrid.Mouse.SetCommand("SHIFT+MOUSE4", "/two")
-            press(KeyDefineFrame, "XBUTTON")
-            held.ctrl = true; press(KeyDefineFrame, "XBUTTON"); held.ctrl = nil
-            held.shift = true; press(KeyDefineFrame, "XBUTTON"); held.shift = nil
+            press(Window, "XBUTTON")
+            held.ctrl = true; press(Window, "XBUTTON"); held.ctrl = nil
+            held.shift = true; press(Window, "XBUTTON"); held.shift = nil
             """
         )
         self.assertEqual(self.run_lua('return table.concat(macros, " ")'), "/one /two")
@@ -250,8 +259,7 @@ class GridMouseTests(unittest.TestCase):
             """
             function ExecuteMacroLine() error("boom") end
             ran = 0
-            newFrame("Mover")
-            Mover:SetScripts("OnMouseDown", "ran = ran + 1")
+            newFrame("Mover", function() ran = ran + 1 end)
             """
         )
         self.turn_on()
@@ -265,12 +273,12 @@ class GridMouseTests(unittest.TestCase):
             """
             KeyDefineFrame:Show()
             KeyDefineFrame.nowButton = KDFItem2Key1
-            press(KDFItem2Key1, "XBUTTON")
+            press(Window, "XBUTTON")
             """
         )
         self.assertEqual(self.run_lua('return KDFItem2Key1.changedTo'), "MOUSE4")
         self.assertIsNone(self.run_lua('return KeyDefineFrame.nowButton'))
-        self.run_lua('KeyDefineFrame.nowButton = KDFItem2Key2; held.alt = true; press(KeyDefineFrame, "XBUTTON")')
+        self.run_lua('KeyDefineFrame.nowButton = KDFItem2Key2; held.alt = true; press(Window, "XBUTTON")')
         self.assertEqual(self.run_lua('return KDFItem2Key2.changedTo'), "ALT+MOUSE4")
 
     def test_waiting_for_a_key_runs_nothing(self):
@@ -280,7 +288,7 @@ class GridMouseTests(unittest.TestCase):
             SetBindingKey("TOGGLEBACKPACK", "MOUSE4", "B")
             KeyDefineFrame:Show()
             KeyDefineFrame.nowButton = KDFItem2Key1
-            press(KDFItem2Key1, "XBUTTON")
+            press(Window, "XBUTTON")
             """
         )
         self.assertEqual(self.run_lua('return #used'), 0)
@@ -321,11 +329,11 @@ class GridMouseTests(unittest.TestCase):
         self.assertFalse(self.run_lua('return gameCallsUntouched()'))
         self.run_lua('SetBindingKey("TOGGLEBACKPACK", "MOUSE4", "B"); CherrysGrid.Mouse.SetOn(false)')
         self.assertTrue(self.run_lua('return gameCallsUntouched()'))
-        self.run_lua('press(KeyDefineFrame, "XBUTTON")')
+        self.run_lua('press(Window, "XBUTTON")')
         self.assertEqual(self.run_lua('return #used'), 0)
         self.assertEqual(list(self.run_lua('return GetBindingKey("TOGGLEBACKPACK")')), ["B", "F8"])
         self.assertEqual(self.bound("MOUSE4"), "TOGGLEBACKPACK")
-        self.run_lua('bindings[2][3] = "B"; bindings[2][4] = ""; CherrysGrid.Mouse.SetOn(true); press(KeyDefineFrame, "XBUTTON")')
+        self.run_lua('bindings[2][3] = "B"; bindings[2][4] = ""; CherrysGrid.Mouse.SetOn(true); press(Window, "XBUTTON")')
         self.assertEqual(self.run_lua('return used[1]'), "backpack")
         self.assertEqual(list(self.run_lua('return GetBindingKey("TOGGLEBACKPACK")')), ["B", "MOUSE4"])
 
@@ -336,7 +344,7 @@ class GridMouseTests(unittest.TestCase):
             CherrysGrid.Mouse.SetOn(false)
             KeyDefineFrame:Show()
             KeyDefineFrame.nowButton = KDFItem2Key1
-            press(KDFItem2Key1, "XBUTTON")
+            press(Window, "XBUTTON")
             """
         )
         self.assertIsNone(self.run_lua('return KDFItem2Key1.changedTo'))
@@ -367,8 +375,8 @@ class GridMouseTests(unittest.TestCase):
     def test_status_says_where_it_was_seen(self):
         self.turn_on()
         self.assertIn("Press Mouse 4", self.run_lua('return CherrysGrid.Mouse.Status()'))
-        self.run_lua('press(KeyDefineFrame, "XBUTTON")')
-        self.assertIn("seen over KeyDefineFrame", self.run_lua('return CherrysGrid.Mouse.Status()'))
+        self.run_lua('press(Window, "XBUTTON")')
+        self.assertIn("seen over Window", self.run_lua('return CherrysGrid.Mouse.Status()'))
 
     def test_every_copied_binding_compiles(self):
         bad = self.run_lua(
@@ -395,6 +403,23 @@ class GridMouseFilesTests(unittest.TestCase):
     def test_the_hub_has_no_mouse_code(self):
         self.assertFalse((KIT / "KitMouse.lua").exists())
         self.assertNotIn("Mouse", (KIT / "CherrysKit.toc").read_text(encoding="utf-8").replace("CherrysGrid/Mouse", ""))
+
+    def test_the_whole_options_window_sees_the_press(self):
+        root = xml_templates.parse(GRID / "CherrysGrid.xml")
+        ui = {"ui": "http://www.runewaker.com/"}
+        for name in ["CGrid_Options"] + [f"CGrid_OptRow{i}" for i in range(1, 21)]:
+            frame = root.find(f".//*[@name='{name}']")
+            self.assertEqual(frame.get("enableMouse"), "true", name)
+            scripts = {s.tag.split("}")[1]: s.text for s in frame.find("ui:Scripts", ui)}
+            self.assertIn("StartMoving()", scripts.get("OnMouseDown", ""), name)
+            self.assertIn("StopMovingOrSizing()", scripts.get("OnMouseUp", ""), name)
+
+    def test_the_texts_say_where_mouse_4_works(self):
+        for path in (GRID / "README.md", ROOT / "docs/curseforge/15-cherrys-grid.md", GRID / "Options.lua"):
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("react to a mouse press", text, path)
+            self.assertNotIn("over a window or button", text, path)
+            self.assertNotIn("over windows and buttons", text, path)
 
     def test_mouse_5_is_explained_where_people_look(self):
         for path in (GRID / "README.md", ROOT / "docs/curseforge/15-cherrys-grid.md", GRID / "Options.lua"):

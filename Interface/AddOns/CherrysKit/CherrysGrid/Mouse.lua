@@ -3,14 +3,14 @@
 -- with or without this.
 --
 -- The client reads four mouse buttons. The fourth reaches Lua as the key "XBUTTON", in the OnMouseDown
--- of the frame under the cursor, so Mouse 4 works over windows and buttons. Over the 3D world the press
--- lands on a frame Lua has no handle on, and Mouse 5 is never read at all (map that one to a key in the
--- mouse's own software). Real key bindings only react to the keyboard, so "MOUSE4" is shown and saved
--- in the game's Key Bindings window by wrapping its calls, and this runs what it's bound to.
+-- of the frame under the cursor. The client only runs that handler where the frame's XML has one, and
+-- Lua can't add it: SetScripts does nothing on a frame that comes from XML. So Mouse 4 works over the
+-- windows that react to a mouse press themselves (Grid's options is one), not over buttons, other
+-- windows or the 3D world. Mouse 5 is never read at all. For a key that works anywhere, the mouse's own
+-- software has to send one of the keyboard's.
 --
--- A frame's script is the function the client keeps in the frame's table under SCRIPT, so one that's
--- already there can be wrapped. A frame without one needs SetScripts once: that tells the client to
--- run it.
+-- Real key bindings only react to the keyboard, so "MOUSE4" is shown and saved in the game's Key
+-- Bindings window by wrapping its calls, and this runs what it's bound to.
 
 local G = CherrysGrid
 local M = {}
@@ -142,50 +142,26 @@ local function press(frame)
   end
 end
 
-local function plainScript(this, key)
-  if key == CLIENT_KEY then
-    press(this)
-  end
-end
-
-local function setterOf(frame)
-  return frame.SetScripts
-end
-
-local function hookFrame(frame)
-  if M.hooked[frame] then
-    return
-  end
-  local old = frame[SCRIPT]
-  if type(old) == "function" then
-    frame[SCRIPT] = function(this, key)
-      if key == CLIENT_KEY then
-        press(this)
-      end
-      return old(this, key)
-    end
-  else
-    if not pcall(frame.SetScripts, frame, "OnMouseDown", "") then
-      return
-    end
-    frame[SCRIPT] = plainScript
-  end
+local function hookFrame(frame, old)
   M.hooked[frame] = true
+  frame[SCRIPT] = function(this, key)
+    if key == CLIENT_KEY then
+      press(this)
+    end
+    return old(this, key)
+  end
 end
 
--- Every frame with a name. SetScripts adds to _G for a moment, so they're listed before any is touched.
+-- Every frame with a name and a handler: the function the client keeps in the frame's own table under
+-- SCRIPT and looks up at each press.
 local function hookAll()
-  local frames = {}
-  for name, value in pairs(_G) do
-    if type(value) == "table" and not (type(name) == "string" and string.find(name, OWN_FRAMES)) then
-      local ok, set = pcall(setterOf, value)
-      if ok and type(set) == "function" then
-        frames[#frames + 1] = value
+  for name, frame in pairs(_G) do
+    if type(frame) == "table" and not M.hooked[frame] then
+      local handler = rawget(frame, SCRIPT)
+      if type(handler) == "function" and not (type(name) == "string" and string.find(name, OWN_FRAMES)) then
+        hookFrame(frame, handler)
       end
     end
-  end
-  for _, frame in ipairs(frames) do
-    hookFrame(frame)
   end
 end
 

@@ -344,7 +344,7 @@ function BUILD.debuffs()
     check("Along the top edge", "debuffRowTop", nil, true),
     check("Seconds on icons", "iconTime", nil, true),
     check("Show debuffs in the tooltip", "tooltipAuras"),
-    info("RoM does not tell debuff types (magic, poison...), so lists replace Grid's dispel colours."),
+    info("RoM does not tell debuff types, so lists replace Grid's dispel colours."),
   }
 end
 
@@ -401,11 +401,11 @@ end
 
 local function kittyStatus()
   if not G.Clicks.HasKitty() then
-    return "|cffff8080Cherry's KittyCombo is not loaded: kitties do nothing (macros and spells still work).|r"
+    return "|cffff8080KittyCombo is not loaded: kitties do nothing, macros and spells work.|r"
   end
   local v = Kitty and (Kitty.VERSION or Kitty.version) or nil
   if type(Kitty.attackOn) == "function" then
-    return "KittyCombo " .. tostring(v or "") .. " is ready (kitties run on the member, your target comes back)."
+    return "KittyCombo " .. tostring(v or "") .. " is ready: kitties run on the member you click."
   end
   return "KittyCombo " .. tostring(v or "") .. ": older version, Grid swaps the target itself."
 end
@@ -428,19 +428,20 @@ local function mouseRows()
     header("Mouse 4 outside Grid"),
     {
       type = "check", label = "Use Mouse 4 as a game keybind", get = M.IsOn, set = M.SetOn, rebuild = true,
-      desc = "Off: nothing changes outside Grid. On: Mouse 4 shows in the game's Key Bindings and works over windows and buttons.",
+      desc = "Off: nothing changes outside Grid. On: Mouse 4 shows in the game's Key Bindings, and works over windows that react to a mouse press.",
     },
   }
   if M.IsOn() then
     rows[#rows + 1] = info(M.Status)
-    rows[#rows + 1] = button("Open the game's Key Bindings", M.OpenKeyBindings, "Click a slot, press Mouse 4, then Okay. Over Grid's own frames, Mouse 4 follows the bindings above.")
+    rows[#rows + 1] = button("Open the game's Key Bindings", M.OpenKeyBindings, "Click a slot there, press Mouse 4 over this window, then Okay. Over Grid's own frames, Mouse 4 follows the bindings above.")
     for i, key in ipairs(M.KEYS) do
       rows[#rows + 1] = textRow(M.KEY_TITLES[i], function() return M.Describe(key) end, function(v) M.SetCommand(key, v) end,
         "A game action from Key Bindings, or type a slash command. Enter saves, empty clears.")
     end
-    rows[#rows + 1] = info("Works with the cursor over a window or button, not the 3D world, as one press.")
+    rows[#rows + 1] = info("Works over windows that react to a mouse press, as this one does.")
   end
-  rows[#rows + 1] = info("Mouse 5 never reaches the game: map it to a key in your mouse's software.")
+  rows[#rows + 1] = info("Mouse 5 never reaches the game, nor does Mouse 4 over the 3D world.")
+  rows[#rows + 1] = info("For a skill on either, map it to a key in your mouse's software.")
   return rows
 end
 
@@ -604,7 +605,7 @@ function BUILD.general()
     header("The game's own frames"),
     choice("Hide the party frames", "hidePartyFrames", HIDE_PARTY, "The game's party frames on the left of the screen.", true),
     check("Hide the player frame", "hidePlayerFrame", "Your own portrait frame.", true),
-    info("A hidden party frame comes back when you change this (or after the next party change)."),
+    info("Hidden party frames are back once you change this or the party changes."),
   }
 end
 
@@ -668,7 +669,7 @@ function BUILD.profiles()
         G.Print("the Default profile stays.")
       end
     end),
-    info("Party and raid can use different profiles, as GridCliqueIt's separate raid settings did."),
+    info("Party and raid can use different profiles, as in GridCliqueIt."),
   }
   for _, r in ipairs(more) do
     r.layout = r.layout or (r.type == "button")
@@ -682,7 +683,7 @@ function BUILD.about()
     header("Cherry's Grid " .. G.version),
     info("Compact party and raid frames in the look of WoW's Grid, with kitty clicks."),
     info("Drag the \"Grid\" tab to move the frames, right-click it for this window."),
-    info("Commands: /grid, /grid test, /grid lock, /grid unlock, /grid reset, /grid probe"),
+    info("Commands: /grid, and /grid with test, lock, unlock, reset or probe."),
     button("Test members on / off", function()
       G.Roster.SetTest(not G.Roster.test)
     end),
@@ -725,10 +726,15 @@ local function fmtNumber(d, v)
   return string.format("%.2f", v)
 end
 
-local function labelAt(r, x, color)
+-- Where a row's label ends: before the controls on its right, or at the row's end. The client ends a
+-- label that doesn't fit with three dots.
+local ROW_END, BEFORE_CONTROLS = 444, 236
+
+local function labelAt(r, x, color, rightEnd)
   if not r.label then
     return
   end
+  G.Try(r.label, "SetWidth", rightEnd - x)
   G.Try(r.label, "ClearAllAnchors")
   G.Try(r.label, "SetAnchor", "LEFT", "LEFT", r.name, x, 0)
   if color then
@@ -761,21 +767,21 @@ function O.Draw()
         end
         r.label:SetText(label or "")
         if d.type == "header" then
-          labelAt(r, 0, { 1, 0.82, 0 })
+          labelAt(r, 0, { 1, 0.82, 0 }, ROW_END)
         elseif d.type == "info" then
-          labelAt(r, 8, { 0.75, 0.8, 0.85 })
+          labelAt(r, 8, { 0.75, 0.8, 0.85 }, ROW_END)
         elseif d.type == "check" then
-          labelAt(r, 30, { 1, 1, 1 })
+          labelAt(r, 30, { 1, 1, 1 }, ROW_END)
           r.check:SetChecked(d.get() and true or false)
           r.check:Show()
         elseif d.type == "number" then
-          labelAt(r, 8, { 1, 1, 1 })
+          labelAt(r, 8, { 1, 1, 1 }, BEFORE_CONTROLS)
           r.value:SetText(fmtNumber(d, d.get()))
           r.minus:Show()
           r.value:Show()
           r.plus:Show()
         elseif d.type == "choice" or d.type == "color" then
-          labelAt(r, 8, { 1, 1, 1 })
+          labelAt(r, 8, { 1, 1, 1 }, BEFORE_CONTROLS)
           r.choice:SetText(d.text() or "")
           r.choice:Show()
           if d.type == "color" and r.swatch then
@@ -785,7 +791,7 @@ function O.Draw()
             r.swatch:Show()
           end
         elseif d.type == "text" then
-          labelAt(r, 8, { 1, 1, 1 })
+          labelAt(r, 8, { 1, 1, 1 }, BEFORE_CONTROLS)
           r.edit:SetText(tostring(d.get() or ""))
           r.edit:Show()
         elseif d.type == "button" then

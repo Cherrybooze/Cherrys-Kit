@@ -13,7 +13,7 @@ Version **1.1.7** · Kit release **0.11.121** · [All addons / hub](../README.md
 > **Alone or in the full kit:** installed alone, with just the hub, everything on this page works except the parts below. Each needs the addon named, and is missing until you install that addon too, or the full kit:
 > - **Cherry's KittyCombo:** run a kitty when you click a frame
 >
-> **Original addon:** GridCliqueIt by Skaryon, Jacobian and odie2. If `Interface\AddOns\GridCliqueIt` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Move that folder out of AddOns (`!setup_cherryskit.bat` offers to) and Reload UI to use this one. Cherry's Grid is new code that follows its design, and the two would draw the same raid frames.
+> **Original addon:** GridCliqueIt by Skaryon, Jacobian and odie2. If `Interface\AddOns\GridCliqueIt` is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Keep only one of the two, because they get in each other's way. To use this one, close the game and move that folder out of AddOns (`!setup_cherryskit.bat` offers to). Cherry's Grid is new code that follows its design, and the two would draw the same raid frames.
 
 <!-- end of requirements -->
 
@@ -25,13 +25,17 @@ Version **1.1.7** · Kit release **0.11.121** · [All addons / hub](../README.md
 
 **Members.** The mana bar for augurs and druids comes and goes when a member swaps classes. A raid slot that gets another player no longer flashes red for damage, and with two pets of the same name only the one you target is marked. The HoT timers line makes no new tables. All of this has simulated-client coverage and still needs an in-game check.
 
+**Lines of text in the options are no longer cut off.** The explanations, the line that says what a click does and the credits ended in `...` after half the row; they use all of it now.
+
+**Mouse 4 as a game keybind says where it works.** The game only passes Mouse 4 on over windows that react to a mouse press themselves, such as Grid's options. Over other windows, buttons and the 3D world no addon hears of it, although the option promised windows and buttons. To bind it, click a slot in Key Bindings and press Mouse 4 over Grid's options: every row reacts to it now, and you can drag the window by them. For a skill you use anywhere, map Mouse 4 to an unused key in your mouse's software and bind that key.
+
 ## Updated in 1.1.6
 
 **Much less memory churn in fights.** Drawing a member no longer makes new tables, and the member list only rebuilds when someone or a setting changed. In a simulated 36-member raid with every member redrawn ten times a second, about 580 KB of new memory a second fell to almost nothing. `CherrysGrid.xml` went from 598 KB to 105 KB, so the game has less to read at login. The frames, clicks and colours are the same.
 
 ## Updated in 1.1.5
 
-Mouse 4 is now one of the click buttons on your frames, with any mix of Shift, Ctrl and Alt. A new check box on the Clicks page, **Use Mouse 4 as a game keybind**, is off by default and changes nothing outside Grid until you tick it. Ticked, Mouse 4 shows in the game's Key Bindings window and runs what you bind there, or a slash command typed on the Clicks page, while the cursor is over a window or button. The game doesn't tell addons about it over the 3D world, and it acts as one press. Over Grid's own frames, Mouse 4 follows Grid's click bindings. Mouse 5 never reaches the game: map it to an unused key in your mouse's software and bind that key.
+Mouse 4 is now one of the click buttons on your frames, with any mix of Shift, Ctrl and Alt. A new check box on the Clicks page, **Use Mouse 4 as a game keybind**, is off by default and changes nothing outside Grid until you tick it. Ticked, Mouse 4 shows in the game's Key Bindings window and runs what you bind there, or a slash command typed on the Clicks page, while the cursor is over a window that reacts to a mouse press, such as Grid's options. The game doesn't tell addons about it over other windows, buttons or the 3D world, and it acts as one press. Over Grid's own frames, Mouse 4 follows Grid's click bindings. Mouse 5 never reaches the game: map it to an unused key in your mouse's software and bind that key.
 
 ## Updated in 1.1.4
 
