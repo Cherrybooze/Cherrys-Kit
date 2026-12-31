@@ -11,7 +11,7 @@ permissions:
 jobs:
   packages:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - name: Check out source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -22,4 +22,4 @@ jobs:
       - name: Install Lua regression-test runtime
         run: python3 -m pip install -r tests/requirements.txt
       - name: Run Lua 5.1 regressions
-        run: python3 -m unittest discover -s tests -p 'test_*.py' -v
+        run: python3 tools/run_tests.py

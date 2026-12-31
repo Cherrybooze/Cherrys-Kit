@@ -528,7 +528,7 @@ python tools/build_release.py
 
 This creates release ZIPs in `dist/<kit version>/`: the full kit, the hub, one per included addon, separate LogNextChar and zMail packages, and the optional Chrome extension, plus a release manifest, checksums and release notes. It also builds the extension's separate Chrome Web Store upload archive. The same check runs on pushes and pull requests. It verifies the packaged source, file references, archive structure and local documentation links.
 
-The tests run the addons on Lua 5.1 against a simulated client: install `tests/requirements.txt`, then run `python -m unittest discover -s tests -p 'test_*.py' -v`. Native drawing, input, sound and event timing still need in-game checks, listed in [TESTING.md](docs/TESTING.md).
+The tests run the addons on Lua 5.1 against a simulated client: install `tests/requirements.txt`, then run `python tools/run_tests.py`. Native drawing, input, sound and event timing still need in-game checks, listed in [TESTING.md](docs/TESTING.md).
 
 ## Credits and licences
 

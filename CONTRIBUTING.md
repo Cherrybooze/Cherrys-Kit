@@ -7,7 +7,7 @@ This is a small hobby project. Feel free to change things for your own setup. A 
 1. Make a branch from `main` and keep the change focused on one problem.
 2. Explain how to reproduce the problem and what changes after the fix.
 3. Test it in the RoM client where possible, including Reload UI if the change touches loading, events, settings or hooks. Say exactly what you checked and anything you could not check.
-4. Run `python tools/build_release.py` for packaging checks, then install `tests/requirements.txt` in your own environment and run `python -m unittest discover -s tests -p "test_*.py" -v` for Lua 5.1 regressions.
+4. Run `python tools/build_release.py` for packaging checks, then install `tests/requirements.txt` in your own environment and run `python tools/run_tests.py` for Lua 5.1 regressions. It runs several test files at once; `python tools/run_tests.py "test_zbag*.py"` runs only some.
 5. Open a PR and mention any relevant addon/kit versions and probe output.
 
 The original addon test harnesses and generators mentioned in some archived READMEs were not supplied with the initial import. Do not claim those checks passed unless you have the tools and actually ran them.
