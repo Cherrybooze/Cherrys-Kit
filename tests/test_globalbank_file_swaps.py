@@ -27,7 +27,6 @@ $excludedPath = Join-Path $read 'ExcludedCharacters.json'
 $paths = @{ data = $read; kit = $read }
 $texts = @(('a' * 60000), ('b' * 60000))
 foreach ($i in 0, 1) { [IO.File]::WriteAllText((Join-Path $root "source$i"), $texts[$i]) }
-[IO.File]::WriteAllText((Join-Path $read 'Mailbox.txt'), "Mailbox = `"auto`"`r`n")
 $live = @{ live = (Join-Path $read 'Macro.bsd'); folder = (Join-Path $root 'copies'); before = 'Macro.bsd' }
 foreach ($round in 0..(200)) {
     $i = $round % 2
@@ -51,6 +50,8 @@ class FileSwapTests(unittest.TestCase):
         read, kept = root / 'read', root / 'kept'
         read.mkdir()
         kept.mkdir()
+        # The hub brings this one, and the helper only changes it. It is there before anyone reads.
+        (read / 'Mailbox.txt').write_bytes(b'Mailbox = "auto"\r\n')
         script = root / 'writer.ps1'
         script.write_text(WRITER, encoding='utf-8-sig')
         names = ('MacroLibrary.json', 'newest', 'Macro.bsd', 'ExcludedCharacters.json', 'AddonsInstall.json', 'Mailbox.txt')
