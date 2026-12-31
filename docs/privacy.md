@@ -1,6 +1,6 @@
 # Global Bank for RoM: privacy policy
 
-Applies to the Chrome extension **Global Bank for RoM** and its local helper, part of [Cherry's Kit](https://github.com/Cherrybooze/Cherrys-Kit) for Runes of Magic. Last updated 4 November 2026.
+Applies to the Chrome extension **Global Bank for RoM** and its local helper, part of [Cherry's Kit](https://github.com/Cherrybooze/Cherrys-Kit) for Runes of Magic. Last updated 31 December 2026.
 
 It is an independent community tool, not made by or affiliated with Gameforge.
 
@@ -10,9 +10,9 @@ Everything the extension reads or saves stays on your own PC. There is no develo
 
 ## What it reads
 
-- **The shop's daily loyalty page** (`https://<server>-shop-runesofmagic.gameforge.com/dailies/display/5`): the character name and server shown on the page, and the state of the reward chests. If you tick **Collect the daily reward automatically** in the popup (off by default), it also clicks the available reward for you.
+- **The shop's daily loyalty page** (`https://<server>-shop-runesofmagic.gameforge.com/dailies/display/5`): the character name and server shown on the page, and the state of the reward chests. If you tick **Collect automatically on the daily page** in the popup (off by default), it also clicks the available reward for you.
 - **The shop's item depot page**, while you have it open: the item names, counts and picture addresses listed there. It never keeps the page's address, which holds a private sign-in token.
-- **Your game's save files**, through the local helper or through folders you choose on the page: each character's macros and addon settings (shown on the page, and copied to the helper folder as backups), and its bags, bank, gold, currencies, what it wears, what its mailbox held when last open, the mail it sent (recipient, subject, gold and items, the newest 360) and the list of characters on an account, which Global Bank writes into `Documents\Runes of Magic`.
+- **Your game's save files**, through the local helper or through folders you choose on the page: each character's macros and addon settings (shown on the page, and copied to the helper folder as backups), and its bags, bank, gold, currencies, what it wears, what its mailbox held when last open, the mail it sent (recipient, subject, gold and items, the newest 2,400) and the list of characters on an account, which Global Bank writes into `Documents\Runes of Magic`.
 - **The Runes of Magic site's character transfer page** (`https://<language>.runesofmagic.gameforge.com/charactertransfer`), while you have it open: the transfers it lists as planned (character, its server and the server it goes to) and the characters its form offers, each with its server. It looks through the page's text to find them, and never clicks, fills in or sends anything there.
 - **The login's RoM username and Gameforge e-mail address**, on that transfer page and on the site's account page (`https://<language>.runesofmagic.gameforge.com/user/administration`), while you have them open, together with the characters those pages list. They name those characters' RoM and Gameforge accounts on the Global Bank page. No password, no link, nothing else from those pages.
 - **The helper's auction cache**: auction results Advanced AuctionHouse saved while you searched in game.

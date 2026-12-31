@@ -1,6 +1,6 @@
 # Chrome Web Store listing — Global Bank for RoM
 
-Last updated: 2026-12-25. Working metadata for extension **1.4.6**; this file does not publish a store listing.
+Last updated: 2026-12-31. Working metadata for extension **1.4.6**; this file does not publish a store listing.
 
 ## Store listing
 
@@ -62,13 +62,13 @@ Data is not sold, used for unrelated purposes, or used for credit decisions. See
 - **Support:** [repository issues](https://github.com/Cherrybooze/Cherrys-Kit/issues).
 - **Homepage:** [Cherry's Kit](https://github.com/Cherrybooze/Cherrys-Kit).
 - **Privacy policy:** [repository policy](https://github.com/Cherrybooze/Cherrys-Kit/blob/main/docs/privacy.md); confirm the listing's public policy URL before submission.
-- **Upload:** use the generated `CherrysKit-GlobalBankDailyRewards-ChromeWebStore-1.3.4.zip`. The build removes the unpacked extension's `key`. Confirm the store-assigned ID in the native-host allowlist.
+- **Upload:** use the generated `CherrysKit-GlobalBankDailyRewards-ChromeWebStore-1.4.6.zip`. The build removes the unpacked extension's `key`. Confirm the store-assigned ID in the native-host allowlist.
 
 ## Version history
 
 | Version | Date | Changes | Status |
 | --- | --- | --- | --- |
-| 1.4.6 | 2026-12-25 | Fixes: the page works after it is reloaded, the popup's Open Global Bank goes to the page already open, saved times with a dot are read. No new permissions or storage. | Draft |
+| 1.4.6 | 2026-12-31 | Fixes: the page works after it is reloaded, the popup's Open Global Bank goes to the page already open, saved times with a dot are read. Big files come over one native messaging port in parts, instead of one host process for each part. The encrypted account list can't be replaced while the helper's folder can't be read. Macros and Addon settings name damaged files and files in use. The Addons page follows an install to its end. The depot list survives an expired shop link. No new permissions, content scripts or storage. | Draft |
 | 1.4.5 | 2026-11-05 | Characters page grouped by account: one heading per Gameforge account with its RoM accounts under it, a RoM account's only character on one line. Gameforge account names copy to the clipboard on a click (as the existing copy buttons do), and their hover says whether a password is saved. Characters with the same site e-mail address are linked to one Gameforge account, added to the encrypted account list with no password while it is open. Transfers that renamed a character are followed under the new name, kept with the transfer records already in local storage. Gold overview: each server's gold beside the total. No new permissions. | Draft |
 | 1.4.4 | 2026-11-05 | Mail page, Sent list: mails sent together grouped on one line with item pictures and stats on hover, its own search and a Compact switch (stored locally). Item pictures come from the existing local icon reader; no permission changes. | Draft |
 | 1.4.2 | 2026-11-05 | Transfer log page: lists the characters whose transfer is still under way, from the transfer records already kept in local storage. A transfer past its maintenance can no longer be forgotten. No new permissions or storage. | Draft |

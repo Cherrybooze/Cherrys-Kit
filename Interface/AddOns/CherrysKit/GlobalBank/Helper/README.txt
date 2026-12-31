@@ -24,14 +24,6 @@ You can also type commands in it (the / and the word get are optional):
     erase <name>         remove a character from the helper and stop tracking it
     ban list             see excluded characters
     unban <name>         allow the helper to track that character again
-
-The helper stores its exclusion list in Interface\GlobalBankHelper\ExcludedCharacters.json,
-next to the private character database. Never share that folder. The list is not part of the addon.
-Erasing does not delete the game character or its save file. After unbanning, update the helper to
-read that character's saved data again. Class levels appear after logging in with the updated addon.
-Daily status is based on the local reward confirmation and the reset at 00:00 in Germany, converted
-to your time zone. Unknown means
-there is no unambiguous confirmation; it does not prove whether a reward was collected.
     status               helper state, character count, uptime and heartbeat setting
     heartbeat on|off     enable/disable the text heartbeat (also: heartbeat 1|0)
     help [command]       all commands, or one
@@ -39,6 +31,15 @@ there is no unambiguous confirmation; it does not prove whether a reward was col
     copy                 copy the output in the view
     follow [on|off]      keep to the latest output, or hold your place
     exit                 stop the helper
+
+The helper stores its exclusion list in Interface\GlobalBankHelper\ExcludedCharacters.json,
+next to the private character database. Never share that folder. The list is not part of the addon.
+Erasing does not delete the game character or its save file. After unbanning, update the helper to
+read that character's saved data again. Class levels appear after logging in with the updated addon.
+Daily status is based on the local reward confirmation and the reset at 00:00 in Germany, converted
+to your time zone. Unknown means that no confirmation is saved for that character; it does not prove
+whether a reward was collected. When two characters on different servers have the same name, write the
+server too, for example show Name (Server).
 
 These are the same commands, with the same answers, in the helper window and on the extension's
 Terminal page. While the helper runs, both talk to that one helper, so status, heartbeat and exit mean
@@ -70,8 +71,14 @@ helper with a visible message; correct its cause and start the helper again.
 What it does: it reads Documents\Runes of Magic\<Name>\SaveVariables.lua (written by the game when
 a character logs out) and writes the Global Bank lines from them to Interface\GlobalBankHelper,
 which it creates next to Interface\AddOns. It needs no admin rights and does not use the internet (only the Chrome
-page's Addons buttons do, to read and download Cherry's Kit releases from GitHub). Character snapshots are read;
-only acknowledged AAH outbox assignments are removed with the guards described below.
+page's Addons buttons do, to read and download Cherry's Kit releases from GitHub). The only thing it changes in
+a save file by itself is to take out auction results that it has read, with the guards described below.
+
+It also keeps backups of each character's macros (Macro.bsd) and addon settings in
+Interface\GlobalBankHelper\Backups, made when a save changed. A Macro.bsd that is cut short or damaged
+is never put in the place of a good backup; the helper names the character, and the page's Macros tab can put the
+newest backup back. The page changes macros and settings only when you press a button there, and keeps
+a copy of what it replaces.
 
 For your own tools: Interface\GlobalBankHelper\GlobalBank.json holds every character's bags, bank
 and gold, and is rewritten after every change. GlobalBank-Data.ps1 has the reading and search
@@ -84,10 +91,14 @@ Chrome daily reward extension (Windows)
 1. From the installed Helper folder, run "Install Chrome extension.bat".
 2. It opens Chrome's extensions page and a small setup window. Turn on Developer mode and click
    Load unpacked; the setup window fills in the folder and closes when the extension connects.
-3. Open a level 100+ character's daily page through ZShop. The available reward is clicked.
-   It is recorded only after the page marks that chest redeemed. When the shop shows a redeemed
+3. Open a level 100+ character's daily page through ZShop and click the available reward. The
+   popup's "Collect automatically on the daily page" clicks it for you: it is off by default, and
+   automated use may be against Gameforge's terms of service, so use it at your own risk.
+   A reward is recorded only after the page marks that chest redeemed. When the shop shows a redeemed
    current chest and the next reward countdown, the popup reports the collection and wait time.
-   Seeing an already-redeemed chest does not create a new collection timestamp. The popup reports
+   Seeing an already-redeemed chest does not create a new collection timestamp. The character needs a
+   snapshot in Global Bank with level 100 in any class: log in and out with it once. With the same
+   name on several servers, the reward goes to the character on the shop page's server. The popup reports
    success or errors; if the helper is closed, its prompt and popup can start the helper window.
    Rerun the installer after moving the addon. Chrome and the user must approve installation.
 
@@ -98,16 +109,19 @@ Local bank and auction tools in Chrome
 3. Terminal: the helper's commands, the same as in its window, and it reaches the running helper.
 4. Auctions: search the auction cache. Prices are saved observations and may have changed.
 To collect auction data and update each time you log out, either keep the helper window open or turn
-on "Run automatically" under Connection on the page: it runs
-hidden, stops when Chrome closes, and turning it off closes it. Nothing on the page can buy items. Keep Interface\GlobalBankHelper private.
+on "Run automatically" under Connection on the page: it runs hidden, stops when Chrome closes, and
+turning it off closes it.
 
-The bank results come from your saved character snapshots. Auction results are the last prices
+The bank results come from your saved character snapshots. While the helper runs, an open page shows
+a new save by itself within a few seconds. Auction results are the last prices
 seen by the helper, so an item may have sold or its price may have changed. Search in the game's
-auction house and allow the helper to collect its data if the cache is empty. The page only reads
-your local files when you ask; it cannot buy items. Keep Interface\GlobalBankHelper private.
+auction house and allow the helper to collect its data if the cache is empty. Nothing on the page can
+buy items. Keep Interface\GlobalBankHelper private.
 
-Privacy: automatic page processing runs on the Gameforge Runes of Magic daily loyalty page only;
-the extension does not read or change unrelated websites. Pending collection details and status are kept in
+Privacy: the extension's scripts run on the Gameforge shop's daily loyalty and item depot pages and
+on the Runes of Magic site's character transfer and account pages only, while you have them open. What it
+reads and keeps is listed at https://github.com/Cherrybooze/Cherrys-Kit/blob/main/docs/privacy.md
+On the daily page, pending collection details and status are kept in
 Chrome's memory for the browser session, not stored long term by the extension. Confirmed
 character name, server, reward day and collection time are saved on this computer by the
 Global Bank helper in Interface\GlobalBankHelper for your own use. The extension does not
@@ -117,21 +131,26 @@ stored temporary details in Chrome local storage; these are cleared when the dai
 next opened after updating the extension.
 
 Data for external tools (all files are in Interface\GlobalBankHelper):
-- GlobalBank.json: character snapshots with optional dailyLogin {collectedAt,server,day}
+- GlobalBank.json: character snapshots with server, optional dailyLogin {collectedAt,server,day}
   and accountId, or null when unavailable/ambiguous. collectedAt is UTC in ISO 8601.
 - DailyRewards.json: schemaVersion 1 and records [{name,server,day,collectedAt}].
   Written atomically by the extension bridge, then reflected in GlobalBank.json by the helper.
+  Two characters with one name each get the reward of their own server.
 - GlobalBankTips.txt: the game's own tooltips for gear and mana stones, for the extension's page. The game never loads it.
+- GlobalBankMail.txt: what each mailbox held when it was last open, and the mail each character sent.
+- MacroLibrary.json: the macros your characters have, and your groups, for the Macros page. GlobalBankMacros.lua
+  has the same for the game's macro window.
+- Backups: each character's macros and addon settings as they were, for the Macros and Addon settings pages.
 - GameforgeAccounts.json: your Gameforge accounts, encrypted by the extension's page. Nothing here can open it.
   It needs your password and the encryption key in Chrome, so copy that key (Gameforge accounts page) before moving to another PC.
 - CharacterLinks.json: editable schemaVersion 1, accounts and characters arrays. Example:
   {"schemaVersion":1,"accounts":[{"id":"account-1","label":"Main account"}],
    "characters":[{"name":"Example","accountId":"account-1"}]}
-  These are local labels, not credentials. Unique name links are exported as accountId.
+  These are local labels, not credentials. A link has no server: it is exported as accountId only
+  when one saved character has that name.
   The helper refreshes GlobalBank.json when either sidecar changes. If it was closed, start
   the helper or use its export command. Do not put passwords, login tokens, or authenticated
-  shop URLs in these files. Game snapshots contain no server, so name matches cannot verify
-  the server; same-name multiple-server records are not joined into the character export.
+  shop URLs in these files.
 
 
 AAH broad quote cache (helper 1.4.5)
@@ -140,7 +159,7 @@ files. It never reads/writes AH data in the shared root SaveVariables.lua. AAHBr
 AAHBroadCache.lua in Interface\GlobalBankHelper hold realm-separated quote snapshots and acknowledgements.
 Only after both cache files are committed does it remove acknowledged AAH_BroadOutbox assignments
 from the character file. Other bytes and the original save timestamp are preserved. A recoverable
-SaveVariables.lua.AAH-helper.<id>.bak is made first; only these helper-owned backups expire after2days.
+SaveVariables.lua.AAH-helper.<id>.bak is made first; only these helper-owned backups expire after 2 days.
 Busy, unsettled, changed or read-only files are not forced and are retried later. Malformed exports
 remain for diagnosis. The game writes its outbox on its normal character-save cycle; the helper
 cannot read unsaved game memory. Restart the helper after updating it, then Reload UI in the game.

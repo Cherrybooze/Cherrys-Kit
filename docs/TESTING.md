@@ -102,9 +102,9 @@ Install the Full ZIP into the game's Interface/AddOns folder, merge CherrysKit, 
 | SD7 | Target a monster and type `/mobinfo`, then `/mobinfo party` in a party. | Its health and class are printed, then sent to the party. |
 | SD8 | Hover a material you carry, move half of the stack to the bank, and hover it again. | The numbers for bags and bank follow. |
 
-## The Chrome page after F5, large account lists and saved times (Global Bank 1.6.16, extension 1.4.6, not yet released)
+## The Chrome page and the helper (Global Bank 1.6.16, extension 1.4.6, not yet released)
 
-Reload the extension first; the page's sidebar says Version 1.4.6. `tests/test_globalbank_times_and_pages.py` and the native host's tests cover the rest; the reload and **Open Global Bank** also ran in a real Chromium.
+Start the helper again and reload the extension first; the page's sidebar says Version 1.4.6. The tests named `tests/test_globalbank_*.py` cover the rest. The page also ran in a real Chromium with the real helper scripts and 250 made-up characters, but under PowerShell 7 on Linux: Windows' own PowerShell, its permission prompt and the real Gameforge pages are what these checks are for.
 
 | # | Do this | Expected |
 | --- | --- | --- |
@@ -113,6 +113,17 @@ Reload the extension first; the page's sidebar says Version 1.4.6. `tests/test_g
 | GP3 | Unlock **Gameforge accounts** and change a note. | The line under the list doesn't say that the helper's folder didn't take its copy. `Interface\GlobalBankHelper\GameforgeAccounts.json` has the new time. |
 | GP4 | On a Windows with the Finnish region, log out of a character and open **Characters**. | *Last saved* reads like 2026-12-25 16:40, with a colon. |
 | GP5 | Start two game windows and press **Cascade game windows**. | Windows asks for permission once, then the windows line up. The next cascade doesn't ask. |
+| GP6 | Open the page with the helper running, and watch **Details** in Task Manager for three minutes. | All characters show within a few seconds. One `powershell.exe` is the helper's and one the page's. Another one shows for a moment once a minute (the extension's clock), not every half minute. |
+| GP7 | With the page open, close the helper's window, wait a few seconds, and press **Start helper**. | The sidebar says that the helper stopped, then that it runs, each within a few seconds. |
+| GP8 | In `/gb`, use **Remove entry** on a character with *ä*, *ł* or a letter like that in its name. Log out, then log another character in and out. | The helper's `list` and the page don't have it, until that character logs in again. |
+| GP9 | With one name on two servers, both level 100: collect the daily reward with one of them. | `daily` in the helper and **Characters** on the page show it for that one only. |
+| GP10 | On **Macros**, put a macro on ten or more selected characters. Then do the same again. Log one of them in. | The second time the page says that they already had it. In game the macro is there once. |
+| GP11 | Game closed: move a test character's `Macro.bsd` from `Documents\Runes of Magic\<Name>` to the desktop and put an empty file of that name in its place. After ten seconds, press **Read the save files again** on **Macros** and click the name in the warning. | The page says that the macro file is damaged. With *the newest backup* chosen under **Compare with a backup**, **Put all of them back** brings the macros back, in game too. |
+| GP12 | Once a release is out that is newer than an installed addon: press **Update from GitHub** on it and leave Windows' permission prompt open for over a minute before you allow it. Do the same for Global Bank itself. | The page keeps waiting and then says what was installed. After Global Bank's own update the helper runs again, and the page says to reload the extension. |
+| GP13 | On a PC or Windows account without the helper: choose the save folder under **Connection**, *On a PC without the helper*. Log a character out while the page is open. | The characters show with their gold, worn gear and mail, and the one that logged out follows by itself. |
+| GP14 | Open your item depot through ZShop and look at **Item Depot** on the page. Reload that shop tab the next day, when its link has expired. | The depot's items show, and stay after the reload. If the list is empty or wrong with the depot open, press **Copy page layout** and send it: the reader has not seen the real page yet. |
+| GP15 | Unlock **Gameforge accounts**, start to edit a row and type something, and log a character out. | The row stays open with what you typed. |
+| GP16 | On the page, right-click a character whose name you have on two servers and add the note *(mats) for sale*. | Only that one has the note, also in `/gb` once the next character has logged in. |
 
 ## Logout, bank, mail and the window in game (Global Bank 1.6.16, not yet released)
 
@@ -345,7 +356,7 @@ Reload the extension first; the page's sidebar says Version 1.3.8.
 
 | # | Do this | Expected |
 | --- | --- | --- |
-| GS1 | Log in a character that has Global Bank data and mail, open its mailbox, move an item in the bags, wait 5 seconds and log out. | The helper log says it updated that character (items moved or swapped). |
+| GS1 | Log in a character that has Global Bank data and mail, open its mailbox, move an item in the bags, wait 5 seconds and log out. | The helper log says it updated that character (items moved or swapped, perhaps also mailbox changed). |
 | GS2 | In the same game window, switch with Next to a character never logged in with Global Bank, wait 10 seconds, and log out. | The helper log adds that character under its own name; the previous character's entry is unchanged. |
 | GS3 | Open the helper with **Start Global Bank helper.bat**, then turn **Run automatically while Chrome is open** on in the popup. | Within about 20 seconds the window says the helper moved to the background and how to get the terminal view back; the popup shows the helper running. |
 | GS4 | With the option on, end the background helper's PowerShell process in Task Manager and wait a minute. | The popup shows the helper running again. |

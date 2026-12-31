@@ -48,7 +48,27 @@ Built for players with many characters and bank alts. Each character saves a sma
 
 **Tooltips on the page show a set's pieces.** The text of a set item ended before that list. It is complete once the character was logged in with this version.
 
-The page and the helper have tests, and ran in a real Chrome; they still need a check on Windows. What changed in game ran only in a simulated client so far; its checks are GB1 to GB12 in [TESTING.md](https://github.com/Cherrybooze/Cherrys-Kit/blob/main/docs/TESTING.md).
+**The helper with many characters.** It wrote everyone's data again at each logout, which took minutes with 250 characters. It writes what changed now, in about a second. A character you removed stays removed when its name has letters beyond English, the copy that a server transfer left behind no longer comes back, and characters with letters such as *ł* or *ş* in their name keep their tooltips and mail on the page.
+
+**The page has its data at once.** It started a new program for each 300 KB it read; one program answers everything now, so 250 characters show after 2 seconds instead of 29. An open page no longer starts a hidden PowerShell every 30 seconds to ask for the helper, and says within a few seconds when the helper starts or stops.
+
+**Daily rewards by server.** A reward was matched by the character's name alone, so with one name on two servers neither character got it. It goes to the one on the shop page's server now.
+
+**Macro and settings backups.** One damaged `Macro.bsd` stopped the backups of every character. The **Macros** page names the damaged file now, puts the newest backup back when you ask for it, and a damaged file never takes the place of a good backup. When you switched quickly between characters, one could show another's backup or settings under its name; that can't happen any more. Making the same change twice no longer spoils **Undo my last change**, and **Read the save files again** is on the **Addon settings** page too.
+
+**Macros on many characters.** Putting a macro on the characters you selected skips those that have it, and one file in use stops none of the others; the page names who was left out and why. A character without a macro file was reported as saved though nothing was written: log it in and out once, then try again. When the game keeps a character's settings on its server (an option in the game, off by default), it takes the macros from there at login, so what the page writes doesn't reach that character.
+
+**Installing from the Addons page.** The page stopped watching an install when Windows' permission prompt stayed open for more than a minute, or while Global Bank replaced itself. It waits as long as it takes now, starts the helper again, and says when the extension needs a reload.
+
+**Gameforge accounts.** The list can no longer be replaced by an older or empty one when the helper's folder couldn't be read at that moment. The new password is asked for twice, a row you're editing stays open when a character logs out, and a wrong encryption key can be entered again.
+
+**Without the helper.** With the save folder chosen under **Connection**, the page shows what the helper would: removed characters stay out, a character with two saves shows once, and worn gear, mail and the Steam mark are there. A logout reads that character's file only.
+
+**Item depot.** An expired shop link, or a list that loads late, no longer empties the depot you saw last, and one odd item no longer loses the whole list.
+
+**On the page.** The item you opened on the **Bank** page stays that one after new data. A favourite that nobody holds has its right-click menu. Sent mail without a time no longer waits for ever. Notes reach a character whose name you have on two servers, and may start with a bracket. The macro library, the excluded characters and the backups are replaced as whole files, so a crash while they are written leaves the old ones.
+
+The page and the helper have tests, and ran in a real Chromium with made-up characters, with PowerShell 7 in place of Windows' own; they still need a check on Windows. What changed in game ran only in a simulated client so far. The checks are GB1 to GB12 and GP1 to GP16 in [TESTING.md](https://github.com/Cherrybooze/Cherrys-Kit/blob/main/docs/TESTING.md).
 
 ## Updated in 1.6.15
 
@@ -258,8 +278,10 @@ Characters the helper no longer exports disappear from the window right away ins
 ## Features
 
 - **One list of all your characters**: gold, level, filled slots and your own note. Sort by any of them; type in the search box to filter (notes are searched too).
-- **Click a character** to see its bag and bank.
-- **Item search** across all characters.
+- **Server tabs** across the top: the window opens on the server you're playing, and **All servers** shows everyone.
+- **Grouped by account**: the characters one login screen lists together. Click an account to fold it, or **Accounts** for one plain list.
+- **Click a character** to see its bag and bank, with every item in its real slot and the game's own tooltips.
+- **Item search** across all characters: matching slots light up, and each server tab counts the characters that match.
 - **Notes**: right-click a character, Add note (up to 80 characters, for example "mats alt" or "holds the guild runes"). A note written on one character shows on all the others.
 - **Right-click a row**: Copy name, Add/Edit note, or Remove an entry you no longer need (it comes back if that character logs in again).
 - **Resizable window**: drag the bottom right corner. Every character shares the size; `/gb size reset` goes back to the default.
@@ -290,25 +312,23 @@ The window shows each character it adds or updates and how many it tracks, and t
 - `ban list`: show excluded characters; `unban <name>` allows tracking again
 - `help`: all commands
 
-Class levels are saved on login, when your level or class changes, and on logout. Log in with the updated addon to record all available classes. The daily status uses the locally recorded confirmation and the reset at 00:00 in Germany, converted to your time zone; unknown means there is no unambiguous confirmation.
+Class levels are saved on login, when your level or class changes, and on logout. Log in with the updated addon to record all available classes. The daily status uses the locally recorded confirmation and the reset at 00:00 in Germany, converted to your time zone; unknown means that no confirmation is saved for that character.
 
-It reads `Documents\Runes of Magic\<Name>\SaveVariables.lua` and writes the results to `Interface\GlobalBankHelper\`, which it creates next to `Interface\AddOns`. It never changes the game's files, needs no admin rights and doesn't use the internet. In game, `/gb` and the window tell you if the helper isn't running.
+It reads `Documents\Runes of Magic\<Name>\SaveVariables.lua` and writes the results to `Interface\GlobalBankHelper\`, which it creates next to `Interface\AddOns`. The only thing it changes in a save file by itself is to take out auction results that it has read. It needs no admin rights and doesn't use the internet (the Chrome page's **Addons** buttons do, for Cherry's Kit's releases on GitHub). In game, `/gb` and the window tell you if the helper isn't running.
 
 For your own tools: `Interface\GlobalBankHelper\GlobalBank.json` holds every character's bags, bank, gold, account association and last confirmed daily collection. See `Helper/README.txt` for the JSON formats and optional account links.
 
 ## Chrome daily rewards (Windows)
 
-Run **Install Chrome extension.bat** from the installed `GlobalBank\Helper` folder. It registers the local bridge and brings up Chrome's extensions page, with a small setup window on top. In Chrome, turn on **Developer mode** and click **Load unpacked**: the setup window fills in the folder and closes when the extension connects. Keep the installed addon in place; rerun setup after moving it. Open the daily page through ZShop. The extension clicks an available chest and records it only after the page marks it redeemed. When the shop shows the current chest redeemed and a countdown for the next one, the popup shows that the reward was already collected and the time remaining; it does not invent a new collection timestamp. If the helper is closed, a page prompt and the extension popup offer to start its window.
+Run **Install Chrome extension.bat** from the installed `GlobalBank\Helper` folder. It registers the local bridge and brings up Chrome's extensions page, with a small setup window on top. In Chrome, turn on **Developer mode** and click **Load unpacked**: the setup window fills in the folder and closes when the extension connects. Keep the installed addon in place; rerun setup after moving it. Open the daily page through ZShop and click the available reward; the extension records it only after the page marks it redeemed. **Collect automatically on the daily page**, in the popup, clicks it for you: it's off by default, and automated use may be against Gameforge's terms of service. When the shop shows the current chest redeemed and a countdown for the next one, the popup shows that the reward was already collected and the time remaining; it does not invent a new collection timestamp. If the helper is closed, a page prompt and the extension popup offer to start its window.
 
 **Real time:** when Chrome starts, or the extension contacts it, the bridge writes Windows' time to `Interface\GlobalBankHelper\CherrysClockStamp.lua`, so the kit's addons can show the real time. See the [hub's guide](../README.md#real-time-for-addons).
 
-**Privacy:** The extension processes the Gameforge Runes of Magic daily loyalty page and does not read or change other websites. Its pending details and status stay in memory for the browser session. The Global Bank bridge saves confirmed reward details locally for your own use; the extension sends no data to Cherry or an analytics service. Collecting a reward still communicates with Gameforge through its page. After an update, old extension-local temporary data is cleared the next time the daily page opens.
+**Privacy:** The extension's scripts run only on the Gameforge shop's daily loyalty and item depot pages and on the Runes of Magic site's character transfer and account pages, while you have them open; the [privacy policy](https://github.com/Cherrybooze/Cherrys-Kit/blob/main/docs/privacy.md) lists what it reads and keeps. On the daily page, pending details and status stay in memory for the browser session. The Global Bank bridge saves confirmed reward details locally for your own use; the extension sends no data to Cherry or an analytics service. Collecting a reward still communicates with Gameforge through its page. After an update, old extension-local temporary data is cleared the next time the daily page opens.
 
-The recorded time is UTC, not a prediction of the game's reset time. A character must have one matching level 100+ snapshot in Global Bank. The snapshot has no server field, so matching by name cannot independently verify the server; ambiguous matches are left unlinked. Shop links contain login tokens and must not be saved in these data files.
+The recorded time is UTC, not a prediction of the game's reset time. The character needs a save in Global Bank with level 100 in any class; when you have the name on several servers, the reward goes to the character on the shop page's server. Shop links contain login tokens and must not be saved in these data files.
 
 **Sharing:** the helper keeps character data and its exclusion list outside the CherrysKit folder. **Don't share `Interface\GlobalBankHelper`**: it shows what all your characters own.
-
-**Note:** notes and the resize corner are new; please report anything odd.
 
 ## Chat commands
 
