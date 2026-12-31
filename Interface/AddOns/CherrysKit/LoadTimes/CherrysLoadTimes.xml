@@ -6,7 +6,7 @@
 		<Scripts>
 			<OnLoad>this:RegisterEvent("VARIABLES_LOADED"); this:RegisterEvent("LOADING_END");</OnLoad>
 			<OnEvent>CherrysKit_Load.Event("first", event);</OnEvent>
-			<OnUpdate>CherrysKit_Load.Update(this);</OnUpdate>
+			<OnUpdate>CherrysKit_Load.Update(this, elapsedTime);</OnUpdate>
 		</Scripts>
 	</Frame>
 </Ui>
