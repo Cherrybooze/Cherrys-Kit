@@ -154,12 +154,14 @@ const GBAddons = (() => {
     }
     // Switch [old] with [new]: the new one installs first if it isn't here, and only then does the old one move
     // to offloaded_addons, where Restore brings it back.
+    // Reload UI isn't enough for a moved folder: it keeps what the old addon left in memory, its hooks included.
+    const restart = running => running ? ' The game is running: restart it for this to take effect.' : '';
     async function switchTo(row, where, name, owner, title) {
       if ((list?.kit || []).some(addon => addon.folder === owner)) {
         if (!window.confirm(`Switch ${name} with ${title}? ${title} is already installed, so ${name} just moves to Interface\\offloaded_addons. Restore brings it back.`)) return;
         try {
           await send({type: 'addons-offload', where, name});
-          say(`Switched ${name} with ${title}.${list.gameRunning ? ' The game is running: Reload UI for this to take effect.' : ''}`);
+          say(`Switched ${name} with ${title}.${restart(list.gameRunning)}`);
           await load();
         } catch (error) { problem(error); }
         return;
@@ -260,8 +262,7 @@ const GBAddons = (() => {
       try {
         const answer = await send({type, where, name});
         const verb = type === 'addons-offload' ? 'Offloaded' : type === 'addons-restore' ? 'Restored' : answer.recycled ? 'Moved to the Recycle Bin:' : 'Deleted';
-        const later = answer.gameRunning ? ' The game is running: Reload UI (or restart it) for this to take effect.' : '';
-        say(`${verb} ${row.title}.${later}`);
+        say(`${verb} ${row.title}.${restart(answer.gameRunning)}`);
         await load();
       } catch (error) { problem(error); }
     }
@@ -299,7 +300,7 @@ const GBAddons = (() => {
     }
     function draw() {
       if (!list) return;
-      byId('addons-game').textContent = list.gameRunning ? 'The game is running. Updates wait until it’s closed; offloading and deleting take effect after Reload UI.' : '';
+      byId('addons-game').textContent = list.gameRunning ? 'The game is running. Updates wait until it’s closed; offloading and deleting take effect once you restart it.' : '';
       byId('addons-setup').textContent = list.setupProblem || '';
       const job = list.job;
       byId('addons-job').textContent = !job ? '' : job.state === 'running' || job.state === 'starting' ? 'An install is running in its own window…'

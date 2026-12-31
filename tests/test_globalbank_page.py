@@ -1258,6 +1258,28 @@ const later = (value, more) => ({...value, ...more});
   assert.deepEqual([looks(browser), toast(page), page.text('addons-status')], [asked, '', '']);
 """)
 
+    def test_a_folder_moved_while_the_game_runs_asks_for_a_restart(self):
+        # Reload UI keeps the old addon's functions and hooks, and the hub waits for a restart as well
+        self.run_page(r"""
+  let gameRunning = true;
+  const before = list;
+  answers['addons-list'] = () => ({...before(), gameRunning, others: [{folder: 'zBag', title: 'zBag', version: '5.07'}], replaced: {zBag: {owner: 'zBag', title: 'zBag'}}});
+  answers['addons-offload'] = answers['addons-delete'] = () => ({gameRunning, recycled: true});
+  const browser = new Browser({answers});
+  const page = await browser.open({hash: 'addons'});
+  assert.match(page.text('addons-game'), /offloading and deleting take effect once you restart it\.$/);
+  await page.click('Switch with zBag', 'addons-other-rows');
+  assert.equal(page.text('addons-status'), 'Switched zBag with zBag. The game is running: restart it for this to take effect.');
+  await page.click('Offload', 'addons-kit-rows');
+  assert.equal(page.text('addons-status'), 'Offloaded zBag. The game is running: restart it for this to take effect.');
+  await page.click('Delete', 'addons-other-rows');
+  assert.equal(page.text('addons-status'), 'Moved to the Recycle Bin: zBag. The game is running: restart it for this to take effect.');
+  gameRunning = false;
+  await page.click('Offload', 'addons-kit-rows');
+  assert.equal(page.text('addons-status'), 'Offloaded zBag.');
+  assert.equal(page.text('addons-game'), '');
+""")
+
     def test_a_page_opened_during_an_install_follows_it_too(self):
         self.run_page(r"""
   const browser = new Browser({answers});
