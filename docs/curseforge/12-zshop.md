@@ -15,14 +15,14 @@ ZShop by Pyrr and Cherry, updated for Cherry's Kit.
 
 ## Recent changes
 
-- **1.2.0-ck7**: *Show daily reward button* and *Lock the button in place* do what they say, and the daily button's check mark no longer carries over to the next character.
+- **1.2.0-ck7**: web browser or game window is remembered for every character, and *Show daily reward button* and *Lock the button in place* do what they say. The daily button's picture is right straight after a character change, and a page opened before the game knows the time gets its mark later. After a Reload UI or a character change the game no longer goes on asking its server for bought items every three seconds.
 - **1.2.0-ck6**: on Steam, the daily button opens the reward page in your normal browser, logged in as this character, instead of Steam's overlay, so Global Bank's Chrome extension works on it. The item shop button and `/zshop depot` stay in Steam's browser. Not yet tried in game.
 - **1.2.0-ck5**: ZShop reads the time from Cherry's Kit's clock, so the daily reminder works without the Global Bank helper running.
 
 ## Features
 
 - **Daily reward button**: a small button on screen. Left click opens the item shop right on the daily loyalty reward page. Its picture marks when this level 100 character opened the page today; opening it does not itself confirm a collection. Characters below level 100 get a separate icon. The day resets at midnight German time. Move it with right-drag or Shift+drag; show, hide and lock it in the ZShop window.
-- **Item shop in your web browser** or in the game's own shop window, your choice.
+- **Item shop in your web browser** or in the game's own shop window, your choice, kept for every character.
 - **Item depot** command to open your depot page. With Global Bank's Chrome extension, the depot page fills in its Item Depot tab.
 - ZShop window with its settings, and a row in Cherry's Kit. No other library needed (the original needed aaa_pylib).
 - ZShop never stores your shop login link, and never opens shop pages by itself. It cannot click Collect for you: you still press it on the page.
@@ -36,7 +36,7 @@ ZShop by Pyrr and Cherry, updated for Cherry's Kit.
 - `/zshop depot`: open your item depot
 - `/zshop button`: show or hide the daily reward button
 - `/zshop unmark`: clear today's daily-page opened mark on this character
-- `/zshop browser`: switch between your web browser and the game window
+- `/zshop browser`: switch between your web browser and the game window; the choice is kept
 - `/zshop config`: reload config.lua
 - `/zshop probe`: what this client offers (send it with bug reports)
 

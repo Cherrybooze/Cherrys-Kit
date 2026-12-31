@@ -202,6 +202,20 @@ Start the helper again and reload the extension first; the page's sidebar says V
 | HU4 | With `Mailbox = "auto"` in `CherrysKit\Mailbox.txt` and zMail installed, move the `zmail` folder out and Reload UI. | Ultimate Mail Mod opens at the mailbox. |
 | HU5 | Open `/ck`, close it, pass a loading screen and open it again. Turn an addon off, look at its row, and Reload UI. | The rows are right each time: names, versions, and what is off. |
 
+## The shop window's choice and the daily mark (ZShop 1.2.0-ck7, not yet released)
+
+`tests/test_zshop_window.py` runs these in the simulated client, with a stand-in for the shop that answers as the client's own code does. The question for bought items that no longer goes on after a Reload UI can't be seen in game.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| ZS1 | Type `/zshop` and click **Opens in: web browser** once. Reload UI, then log in with another character and open the item shop. | The button says **Opens in: game window** on both characters, and the shop opens in the game's own window. |
+| ZS2 | Put `browser = "copy"` in `config.lua`, type `/zshop config`, and click that button three times. | It says **Copies the shop link**, then *web browser*, *game window*, and *Copies the shop link* again. |
+| ZS3 | Log in with a level 100 character that opened the daily page today, then with one below level 100, then with a level 100 one that didn't. Look at the daily button as soon as each loading screen is gone. | The check mark, the locked picture, the open one, each at once. |
+| ZS4 | Close Chrome and the helper, start the game and click the daily button, with Chrome as the normal browser. | The tooltip says that the mark waits for a clock. Chrome opens the page, and within a minute the button has its check mark. |
+| ZS5 | Press the mouse on the daily button, move off it and let go. Then right-drag it somewhere else, Reload UI. | Nothing opens. The button stays where you dragged it. |
+| ZS6 | Before the time is known, open `/zshop` and read the lines at the bottom. Then type `/zshop button` twice. | Three lines, none cut off with "...". The tick box follows the command. |
+| ZS7 | On Steam, double-click the daily button. | One page opens. |
+
 ## Loading times that blame the right one (Addon LoadTimes 1.3.2, not yet released)
 
 `tests/test_loadtimes_report.py` loads made-up addons, and the whole kit with one more addon after it, the way the client's source does: two to four files between two pictures of the loading screen, addon files without a name, frame names and handlers as globals, and the saved settings at the end. Set `LoadTimes = true` in `CherrysKit\LoadTimes\Switch.txt` first, and back to `false` afterwards.
@@ -567,7 +581,7 @@ Read from Client.exe and Steam's own log, not yet seen in game. The two links th
 | S1 | Run `!setup_cherryskit.bat` in the Gameforge install. | It names your Steam install, asks once, sets it up, and older copies there move to its `offloaded_addons`. A second run says it's up to date and asks nothing about it. |
 | S2 | Look in the Steam install's `Interface`. | `CherrysKitClient.lua` is there, and `GlobalBankHelper` is a link to the Gameforge one. |
 | S3 | Log in through Steam, then type `/zshop probe`. | It says client Steam, and the shop address for your region. |
-| S4 | With a level 100 character on Steam, click the daily button. | The reward page opens in your normal browser, logged in as this character, not in Steam's browser. The extension sees it. |
+| S4 | With a level 100 character on Steam, click the daily button right after you log in, before you open the item shop. Open the item shop, close it and click the button again. Then change to another level 100 character and click it there. | Each time the reward page opens in your normal browser, logged in as the character you play, not in Steam's browser. The extension sees it. By the client's code the page may ask for a login before the shop was opened once, and may show the last character after a change: note which of the three clicks works. |
 | S5 | On Steam, click the game's item shop button, then type `/zshop depot`. | Both open in Steam's browser, the second on the depot page. |
 | S6 | Log out on Steam, then look at the Global Bank page and the `/gb` window. | The character is under **Steam account**, with your Gameforge accounts as they were. |
 | S7 | Open `/gb` on Steam. | It lists every character, the Gameforge ones too, because both installs share the data folder. |

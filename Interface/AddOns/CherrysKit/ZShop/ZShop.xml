@@ -9,7 +9,7 @@
 		</Scripts>
 	</Frame>
 	<Frame name="ZShopFrame" parent="UIParent" frameStrata="DIALOG" enableMouse="true" movable="true" hidden="true">
-		<Size><AbsDimension x="300" y="250" /></Size>
+		<Size><AbsDimension x="300" y="264" /></Size>
 		<Anchors><Anchor point="CENTER" relativeTo="UIParent" relativePoint="CENTER" /></Anchors>
 		<Backdrop bgFile="Interface/Tooltips/Tooltip-Background" edgeFile="Interface/Tooltips/Tooltip-border">
 			<EdgeSize><AbsValue val="16" /></EdgeSize>
@@ -19,7 +19,7 @@
 		<Layers>
 			<Layer level="ARTWORK">
 				<FontString name="ZShopFrameTitle" inherits="GameFontNormal" justifyH="LEFT" text="ZShop"><Size><AbsDimension x="200" y="20" /></Size><Anchors><Anchor point="TOPLEFT" relativeTo="$parent" relativePoint="TOPLEFT"><Offset><AbsDimension x="16" y="12" /></Offset></Anchor></Anchors></FontString>
-				<FontString name="ZShopFrameStatus" inherits="GameFontHighlight" justifyH="LEFT" text=""><Size><AbsDimension x="268" y="32" /></Size><Anchors><Anchor point="TOPLEFT" relativeTo="$parent" relativePoint="TOPLEFT"><Offset><AbsDimension x="16" y="208" /></Offset></Anchor></Anchors></FontString>
+				<FontString name="ZShopFrameStatus" inherits="GameFontHighlight" justifyH="LEFT" justifyV="TOP" text=""><Size><AbsDimension x="268" y="44" /></Size><FontHeight><AbsValue val="12" /></FontHeight><Anchors><Anchor point="TOPLEFT" relativeTo="$parent" relativePoint="TOPLEFT"><Offset><AbsDimension x="16" y="208" /></Offset></Anchor></Anchors></FontString>
 			</Layer>
 		</Layers>
 		<Frames>
@@ -27,7 +27,7 @@
 			<Button name="ZShopFrameDaily" inherits="UIPanelButtonTemplate" text="Daily loyalty reward"><Size><AbsDimension x="268" y="30" /></Size><Anchors><Anchor point="TOPLEFT" relativeTo="$parent" relativePoint="TOPLEFT"><Offset><AbsDimension x="16" y="40" /></Offset></Anchor></Anchors><Scripts><OnClick>ZShop.Open("daily");</OnClick></Scripts></Button>
 			<Button name="ZShopFrameShop" inherits="UIPanelButtonTemplate" text="Item shop"><Size><AbsDimension x="130" y="26" /></Size><Anchors><Anchor point="TOPLEFT" relativeTo="$parent" relativePoint="TOPLEFT"><Offset><AbsDimension x="16" y="76" /></Offset></Anchor></Anchors><Scripts><OnClick>ZShop.Open("home");</OnClick></Scripts></Button>
 			<Button name="ZShopFrameDepot" inherits="UIPanelButtonTemplate" text="Item depot"><Size><AbsDimension x="130" y="26" /></Size><Anchors><Anchor point="TOPLEFT" relativeTo="$parent" relativePoint="TOPLEFT"><Offset><AbsDimension x="154" y="76" /></Offset></Anchor></Anchors><Scripts><OnClick>ZShop.Open("depot");</OnClick></Scripts></Button>
-			<Button name="ZShopFrameBrowser" inherits="UIPanelButtonTemplate" text="Opens in: web browser"><Size><AbsDimension x="268" y="26" /></Size><Anchors><Anchor point="TOPLEFT" relativeTo="$parent" relativePoint="TOPLEFT"><Offset><AbsDimension x="16" y="108" /></Offset></Anchor></Anchors><Scripts><OnClick>ZShop.SetBrowser(ZShop.config.browser == false);</OnClick></Scripts></Button>
+			<Button name="ZShopFrameBrowser" inherits="UIPanelButtonTemplate" text="Opens in: web browser"><Size><AbsDimension x="268" y="26" /></Size><Anchors><Anchor point="TOPLEFT" relativeTo="$parent" relativePoint="TOPLEFT"><Offset><AbsDimension x="16" y="108" /></Offset></Anchor></Anchors><Scripts><OnClick>ZShop.NextBrowser();</OnClick></Scripts></Button>
 			<CheckButton name="ZShopFrameShowButton" inherits="UIPanelCheckButtonTemplate"><Size><AbsDimension x="27" y="27" /></Size><Anchors><Anchor point="TOPLEFT" relativeTo="$parent" relativePoint="TOPLEFT"><Offset><AbsDimension x="16" y="142" /></Offset></Anchor></Anchors>
 				<Layers><Layer level="BACKGROUND"><FontString name="$parentLabel" inherits="GameFontHighlight" text="Show daily reward button"><FontHeight><AbsValue val="13" /></FontHeight><Anchors><Anchor point="LEFT" relativeTo="$parent" relativePoint="RIGHT"><Offset><AbsDimension x="5" y="0" /></Offset></Anchor></Anchors></FontString></Layer></Layers>
 				<Scripts><OnClick>ZShop.Button.SetShown(this:IsChecked() and true or false);</OnClick></Scripts>
