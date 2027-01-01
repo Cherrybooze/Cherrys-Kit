@@ -433,6 +433,114 @@ assert.equal(GBT.PHASE_NAMES[GBT.phase(moved, later)], 'Moved: log in to confirm
 })().catch(error => { console.error(error); process.exit(1); });
 """)
 
+    def test_the_helper_is_told_which_transfers_there_are(self):
+        self.run_js(r"""
+const t0 = Date.parse('2026-11-04T08:00:00Z'), iso = ms => new Date(ms).toISOString();
+const base = {name: 'Anna', from: 'Gaia', to: 'Kadmos', state: 'planned', at: iso(t0), seen: iso(t0 + D / 2), account: ['gaia|mate'], events: [{at: iso(t0), text: 'Registered'}]};
+const record = (n, more) => ({...base, id: 'aaaaaaaa000' + n, ...more});
+const state = {v: 1, list: [record(1), record(2, {name: 'Bert', state: 'moved', ended: iso(t0 + 2 * D), notRenamed: ['zed']}),
+  record(3, {name: 'Cara', state: 'done', ended: iso(t0 + 2 * D), done: iso(t0 + 3 * D), renamed: 'Carola'}), record(4, {name: 'Dora', state: 'cancelled'}),
+  record(5, {name: 'Emil', state: 'stayed', notRenamed: ['yes']}), {id: 'bad'}]};
+const list = plain(GBT.forHelper(state));
+const due = Date.parse('2026-11-05T08:00:00Z') / 1000, at = t0 / 1000;
+assert.deepEqual(list, [
+  {name: 'Anna', from: 'Gaia', to: 'Kadmos', state: 'planned', at, due, back: due + 3 * 3600, ended: 0, done: 0, renamed: '', not: []},
+  {name: 'Bert', from: 'Gaia', to: 'Kadmos', state: 'moved', at, due, back: due + 3 * 3600, ended: at + 2 * 86400, done: 0, renamed: '', not: ['zed']},
+  {name: 'Cara', from: 'Gaia', to: 'Kadmos', state: 'done', at, due, back: due + 3 * 3600, ended: at + 2 * 86400, done: at + 3 * 86400, renamed: 'Carola', not: []},
+  {name: 'Emil', from: 'Gaia', to: 'Kadmos', state: 'stayed', at, due, back: due + 3 * 3600, ended: 0, done: 0, renamed: '', not: ['yes']},
+]);
+// Another maintenance day is another version of it, as is any other change
+const plan = {day: 5, hour: 9, minute: 0};
+assert.equal(GBT.forHelper(state, plan)[0].due, due + 86400);
+const stamps = [GBT.stampOf(list), GBT.stampOf(GBT.forHelper(state, plan)), GBT.stampOf(list.slice(1)), GBT.stampOf([])];
+assert.equal(new Set(stamps).size, 4);
+assert.equal(GBT.stampOf(plain(list)), stamps[0]);
+for (const stamp of stamps) assert.match(stamp, /^[a-z0-9-]{3,40}$/);
+""")
+
+    def test_background_sends_the_transfers_when_the_helpers_folder_has_another_version(self):
+        self.run_js(r"""
+(async () => {
+  const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); };
+  // The local host and the folder it keeps
+  const host = {bridge: 7, folder: {}, sent: [], unreadable: false, gone: false};
+  // One start of the extension's background, with what Chrome kept from before
+  const start = (local, options = {}) => {
+    const listeners = {}, timers = [];
+    const event = name => ({addListener: fn => { listeners[name] = fn; }});
+    const runtime = {id: 'test', getURL: file => 'chrome-extension://test/' + file, onMessage: event('message'), onStartup: event('startup'), onInstalled: event('installed'),
+      sendNativeMessage: (name, message, reply) => {
+        host.sent.push(plain(message));
+        if (host.gone) { runtime.lastError = {message: 'Specified native messaging host not found.'}; reply(undefined); delete runtime.lastError; return; }
+        const answer = {ok: true, bridge: host.bridge};
+        if (message.type === 'clock' && message.transfers && host.bridge >= 7) answer.transfers = host.unreadable ? null : host.folder[message.transfers]?.stamp ?? '';
+        if (message.type === 'transfers') { if (message.transfers.length) host.folder[message.list] = plain({stamp: message.stamp, transfers: message.transfers}); else delete host.folder[message.list]; }
+        setImmediate(() => reply(answer));
+      }};
+    const area = {get: async keys => Object.fromEntries([].concat(keys).filter(key => key in local).map(key => [key, plain(local[key])])),
+      set: async data => { const changes = {}; for (const key of Object.keys(data)) { local[key] = plain(data[key]); changes[key] = {newValue: local[key]}; } listeners.changed(changes, 'local'); }, setAccessLevel: async () => {}};
+    const sandbox = {chrome: {runtime, storage: {local: area, session: {get: async () => ({}), set: async () => {}}, onChanged: event('changed')}, alarms: {create() {}, onAlarm: event('alarm')}},
+      URL, console, Date, Intl, crypto: globalThis.crypto, setTimeout: (fn, ms) => { timers.push({fn, ms}); return timers.length; }, clearTimeout: id => { if (id) timers[id - 1].fn = null; },
+      importScripts: options.noTransfers ? undefined : file => vm.runInContext(fs.readFileSync(path.join(folder, file), 'utf8'), sandbox)};
+    vm.createContext(sandbox);
+    vm.runInContext(fs.readFileSync(path.join(folder, 'background.js'), 'utf8'), sandbox);
+    return {listeners, area, timers, minute: async () => { host.sent.length = 0; listeners.alarm({name: 'globalbank-heartbeat'}); await settle(); return host.sent.map(message => message.type).join(' '); }};
+  };
+  const t0 = Date.now(), iso = ms => new Date(ms).toISOString();
+  const record = {id: 'aaaaaaaa0001', name: 'Anna', from: 'Gaia', to: 'Kadmos', state: 'planned', at: iso(t0), seen: iso(t0), account: ['gaia|mate'], events: []};
+  const mine = {autoHelper: true};
+  let chrome1 = start(mine);
+  // No transfers: only the clock, with the choices that were just read
+  assert.equal(await chrome1.minute(), 'clock');
+  assert.deepEqual(host.sent[0], {type: 'clock', autoHelper: true, showWindow: false});
+  // One is registered: the helper hears of it a second later, once however many changes there were
+  await chrome1.area.set({gbTransfers: {v: 1, list: []}});
+  await chrome1.area.set({gbTransfers: {v: 1, list: [record]}});
+  assert.deepEqual(chrome1.timers.map(timer => [!!timer.fn, timer.ms]), [[false, 1000], [true, 1000]]);
+  host.sent.length = 0; chrome1.timers.pop().fn(); await settle();
+  assert.deepEqual(host.sent.map(message => message.type), ['clock', 'transfers']);
+  const list = mine.transferList;
+  assert.match(list, /^[a-z0-9]{32}$/);
+  assert.deepEqual(host.folder[list].transfers.map(item => [item.name, item.state]), [['Anna', 'planned']]);
+  assert.doesNotMatch(JSON.stringify(host.sent), /mate|account/);
+  // Nothing new: nothing sent, also after Chrome put the script to sleep
+  assert.equal(await chrome1.minute(), 'clock');
+  chrome1 = start(mine);
+  assert.equal(await chrome1.minute(), 'clock');
+  assert.equal(host.sent[0].transfers, list);
+  // The folder lost it, or has an older one: sent again. One that can't be read right now waits.
+  delete host.folder[list];
+  host.unreadable = true;
+  assert.equal(await chrome1.minute(), 'clock');
+  host.unreadable = false;
+  assert.equal(await chrome1.minute(), 'clock transfers');
+  assert.equal(await chrome1.minute(), 'clock');
+  // Another maintenance day counts too
+  await chrome1.area.set({gbMaintenance: {day: (new Date().getUTCDay() + 3) % 7, hour: 9, minute: 0}});
+  assert.equal(await chrome1.minute(), 'clock transfers');
+  // Another Chrome profile has its own list and leaves this one alone
+  const other = {gbTransfers: {v: 1, list: [{...record, name: 'Bert'}]}};
+  const chrome2 = start(other);
+  assert.equal(await chrome2.minute(), 'clock transfers');
+  assert.equal(await chrome1.minute(), 'clock');
+  assert.equal(await chrome2.minute(), 'clock');
+  assert.equal(Object.keys(host.folder).length, 2);
+  // The last one forgotten: its list goes, once
+  await chrome2.area.set({gbTransfers: {v: 1, list: []}});
+  assert.equal(await chrome2.minute(), 'clock transfers');
+  assert.deepEqual(Object.keys(host.folder), [list]);
+  assert.equal(await chrome2.minute(), 'clock');
+  // Helper files from before, or none: nothing is sent, and nothing fails
+  delete host.folder[list];
+  host.bridge = 6;
+  assert.equal(await chrome1.minute(), 'clock');
+  host.bridge = 7; host.gone = true;
+  assert.equal(await chrome1.minute(), 'clock');
+  host.gone = false;
+  assert.equal(await start(mine, {noTransfers: true}).minute(), 'clock');
+})().catch(error => { console.error(error); process.exit(1); });
+""")
+
     def test_transfer_page_script_sends_only_what_it_understood(self):
         self.run_js(r"""
 (async () => {

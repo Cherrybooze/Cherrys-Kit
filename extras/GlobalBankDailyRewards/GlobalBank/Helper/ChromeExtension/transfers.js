@@ -3,7 +3,8 @@
 // Transfer your character) lists the transfers an account has planned. The game carries one out in the next server
 // maintenance, which this takes to be on Thursdays, and the characters' own saves show afterwards where they are.
 // The background reads the site's page with this; the Global Bank page draws the plates, the log and the moved
-// characters with it. Nothing here leaves this PC: the records stay in this extension's own storage.
+// characters with it. Nothing here leaves this PC: the records stay in this extension's own storage, and the Global Bank
+// helper's folder gets the transfers themselves (forHelper), so that the game leaves out what isn't at hand as well.
 const GBTransfers = (() => {
   const STORE = 'gbTransfers';
   const MAINTENANCE_STORE = 'gbMaintenance';
@@ -12,7 +13,7 @@ const GBTransfers = (() => {
   // Thursday at 09:00, until the page is told otherwise
   const MAINTENANCE = {day: 4, hour: 9, minute: 0};
   const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  const MAX_RECORDS = 300;
+  const MAX_RECORDS = 1000;
   const MAX_EVENTS = 12;
   const MAX_ACCOUNT = 60;
   const MAX_NOT_RENAMED = 10;
@@ -411,6 +412,27 @@ const GBTransfers = (() => {
 
   // A maintenance can start late or run long: a save this long after the start it was due in is surely after it
   const AFTER_MAINTENANCE = 3 * HOUR;
+  // What the helper is told: the transfers that are planned or happened, in seconds since 1970, and nothing of the account.
+  // due: the maintenance it is in; back: a save of its old copy after that is a login on its old server, so it didn't go;
+  // not: names you said it doesn't have there.
+  function forHelper(stored, maintenance = null) {
+    const seconds = ms => Math.floor(ms / 1000);
+    return load(stored).list.filter(record => ['planned', 'moved', 'done'].includes(record.state) || record.notRenamed).map(record => {
+      const due = dueOf(record, maintenance);
+      return {name: record.name, from: record.from, to: record.to, state: record.state, at: seconds(timeOf(record.at)), due: seconds(due), back: seconds(due + AFTER_MAINTENANCE),
+        ended: seconds(timeOf(record.ended)), done: seconds(timeOf(record.done)), renamed: record.renamed || '', not: record.notRenamed || []};
+    });
+  }
+  // A short name for one version of that list: the helper's folder says which one it has, and gets only another one
+  function stampOf(list) {
+    const text = JSON.stringify(list);
+    let a = 0xdeadbeef, b = 0x41c6ce57;
+    for (let at = 0; at < text.length; at++) {
+      a = Math.imul(a ^ text.charCodeAt(at), 2654435761);
+      b = Math.imul(b ^ text.charCodeAt(at), 1597334677);
+    }
+    return [a >>> 0, b >>> 0, text.length].map(part => part.toString(36)).join('-');
+  }
   // What the characters' saves show, as changes for the background to keep: [{id, state, at, text, name}].
   // characters: as the page loaded them, so each one's own server and login screen list. siteOf(key): what the site
   // showed for 'server|name', {user, email}, or null.
@@ -1045,5 +1067,5 @@ const GBTransfers = (() => {
 
   return {STORE, MAINTENANCE_STORE, ACCOUNT_STORE, ACCOUNT_MEMORY, ZONE, MAINTENANCE, DAYS, SERVERS, TAB_MEMORY, PHASE_NAMES, cleanServer, keyOf, savedTime, zoneParts, zoneOffset, zoned,
     maintenanceOf, nextMaintenance, dueOf, serverLabel, characterLabel, parsePage, parseAccount, cleanRead, load, applyRead, loadAccounts, applyAccount, evidence, renamedArrivals, cleanChanges, applyChanges, locked,
-    overlay, countdown, roughly, phase, plateOf, cardLine, tipOf, create};
+    forHelper, stampOf, overlay, countdown, roughly, phase, plateOf, cardLine, tipOf, create};
 })();

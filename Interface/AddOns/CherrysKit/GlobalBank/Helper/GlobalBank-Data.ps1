@@ -22,6 +22,8 @@ $script:latin1 = [System.Text.Encoding]::GetEncoding(28591)
 $script:utf8Strict = New-Object System.Text.UTF8Encoding($false, $true)
 $script:entryPattern = [regex]'^  \{ saved = "([^"]*)", s = "(GB1~[^"]*)" \},\s*$'
 $script:notesLinePattern = [regex]'^  notes = "([^"]*)",\s*$'
+$script:headLinePattern = [regex]'^  ([a-z]+) = "([^"]*)",\s*$'
+$script:formerPattern = [regex]'`F~([^~`]+)~([^~`]*)~(\d+)'
 $script:controlLetters = [regex]'[\x00-\x1f]'
 # What JSON doesn't take as it is: control characters, " and \
 $script:jsonSpecial = [char[]]@(@(0..31) + 34 + 92 | ForEach-Object { [char]$_ })
@@ -32,6 +34,9 @@ function ConvertTo-GBText([string]$raw) {
     if (-not $raw) { return "" }
     try { return $script:utf8Strict.GetString($script:latin1.GetBytes($raw)) } catch { return $raw }
 }
+
+# The other way round, for what goes into the database
+function ConvertTo-GBRaw([string]$text) { return $script:latin1.GetString([Text.Encoding]::UTF8.GetBytes($text)) }
 
 # The same for a whole list of records: read once, whole. The separators are plain letters, so what's valid as a whole is
 # valid in each part. Where a letter was cut in half (Global Bank before 1.6.16), only the part between two separators
@@ -88,6 +93,8 @@ function ConvertFrom-GBSnapshot([string]$snapshot, [string]$saved) {
     $bank = New-Object 'System.Collections.Generic.List[object]'
     # What's worn, once a version that reads it has saved: W~count, then E~slot~count~slotName~name~icon~dura~maxDura~quality
     $equip = $null
+    $since = $null
+    $former = @()
     $number = [int64]0
     for ($i = 1; $i -lt $records.Count; $i++) {
         $f = $records[$i].Split([char]'~')
@@ -134,6 +141,8 @@ function ConvertFrom-GBSnapshot([string]$snapshot, [string]$saved) {
         if ($f.Count -ge 2 -and $tag -ceq 'T' -and $f[1]) { $classToken = $f[1]; continue }
         if ($f.Count -ge 2 -and $tag -ceq 'R' -and $f[1]) { $roster = $f[1].Split([char]';'); continue }
         if ($f.Count -ge 2 -and $tag -ceq 'L' -and $f[1] -ceq 'steam') { $steam = $true; continue }
+        if ($f.Count -ge 3 -and $tag -ceq 'A') { $since = @{ at = ConvertTo-GBNumber $f[1]; before = $f[2] -ceq 'o' }; continue }
+        if ($f.Count -ge 4 -and $tag -ceq 'F' -and $f[1]) { $former += @{ name = $f[1]; server = $f[2]; at = ConvertTo-GBNumber $f[3] }; continue }
         if ($f.Count -ge 3 -and $tag -eq 'M' -and $f[1] -and (ConvertTo-GBNumber $f[2]) -gt 0) {
             $currencies.Add([pscustomobject]@{ Key = $f[1]; Amount = ConvertTo-GBNumber $f[2]; Name = $(if ($f.Count -gt 3) { $f[3] } else { "" }) })
         }
@@ -149,6 +158,8 @@ function ConvertFrom-GBSnapshot([string]$snapshot, [string]$saved) {
         ClassToken = $classToken
         Roster    = $roster
         Steam     = $steam
+        Since     = $since
+        Former    = $former
         Level     = ConvertTo-GBNumber $h[3]
         Gold      = ConvertTo-GBNumber $h[4]
         BagSlots  = ConvertTo-GBNumber $h[5]
@@ -208,15 +219,190 @@ function ConvertTo-GBNotesLine($notes) {
     return $recs -join '`'
 }
 
+# What the database says before its characters, as it stands there: made, notes, away and moved. The characters after it
+# take megabytes, so the file isn't read any further.
+function Read-GBDatabaseHead([string]$path) {
+    $head = @{}
+    if (-not (Test-Path -LiteralPath $path)) { return $head }
+    $reader = New-Object System.IO.StreamReader($path, $script:latin1)
+    try {
+        while ($null -ne ($line = $reader.ReadLine()) -and -not $line.StartsWith('  { ', [StringComparison]::Ordinal)) {
+            $m = $script:headLinePattern.Match($line)
+            if ($m.Success) { $head[$m.Groups[1].Value] = $m.Groups[2].Value }
+        }
+    } finally { $reader.Dispose() }
+    return $head
+}
+
 # The notes the helper last wrote into the database.
-function Read-GBDatabaseNotes([string]$path) {
-    if (Test-Path -LiteralPath $path) {
-        foreach ($line in [System.IO.File]::ReadAllLines($path, $script:latin1)) {
-            $m = $script:notesLinePattern.Match($line)
-            if ($m.Success) { return ConvertFrom-GBNotes $m.Groups[1].Value }
+function Read-GBDatabaseNotes([string]$path) { return ConvertFrom-GBNotes (Read-GBDatabaseHead $path)['notes'] }
+
+###########################################################################
+# Server transfers. The game carries one out in its weekly maintenance, often with a new name at the first login, and the
+# save file its old name left stays for good. Without this, all it carried would be there twice, or somewhere it isn't.
+# Two things are known about them:
+#   Transfers.json, from the extension: the transfers it saw on the game's site, and what became of them.
+#   F~name~server~time in a character's own snapshot: Global Bank knew it again at its first login on a server, by what it
+#   carries. That is who it was until then (seconds since 1970, UTC; 0 when the game couldn't tell).
+# The database has what follows from both, beside the notes:
+#   away = "Name (Server)~Target~due`..."  its transfer is planned, or it hasn't logged in since. What it carries isn't at
+#       hand, so the game's window and the helper's lists leave it out. due: when its maintenance starts (seconds since
+#       1970, UTC), 0 for one that has gone from its old server for certain.
+#   moved = "Old (Server)~New (Server)~stamp`..."  it's the new one now, and what its old name saved until then isn't in
+#       the database. This stays, as the old save file does.
+
+# Who a character was before it came to its server: @{ key; time }
+function Get-GBFormer([string]$snapshot) {
+    $found = New-Object 'System.Collections.Generic.List[object]'
+    if ($snapshot.IndexOf('`F~', [StringComparison]::Ordinal) -ge 0) {
+        foreach ($m in $script:formerPattern.Matches($snapshot)) {
+            $server = $m.Groups[2].Value
+            $found.Add(@{ key = ConvertTo-GBText $(if ($server) { "$($m.Groups[1].Value) ($server)" } else { $m.Groups[1].Value }); time = ConvertTo-GBNumber $m.Groups[3].Value })
         }
     }
-    return @{}
+    return ,$found.ToArray()
+}
+
+# Seconds since 1970 as a stamp on this PC, or '' when it isn't known
+function ConvertTo-GBLocalStamp([int64]$seconds) {
+    if ($seconds -le 0 -or $seconds -gt 253402300799) { return '' }
+    return Get-GBStamp ([DateTimeOffset]::FromUnixTimeSeconds($seconds).LocalDateTime)
+}
+
+# @{ away = key -> @{ to; due }; moved = key -> @{ to; stamp } }, as the helper last wrote them
+function Read-GBDatabaseMarks([string]$path) {
+    $marks = @{ away = @{}; moved = @{} }
+    $head = Read-GBDatabaseHead $path
+    foreach ($kind in 'away', 'moved') {
+        if (-not $head[$kind]) { continue }
+        foreach ($record in $head[$kind].Split([char]'`')) {
+            $f = @($record.Split([char]'~') | ForEach-Object { ConvertTo-GBText $_ })
+            if ($f.Count -lt 3 -or -not $f[0] -or -not $f[1]) { continue }
+            $marks[$kind][$f[0]] = if ($kind -eq 'away') { @{ to = $f[1]; due = ConvertTo-GBNumber $f[2] } } else { @{ to = $f[1]; stamp = $f[2] } }
+        }
+    }
+    return $marks
+}
+
+# The two lines for the database, each only when there is something to say
+function ConvertTo-GBMarksLines($marks) {
+    $records = foreach ($key in @($marks.away.Keys | Sort-Object)) { "$key~$($marks.away[$key].to)~$($marks.away[$key].due)" }
+    if ($records) { '  away = "' + (ConvertTo-GBRaw ($records -join '`')) + '",' }
+    $records = foreach ($key in @($marks.moved.Keys | Sort-Object)) { "$key~$($marks.moved[$key].to)~$($marks.moved[$key].stamp)" }
+    if ($records) { '  moved = "' + (ConvertTo-GBRaw ($records -join '`')) + '",' }
+}
+
+# The transfers the extension wrote down, the newest first; $null when they can't be read right now. Two Chromes, or two
+# profiles of one, that use this helper have a list each.
+function Read-GBTransfers([string]$path) {
+    if (-not [IO.File]::Exists($path)) { return ,@() }
+    try {
+        $doc = [IO.File]::ReadAllText($path, (New-Object System.Text.UTF8Encoding($false, $true))) | ConvertFrom-Json -ErrorAction Stop
+        if ($doc.schemaVersion -ne 1 -or $null -eq $doc.lists) { return $null }
+        $lists = @($doc.lists)
+        $all = @(foreach ($list in $lists) { $list.transfers })
+        if ($lists.Count -gt 1) { $all = @($all | Sort-Object -Property at -Descending) }
+        return ,$all
+    } catch { return $null }
+}
+
+# Puts one Chrome's list into that file, the last written first; an empty one goes. Each list is a line of its own, so the
+# others stay as they are. $transfers: { name, from, to, state, at, due, back, ended, done, renamed, not }, times in seconds
+# since 1970 (transfers.js, forHelper).
+function Save-GBTransferList([string]$path, [string]$list, [string]$stamp, $transfers) {
+    $transfers = @($transfers | Where-Object { $null -ne $_ })
+    if ($list -cnotmatch '^[a-z0-9]{8,40}$' -or $stamp -cnotmatch '^[a-z0-9-]{0,40}$' -or $transfers.Count -gt 2000) { throw 'Invalid transfer list' }
+    $rows = @(foreach ($transfer in $transfers) {
+        $not = @($transfer.not | Where-Object { $null -ne $_ })
+        foreach ($text in @($transfer.name, $transfer.from, $transfer.to) + $not) { if ($text -isnot [string] -or -not $text.Trim() -or $text.Length -gt 60) { throw 'Invalid transfer list' } }
+        if (@('planned', 'cancelled', 'moved', 'done', 'stayed') -cnotcontains $transfer.state -or ([string]$transfer.renamed).Length -gt 60 -or $not.Count -gt 20) { throw 'Invalid transfer list' }
+        '{"name":' + (ConvertTo-GBJsonString $transfer.name) + ',"from":' + (ConvertTo-GBJsonString $transfer.from) + ',"to":' + (ConvertTo-GBJsonString $transfer.to) + ',"state":"' + $transfer.state + '"' +
+            (@(foreach ($key in 'at', 'due', 'back', 'ended', 'done') { ',"' + $key + '":' + [int64]$transfer.$key }) -join '') +
+            ',"renamed":' + (ConvertTo-GBJsonString ([string]$transfer.renamed)) + ',"not":' + (ConvertTo-GBJsonList $not) + '}'
+    })
+    $lines = New-Object 'System.Collections.Generic.List[string]'
+    if ($rows.Count) { $lines.Add('{"list":"' + $list + '","stamp":"' + $stamp + '","transfers":[' + ($rows -join ',') + ']}') }
+    if ([IO.File]::Exists($path)) {
+        foreach ($line in [IO.File]::ReadAllLines($path)) {
+            if ($line -cmatch '^(\{"list":"([a-z0-9]+)","stamp":"[a-z0-9-]*","transfers":\[.*\]\}),?$' -and $Matches[2] -cne $list -and $lines.Count -lt 8) { $lines.Add($Matches[1]) }
+        }
+    }
+    Write-GBAtomicText $path ('{"schemaVersion":1,"lists":[' + "`n" + ($lines -join ",`n") + "`n]}`n")
+}
+
+# Where a character is, however its server is written: 'name|server' in small letters
+function Get-GBPlace([string]$name, [string]$server) { return $name.ToLowerInvariant() + '|' + (Get-GBServerKey $server) }
+
+# What the transfers mean for these characters. $best: key -> the newest entry of each, those with a folder of their own and
+# those kept from before; $transfers: Read-GBTransfers; $before: the marks as they were (Read-GBDatabaseMarks).
+function Get-GBTransferMarks($best, $transfers, $before) {
+    $marks = @{ away = @{}; moved = @{} }
+    foreach ($key in $before.moved.Keys) { $marks.moved[$key] = $before.moved[$key] }
+    $places = @{}
+    foreach ($key in $best.Keys) {
+        $name = ConvertTo-GBText (Get-GBHeader $best[$key].s)[1]
+        $places[(Get-GBPlace $name $(if ($key.Length -gt $name.Length + 3) { $key.Substring($name.Length + 2, $key.Length - $name.Length - 3) } else { '' }))] = $key
+    }
+    # Its own word first. Two that say they were the same one: the one that came first
+    $claims = @{}
+    foreach ($key in @($best.Keys | Sort-Object)) {
+        foreach ($was in (Get-GBFormer $best[$key].s)) {
+            if ($was.key -ceq $key) { continue }
+            $have = $claims[$was.key]
+            if (-not $have -or ($was.time -and (-not $have.time -or $was.time -lt $have.time))) { $claims[$was.key] = @{ to = $key; time = $was.time } }
+        }
+    }
+    foreach ($key in $claims.Keys) {
+        $have = $marks.moved[$key]
+        if (-not $have -or $have.to -cne $claims[$key].to) { $marks.moved[$key] = @{ to = $claims[$key].to; stamp = ConvertTo-GBLocalStamp $claims[$key].time } }
+    }
+    if ($null -eq $transfers) {
+        foreach ($key in $before.away.Keys) { if ($best.ContainsKey($key)) { $marks.away[$key] = $before.away[$key] } }
+        return $marks
+    }
+    foreach ($transfer in $transfers) {
+        $name = [string]$transfer.name
+        $old = $places[(Get-GBPlace $name ([string]$transfer.from))]
+        # One saved before servers were recorded is known by its name alone
+        if (-not $old) { $old = $places[(Get-GBPlace $name '')] }
+        if (-not $old) { continue }
+        # Names you said it doesn't have there
+        $claimed = $marks.moved[$old]
+        if ($claimed -and @($transfer.not | Where-Object { $_ -and (Get-GBPlace ([string]$_) ([string]$transfer.to)) -ceq (Get-GBKeyPlace $claimed.to) }).Count) { $marks.moved.Remove($old) }
+        if ($transfer.state -eq 'done') {
+            $newName = if ($transfer.renamed) { [string]$transfer.renamed } else { $name }
+            $new = $places[(Get-GBPlace $newName ([string]$transfer.to))]
+            if (-not $new) { $new = "$newName ($($transfer.to))" }
+            if ($new -cne $old -and -not $marks.moved.ContainsKey($old)) { $marks.moved[$old] = @{ to = $new; stamp = ConvertTo-GBLocalStamp $transfer.done } }
+            continue
+        }
+        if (@('planned', 'moved') -notcontains $transfer.state -or $marks.away.ContainsKey($old)) { continue }
+        # Saved later than it can have been there: it didn't go, whatever the site says
+        $until = ConvertTo-GBLocalStamp $(if ($transfer.state -eq 'moved') { $transfer.ended } else { $transfer.back })
+        if ($until -and [string]::CompareOrdinal($best[$old].saved, $until) -gt 0) { continue }
+        $marks.away[$old] = @{ to = [string]$transfer.to; due = if ($transfer.state -eq 'moved') { 0 } else { [int64]$transfer.due } }
+    }
+    return $marks
+}
+
+# True once the maintenance that moves one in $marks.away has begun: it isn't on its old server any more
+function Test-GBGone($away) { return $null -ne $away -and [int64]$away.due -le [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
+
+# The same place for "Name (Server)"
+function Get-GBKeyPlace([string]$key) {
+    if ($key -match '^(\S+) \((.+)\)$') { return Get-GBPlace $Matches[1] $Matches[2] }
+    return Get-GBPlace $key ''
+}
+
+# True when an entry is what a character saved before it moved on. One saved later than that is somebody's again: the
+# transfer was another one's after all, or a new character took the name.
+function Test-GBMoved($entry, $marks, $best) {
+    $moved = $marks.moved[$entry.name]
+    if (-not $moved) { return $false }
+    if ($entry.undated) { return $true }
+    $stamp = [string]$moved.stamp
+    if (-not $stamp -and $best.ContainsKey($moved.to)) { $stamp = [string]$best[$moved.to].saved }
+    return [bool]$stamp -and [string]::CompareOrdinal($entry.saved, $stamp) -le 0
 }
 
 # Puts each character's note (readable text) on its Note property.
@@ -323,6 +509,8 @@ function ConvertTo-GBJsonList($texts) {
 # Everything as JSON (UTF-8), for tools outside the game:
 # { "made": "...", "characters": [ { "name", "class", "level", "gold", "bagSlots", "bankSlots",
 #   "bankSeen", "saved", "note", "bag": [ { "slot", "count", "id", "name", "icon" } ], "bank": [ ... ] } ] }
+# "since": when Global Bank first saw it on its server (seconds, UTC), with "before" when it had been there already;
+# "former": who it was before a server transfer.
 # Preserve ISO timestamps across PowerShell versions, including 7.5+.
 function ConvertFrom-GBJson([string]$text) {
     if ((Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) { return $text | ConvertFrom-Json -DateKind String -ErrorAction Stop }
@@ -403,6 +591,15 @@ function ConvertTo-GBMailJson([string]$records) {
     return '{"read":' + $read + ',"inbox":' + $box + ',"sent":[' + ($sent -join ',') + ']}'
 }
 
+# The game sends a mail back after 30 days. Until then one sent by a character that has moved on since can still wait in
+# somebody's mailbox: the records of the sent mail that is no older, out of all of its mail.
+function Get-GBSentLately([string]$records) {
+    $since = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 30 * 86400
+    return @(foreach ($record in $records.Split([char]'`')) {
+        if ($record.StartsWith('O~', [StringComparison]::Ordinal) -and (ConvertTo-GBNumber $record.Split([char]'~')[1]) -ge $since) { $record }
+    }) -join '`'
+}
+
 # "Aynara (PvE)", as the shop writes it, and "Aynara", as the game does, are the same server.
 function Get-GBServerKey([string]$server) { return ($server -replace '\s*\(.*\)\s*$', '').Trim().ToLowerInvariant() }
 
@@ -478,6 +675,11 @@ function ConvertTo-GBCharacterJson($c, [string]$daily, [string]$account, [string
     [void]$sb.Append(',"classToken":').Append((ConvertTo-GBJsonString $c.ClassToken))
     [void]$sb.Append(',"roster":').Append((ConvertTo-GBJsonList $c.Roster))
     if ($c.Steam) { [void]$sb.Append(',"steam":true') }
+    if ($c.Since) { [void]$sb.Append(',"since":').Append($c.Since.at).Append(',"before":').Append($(if ($c.Since.before) { 'true' } else { 'false' })) }
+    if ($c.Former.Count) {
+        [void]$sb.Append(',"former":[').Append((@(foreach ($was in $c.Former) {
+            '{"name":' + (ConvertTo-GBJsonString $was.name) + ',"server":' + (ConvertTo-GBJsonString $was.server) + ',"at":' + $was.at + '}' }) -join ',')).Append(']')
+    }
     [void]$sb.Append(',"currencies":[').Append((@(foreach ($money in $c.Currencies) {
         '{"key":' + (ConvertTo-GBJsonString $money.Key) + ',"amount":' + $money.Amount + ',"name":' + (ConvertTo-GBJsonString $money.Name) + '}' }) -join ','))
     [void]$sb.Append('],"gold":').Append($c.Gold)
@@ -504,7 +706,9 @@ function ConvertTo-GBCharacterJson($c, [string]$daily, [string]$account, [string
 
 # $kept, a table the helper window holds on to, has everyone's JSON from the last time, so only who changed is made again.
 # Whoever changes a character's tooltips or mail takes it out of that table.
-function Export-GBJson($chars, [string]$path, [string]$made, $kept = $null) {
+# $gone: key -> the mail that characters which moved to another server had sent lately. They're no characters any more, so
+# they stand by themselves: "gone": [ { "name", "server", "mail" } ].
+function Export-GBJson($chars, [string]$path, [string]$made, $kept = $null, $gone = $null) {
     $folder = Split-Path -Parent $path
     $rewardsPath = Join-Path $folder 'DailyRewards.json'
     $rewards = @()
@@ -532,7 +736,15 @@ function Export-GBJson($chars, [string]$path, [string]$made, $kept = $null) {
     $stream = New-Object System.IO.FileStream($tmp, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write)
     $write = { param([string]$text) $bytes = $utf8.GetBytes($text); $stream.Write($bytes, 0, $bytes.Length) }
     try {
-        & $write ('{"made":' + (ConvertTo-GBJsonString $made) + ',"characters":[')
+        $before = '{"made":' + (ConvertTo-GBJsonString $made)
+        if ($gone -and $gone.Count) {
+            $before += ',"gone":[' + (@(foreach ($key in @($gone.Keys | Sort-Object)) {
+                $at = $key.IndexOf(' (', [StringComparison]::Ordinal)
+                '{"name":' + (ConvertTo-GBJsonString $(if ($at -gt 0) { $key.Substring(0, $at) } else { $key })) +
+                    ',"server":' + (ConvertTo-GBJsonString $(if ($at -gt 0) { $key.Substring($at + 2, $key.Length - $at - 3) } else { '' })) + ',"mail":' + (ConvertTo-GBMailJson $gone[$key]) + '}'
+            }) -join ',') + ']'
+        }
+        & $write ($before + ',"characters":[')
         $between = "`r`n"
         foreach ($c in $chars) {
             $daily = 'null'

@@ -44,7 +44,7 @@ class CascadeWiringTests(unittest.TestCase):
         update = (HELPER / 'GlobalBank-Update.ps1').read_text(encoding='utf-8-sig')
         self.assertNotIn('Cascade', update)
         background = (EXTENSION / 'background.js').read_text(encoding='utf-8')
-        self.assertNotIn('cascade', re.search(r'const stampClock = .*?;\n', background, re.S).group(0))
+        self.assertNotIn('cascade', re.search(r'const stampClock = .*?\n};\n', background, re.S).group(0))
         self.assertNotIn('windowCascade', background)
 
     def test_cascade_runs_elevated_through_a_task_made_once(self):
@@ -132,6 +132,8 @@ const same = (actual, expected) => assert.deepEqual(JSON.parse(JSON.stringify(ac
 await flush();
 // The clock carries no cascade: windows only move on the button.
 listeners.alarm[0]({name:'globalbank-heartbeat'});
+await flush();
+assert.equal(full.at(-1).type, 'clock');
 assert.equal(full.pop().cascade, undefined);
 const ask = (message, url) => new Promise(resolve => {
   let answered = false;
