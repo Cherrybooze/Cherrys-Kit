@@ -638,7 +638,7 @@ class OriginalAddonsTest(unittest.TestCase):
         self.assertIn("close the game", " ".join(said))
         name, words = self.row(install, "zBag")
         self.assertIn("off", name)
-        self.assertIn("AddOns\\zBag takes precedence", words)
+        self.assertIn("AddOns\\zBag runs instead", words)
 
     def test_moved_away_during_the_game_waits_for_a_restart(self):
         # Reload UI keeps the original's functions, and its hooks into the game's own

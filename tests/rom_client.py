@@ -424,12 +424,13 @@ def xml_as_lua(files, layout=False):
         def pair(found):
             return (found.get("x", "0"), found.get("y", "0")) if found is not None else ("0", "0")
         kind = element.tag.replace(NS, "")
-        got = {key: part.get(key) for part in chain for key in ("frameStrata", "frameLevel", "enableMouse") if part.get(key)}
+        got = {key: part.get(key) for part in chain for key in ("frameStrata", "frameLevel", "enableMouse", "justifyH")
+               if part.get(key)}
         font = last(NS + "FontHeight/" + NS + "AbsValue")
-        lines.append("Place(_G[%s], '%s', %s, %s, '%s', %s, %s, %s)" % (
+        lines.append("Place(_G[%s], '%s', %s, %s, '%s', %s, %s, %s, '%s')" % (
             quoted(name), kind, *pair(last(NS + "Size/" + NS + "AbsDimension")), got.get("frameStrata", "MEDIUM"),
             got.get("frameLevel", "0"), "true" if got.get("enableMouse") == "true" or NS + kind in ALWAYS_MOUSE else "false",
-            font.get("val") if font is not None else "12"))
+            font.get("val") if font is not None else "12", got.get("justifyH", "")))
         anchors = last(NS + "Anchors")
         for anchor in anchors if anchors is not None else ():
             to = anchor.get("relativeTo", "$parent").replace("$parent", parent or "")
@@ -512,7 +513,7 @@ class Game:
             self.g[name] = lua_value(self.lua, value)
         self.lua.execute(self.client)
         load = self.lua.eval("function(read) loadfile = function(path) local text = read(path) "
-                             "if not text then return nil, 'no file ' .. path end return loadstring(text, path) end "
+                             "if not text then return nil, 'cannot open ' .. path end return loadstring(text, path) end "
                              "dofile = function(path) return assert(loadfile(path))() end end")
         load(self._read)
         # as in the game: no os and io library

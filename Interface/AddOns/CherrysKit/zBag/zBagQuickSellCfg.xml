@@ -150,7 +150,7 @@
 		</CheckButton>			
 		<Button name="AlwaysNeverSellConfigButton" inherits="UIPanelButtonTemplate"> <!-- "Always/Never Sell Config" -->
 			<Size>
-				<AbsDimension x="150" y="20"/>
+				<AbsDimension x="190" y="20"/>
 			</Size>
 			<Anchors><Anchor point="TOPLEFT" relativeTo="$parentTxt1" relativePoint="BOTTOMLEFT">
 				<Offset><AbsDimension x="0" y="60"/></Offset>

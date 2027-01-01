@@ -36,6 +36,8 @@ zBag 5.07 by adisadicul, updated for Cherry's Kit.
 
 **Text sizes show at once.** Slot numbers follow a new font size with the click, and so do stack counts and the letters on the buttons when you resize the window. They used to be drawn one step behind, and after each login the slot numbers had the wrong size until something changed them.
 
+**Nothing sticks out of the settings.** The word *Auto* behind the bank's pages in `/zb` ran over the edge of the window, and in the quick sell settings the German and Polish names of the *Always/Never Sell Config* button were longer than the button.
+
 **The searches find *Ä*, *Ö*, *Ü* and *É*.** Typed in small letters, as in *öl*, a name that starts with one of these wasn't found, in the bags or in the bank.
 
 **`/zb` opens the settings**, as this page says; it did nothing before. All three settings windows show the version.

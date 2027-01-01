@@ -71,6 +71,9 @@ class KittyFocusedTests(unittest.TestCase):
           assert(string.sub(code,1,5)=='CKC3!')
           local invalid, reason=Kitty.Share.importCommandList(code)
           assert(invalid==nil and string.find(reason,'newerUnknown',1,true))
+          list[1][1]={conditionType='func'} -- no code can carry its function, and the editor can't show it
+          invalid, reason=Kitty.Share.importCommandList(Kitty.Share.exportCommandList(list))
+          assert(invalid==nil and string.find(reason,'func',1,true))
           list[1][1]={conditionType='modeOn',{name='aoe',threshold=0}}
           local codes={Kitty.Share.exportCommandListV1(list), Kitty.Share.exportCommandListV2(list), Kitty.Share.exportCommandList(list)}
           for _, supported in ipairs(codes) do

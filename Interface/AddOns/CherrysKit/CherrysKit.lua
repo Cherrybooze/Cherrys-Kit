@@ -413,7 +413,7 @@ local function whyOff(folder)
     return copy .. " has left Interface\\" .. where .. ", but the game still has it in memory. Restart the game to use the kit's version",
       "restart the game to use it", true
   elseif state == "there" or type(loadfile) ~= "function" then
-    return copy .. " in Interface\\" .. where .. " takes precedence", where .. " takes precedence"
+    return copy .. " in Interface\\" .. where .. " takes precedence", where .. " runs instead"
   end
   return "another copy of " .. (origin.name or origin.folder) .. ", in a folder with another name, takes precedence",
     "another copy takes precedence"

@@ -211,7 +211,7 @@ return {
 		CommandListTargetLabel = "Target",
 		CommandListTitle = "\226\151\135Command List",
 		CompleteInput = "Press ESC key, focus disappears.",
-		Condition = "Setup Condition",
+		Condition = "Conditions",
 		ConditionTitle = "\226\151\135List of command condition",
 		Copy = "Copy",
 		CreateButton = "New Creation",

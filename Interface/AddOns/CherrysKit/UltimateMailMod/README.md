@@ -62,6 +62,8 @@ The window, the settings and `/umm` speak English and German; the other language
 
 **French texts.** The classic window's question before sending named no recipient in French, and its mass send wrote a broken mail text; both are put right.
 
+**Button names in the classic window.** The English names of the buttons that mark food and recipes were too long for their buttons, and so were the French ones for guild members and C.O.D. They are shorter now: *Foods*, *Rec. Armor*, *contre remb.*
+
 ## Updated in 7.0.1-ck18
 
 **Link clicks after a reload.** The Ctrl/Shift+click name catcher could end up in a circle with other addons that watch chat link clicks after a Reload UI or a character change, so item links in chat stopped answering. A click that comes back round now goes straight on to the game.

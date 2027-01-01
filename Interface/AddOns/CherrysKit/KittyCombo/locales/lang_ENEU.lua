@@ -211,7 +211,7 @@ return {
 		CommandListTargetLabel = "Target",
 		CommandListTitle = "Edit command list",
 		CompleteInput = "Press [Esc] to leave the box",
-		Condition = "Setup Condition",
+		Condition = "Conditions",
 		ConditionTitle = "When to use this command",
 		Copy = "Copy",
 		CreateButton = "New command list",

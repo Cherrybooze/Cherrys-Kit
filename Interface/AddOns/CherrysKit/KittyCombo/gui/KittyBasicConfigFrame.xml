@@ -682,7 +682,7 @@
 
 			<!-- Button (save and close) -->
 			<Button name="KittyBasicConfigFrame_CloseButton" inherits="UIPanelButtonTemplate" text="CloseButton">
-				<Size><AbsDimension x="100" y="30" /></Size>
+				<Size><AbsDimension x="125" y="30" /></Size>
 				<Anchors>
 					<Anchor point="BOTTOMRIGHT" relativeTo="$parent" relativePoint="BOTTOMRIGHT">
 						<Offset><AbsDimension x="-128" y="-14" /></Offset>

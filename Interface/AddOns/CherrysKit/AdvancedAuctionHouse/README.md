@@ -34,6 +34,8 @@ Advanced AuctionHouse 6.0.2 by Mavoc, TellTod, Noguai and Graves, updated to 6.2
 
 **Sorting and filters.** Sorting by a column the other way round is its exact reverse, equal rows keep their order, and auctions without a buyout come after the others. A keyword is found the way you type it, also with `+`, `(` or `.` in it. *Vendor profit* goes by the price of one item of a stack and leaves out auctions for diamonds. *Below average price* also works with **price per white** on, and for auctions of gold. A saved search starts while another one is still running.
 
+**Titles, menus and messages fit.** The arrow of a sorted column stood on the letters of *Time Left*, *Last seen*, *Last price* and of longer titles in other languages; it stands beside them now. A closed filter menu shows a short name, such as *Below avg.* or *Dex min*, and its tooltip the whole one. On the Auctions tab, the two autofill menus show *Durchschnitt* and the Russian *Последняя* whole. A long message, such as the one about Global Bank's helper, wraps inside the list instead of running out of the window on both sides.
+
 **Switched off in the hub, it keeps its data.** At logout the game writes only the saved tables an addon registered in that session and drops the others from the save file. This addon registered its tables once it had started, so one session with it switched off in `/ck` lost its settings, price history, last prices and saved searches. They are registered as the files load now. Simulated-client coverage only so far; it still needs an in-game check.
 
 ## Updated in 6.2.6

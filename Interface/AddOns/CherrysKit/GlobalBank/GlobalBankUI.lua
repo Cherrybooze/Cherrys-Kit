@@ -483,7 +483,11 @@ local function drawList()
       local group, note = _G[rowName .. "Group"], _G[rowName .. "Note"]
       if type(entry) == "table" then
         local fold = GB.search ~= "" and "" or (GB.collapsed[entry.id] and "[+] " or "[-] ")
-        local label = fold .. entry.label .. (allServers and (" - " .. entry.server) or "") .. " (" .. entry.n .. ")"
+        local label = entry.label
+        if allServers then -- no room for both words and the server's name
+          label = string.gsub(label, "'s account$", "") .. " - " .. entry.server
+        end
+        label = fold .. label .. " (" .. entry.n .. ")"
         if group then
           group:SetText(GOLD .. label .. "|r")
         end
@@ -498,11 +502,12 @@ local function drawList()
         setShown(_G[rowName .. "Back"], false)
       elseif entry then
         local c = GB.chars[entry]
-        local shownName = allServers and entry or c.name
+        -- Of two with one name, the heading says the server, and without headings the note's place does
+        local server = allServers and not grouped and entry ~= c.name and GREY .. "(" .. GB.ServerOf(c) .. ")|r " or ""
         if group then
           group:SetText("")
         end
-        _G[rowName .. "Name"]:SetText((grouped and "  " or "") .. (c.live and GREEN or "") .. shownName)
+        _G[rowName .. "Name"]:SetText((grouped and "  " or "") .. (c.live and GREEN or "") .. c.name)
         _G[rowName .. "Level"]:SetText((c.lvl or 0) > 0 and tostring(c.lvl) or "")
         _G[rowName .. "Gold"]:SetText(GB.FormatGold(c.money))
         if GB.search ~= "" and (GB.found[entry] or 0) > 0 then
@@ -511,7 +516,7 @@ local function drawList()
           _G[rowName .. "Items"]:SetText(GB.Filled(c) .. (GB.Count(c, "bank") and "" or "*"))
         end
         if note then
-          note:SetText(GB.Note(entry))
+          note:SetText(server .. GB.Note(entry))
         end
         setShown(_G[rowName .. "Head"], false)
         setShown(_G[rowName .. "Back"], entry == GB.selected)

@@ -791,6 +791,19 @@ class Bank(rom_client.Game):
                 for i in range(1, 49) if self.shown(f"GlobalBankRow{i}")]
 
     @property
+    def listed(self):
+        """The names in the list, each with its server if the heading above it or the place before its note says one."""
+        names, heading = [], None
+        for i in range(1, 49):
+            if self.shown(f"GlobalBankRow{i}"):
+                if self.text(f"GlobalBankRow{i}Group"):
+                    heading = re.search(r" - (.+) \(\d+\)$", self.text(f"GlobalBankRow{i}Group"))
+                else:
+                    server = heading or re.match(r"\((.+?)\) ", self.text(f"GlobalBankRow{i}Note"))
+                    names.append(self.text(f"GlobalBankRow{i}Name").strip() + (f" ({server.group(1)})" if server else ""))
+        return names
+
+    @property
     def cells(self):
         """The grid as it is drawn: cell -> icon and count, without the empty ones."""
         return {i: (self.eval(f"GlobalBankItem{i}Icon.texture"), self.text(f"GlobalBankItem{i}Count")) for i in range(1, 301)

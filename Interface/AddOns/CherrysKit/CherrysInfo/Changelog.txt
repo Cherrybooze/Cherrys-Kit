@@ -30,6 +30,10 @@ Cherry's Info
 - Extended Macro Icons 3.1.2: the game's own icons count from 0, so the first one can be picked and the
   last cell isn't the default icon; the questions before deleting and importing name their macro and
   act on it; the icon lists are let go when the window closes; an updated file is used after Reload UI.
+- Extended Macro Icons, import window: the status line is 142 wide, so it says "No macros yet" or
+  "Imported into macro <n>", and the preview box what to do without macros.
+- lang.Dutch.lua, lang.FR.lua, lang.French.lua, lang.Swedish.lua: one option text each is short enough
+  for its line of 400.
 - Quest tracker: SetFont knows NONE, NORMAL (thin) and THICK; "OUTLINE" in saved settings becomes NONE,
   which is how it was drawn. A new font is set on an emptied label, because the client keeps drawing a
   text it already has in the old one, and rows that are used for the first time get it too.

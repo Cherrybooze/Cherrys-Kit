@@ -750,7 +750,7 @@ Kitty.CommandConfigFrame.showDetail = function(this, command, index, total)
 	local conditionButton = getglobal(this:GetName() .. "ConditionButton");
 	assert(conditionButton, this:GetName() .. "ConditionButton is nil");
 	-- Show the count after splitting
-	conditionButton:SetText(Kitty.T("message", "Condition") .. "(" .. #Kitty.CommandConditionFrame.separate(command) .. ")");
+	conditionButton:SetText(Kitty.T("message", "Condition") .. " (" .. #Kitty.CommandConditionFrame.separate(command) .. ")");
 end;
 
 -- Work out from a name whether it is a skill, macro, etc.

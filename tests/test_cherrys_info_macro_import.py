@@ -130,7 +130,8 @@ class ImportWindowTests(unittest.TestCase):
     def test_no_file_says_what_to_do(self):
         self.lua.execute('CherrysEMI.ToggleImport()')
         self.assertEqual(self.rows(), [])
-        self.assertIn('Global Bank', self.lua.eval('CEMI_MacroImportFrameStatus')['_text'])
+        self.assertEqual(self.lua.eval('CEMI_MacroImportFrameStatus')['_text'], 'No macros yet')
+        self.assertIn('Global Bank', self.lua.eval('CEMI_MacroImportFramePreview')['_text'])
 
     def test_search_finds_names_and_groups_first_then_text(self):
         self.open()

@@ -44,8 +44,8 @@ function Sell.OnLoad(this)
 	AAH_SellPriceBuyoutLabel:SetText(TEXT("AUCTION_BUYOUT_PRICE_COLON")..":")
 	AAH_SellPriceBuyoutPPULabel:SetText(AAHLocale.Messages.GENERAL_PRICE_PER_UNIT_HEADER..":")
 
-	UIDropDownMenu_SetWidth(AAH_SellAutoFillBidDropDown, 70)
-	UIDropDownMenu_SetWidth(AAH_SellAutoFillBuyoutDropDown, 70)
+	UIDropDownMenu_SetWidth(AAH_SellAutoFillBidDropDown, 84)
+	UIDropDownMenu_SetWidth(AAH_SellAutoFillBuyoutDropDown, 84)
 	UIDropDownMenu_SetWidth(AAH_SellDurationDropDown, 80)
 
 	UIDropDownMenu_Initialize(AAH_SellDurationDropDown, Sell.DurationDropDown_Show)

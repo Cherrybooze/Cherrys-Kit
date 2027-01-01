@@ -109,6 +109,7 @@ class ArrivalCase(unittest.TestCase):
         if server is not None:
             bank.run(f"GlobalBank.server = '{server}'; GlobalBank.Changed()")
         rows = bank.rows
+        self.listed = bank.listed
         self.status = bank.text("GlobalBankFrameStatus")
         bank.slash()
         return sorted(row for row in rows if "No account" not in row)
@@ -149,14 +150,17 @@ class WaitingTest(ArrivalCase):
     def test_one_of_two_with_the_same_name(self):
         self.play("Cherry", "Muinin")
         self.play("Cherry")
-        self.assertIn("Cherry (Muinin)", self.names(""))
+        self.names("")
+        self.assertIn("Cherry (Muinin)", self.listed)
         self.bank.waiting[key("Cherry", "Muinin")] = "Siochain", DUE
         self.bank.helper()
-        self.assertEqual([name for name in self.names("") if "Cherry" in name], ["Cherry"])
+        self.names("")
+        self.assertEqual([name for name in self.listed if "Cherry" in name], ["Cherry (Aruna)"])
         self.assertEqual(self.bank.saved(server="Muinin").gold, 42, "its snapshot stays in the save file")
         # and for one that has another name
         self.play("Zaza")
-        self.assertEqual([name for name in self.names("") if "Cherry" in name], ["Cherry"])
+        self.names("")
+        self.assertEqual([name for name in self.listed if "Cherry" in name], ["Cherry (Aruna)"])
         self.assertIn("Cherry", self.names("Aruna"))
 
     def test_one_that_was_removed_is_not_counted(self):

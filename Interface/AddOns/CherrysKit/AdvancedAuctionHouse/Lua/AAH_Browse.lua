@@ -449,6 +449,7 @@ function Browse.Resize(num, value, extra)
 	num = math.floor(value / AAH.Layout.ROW)
 	Browse.Results.list = Browse.Results.list or {}
 	AAH_BrowseList:SetSize(666 + extra, 340 + value)
+	AAH_BrowseProgressLabel:SetWidth(620 + extra) -- a long message wraps inside the list
 	AAH_BrowseInfoLabel:SetWidth(350+extra)
 	if AAH_BrowseScanBar then AAH_BrowseScanBar:SetWidth(350+extra) end
 	AAH_BrowseCategory:SetSize(142, 340 + value)
@@ -1396,9 +1397,9 @@ function Browse.DoSearch(name, minlvl, maxlvl, rarity, rune, usable, cat1, cat2,
 	AAH_BrowseProgressLabel:SetText(AAHLocale.Messages.BROWSE_SEARCHING)
 	AAH_BrowseInfoLabel:SetText("")
     if (cat1 == 13 and cat2 == 1) then
-        AAH_BrowseHeaderPPU:SetText(AAHLocale.Messages.GENERAL_UNITS_PER_PRICE_HEADER)
+        AAH.Tools.SetHeader(AAH_BrowseHeaderPPU, AAHLocale.Messages.GENERAL_UNITS_PER_PRICE_HEADER)
     else
-        AAH_BrowseHeaderPPU:SetText(AAHLocale.Messages.GENERAL_PRICE_PER_UNIT_HEADER)
+        AAH.Tools.SetHeader(AAH_BrowseHeaderPPU, AAHLocale.Messages.GENERAL_PRICE_PER_UNIT_HEADER)
     end
 
 	AAH.History.ClearQueue()
@@ -1839,10 +1840,9 @@ end
 
 function Browse.List_UpdateItems()
     local snapshot=Browse.DataView=="broad" or Browse.Scan and Browse.Scan.broad
-    AAH_BrowseHeaderLeftTime:SetText(snapshot and "Last seen" or TEXT("AUCTION_BALANCE_TIME"))
-    AAH_BrowseHeaderPrice:SetText(snapshot and "Last price" or TEXT("AUCTION_PRICE"))
-    AAH_BrowseHeaderStats:SetText("Stats: " .. ((AAH_SavedSettings and AAH_SavedSettings.StatsDisplay == "names") and "Names" or "Values"))
-    AAH_BrowseHeaderStats:SetWidth(AAH_BrowseHeaderStats:GetTextWidth() + 12)
+    AAH.Tools.SetHeader(AAH_BrowseHeaderLeftTime, snapshot and "Last seen" or TEXT("AUCTION_BALANCE_TIME"))
+    AAH.Tools.SetHeader(AAH_BrowseHeaderPrice, snapshot and "Last price" or TEXT("AUCTION_PRICE"))
+    AAH.Tools.SetHeader(AAH_BrowseHeaderStats, "Stats: " .. ((AAH_SavedSettings and AAH_SavedSettings.StatsDisplay == "names") and "Names" or "Values"))
 	local first_index = AAH_BrowseListScrollBar:GetValue()
 
 	for i = 1, Browse.DisplayedItems do

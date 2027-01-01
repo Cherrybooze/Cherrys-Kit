@@ -287,6 +287,12 @@ function Tools.SetDropDown(frame, id, name, color)
 	end
 end
 
+-- A column title is as wide as its text, so that the sort arrow stands beside it, not on it.
+function Tools.SetHeader(button, text)
+	button:SetText(text)
+	button:SetWidth(button:GetTextWidth() + 12)
+end
+
 function Tools.ParseLink(link)
 	if link and link ~= "" then
 		local _, data, name = ParseHyperlink(link)

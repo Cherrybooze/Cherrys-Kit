@@ -268,6 +268,7 @@ local cardText={
   ["default:Target's last cast"]="Your target's most recently seen spell.",
   ["default:Hits per second"]="Count your auto attacks per second.",
   ["default:Threat meter"]="Show your target's threat ranking.",
+  ["default:High durability repair"]="Warns when gear of 101+ durability drops below 101.",
   ["resource:upper"]="Mana first; otherwise your primary resource.",
   ["resource:lower"]="Your other resource; changes with your classes.",
   ["resource:psi"]="Soul-point pyramid; Max at full.",

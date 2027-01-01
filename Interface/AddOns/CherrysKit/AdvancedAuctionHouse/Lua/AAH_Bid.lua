@@ -23,7 +23,7 @@ local Bid = {
 AAH.Bid = Bid
 
 function Bid.OnLoad(this)
-	AAH_BidHeaderPPU:SetText(AAHLocale.Messages.GENERAL_PRICE_PER_UNIT_HEADER)
+	AAH.Tools.SetHeader(AAH_BidHeaderPPU, AAHLocale.Messages.GENERAL_PRICE_PER_UNIT_HEADER)
     AAH.MoneyFrame.ResetMoney(AAH_BidListBidMoneyInput)
 end
 

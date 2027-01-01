@@ -96,10 +96,20 @@ W.BeforeClick = function(b)
   if RWA.IconPicker and RWA.IconPicker.open then RWA.IconPicker.Close(true) end
 end
 
+-- The first n bytes of text, without half a letter at the end (ä, é and the like take two bytes).
+local function head(text, n)
+  while n > 0 do
+    local after = string.byte(text, n + 1)
+    if not after or after < 128 or after >= 192 then break end
+    n = n - 1
+  end
+  return string.sub(text, 1, n)
+end
+
 local function shorten(text, max)
   text = tostring(text or "")
   if string.len(text) > max then
-    return string.sub(text, 1, max - 2) .. ".."
+    return head(text, max - 2) .. ".."
   end
   return text
 end
@@ -119,12 +129,12 @@ local function wrapTwo(text, max)
       break
     end
   end
-  local first = string.sub(text, 1, cutAt)
-  local rest = RWA.Trim(string.sub(text, cutAt + 1))
+  local first = head(text, cutAt)
+  local rest = RWA.Trim(string.sub(text, string.len(first) + 1))
   if string.len(rest) <= max then
     return first, rest, false
   end
-  return first, string.sub(rest, 1, max - 2) .. "..", true
+  return first, head(rest, max - 2) .. "..", true
 end
 RWA.WrapTwo = wrapTwo
 

@@ -30,6 +30,8 @@ Kitty.Changelog.getPages = function()
 				"  row, so there is always a plus button to go on with.",
 				"- Settings saved by an older version get the newer ones' defaults.",
 				"- Blanks around a name are cut without breaking Japanese text.",
+				"- Long effect names and \"perSecond\" fit in a condition's menus.",
+				"  The button for a row's conditions says \"Conditions (2)\".",
 				"- Left out: checks for the first author's own characters.",
 			}, "\n"),
 		},
@@ -207,7 +209,8 @@ end;
 Kitty.Changelog.redraw = function()
 	local pages = Kitty.Changelog.getPages();
 	local page = pages[Kitty.Changelog.page];
-	KittyChangelogFrame_TitleLabel:SetText(Kitty.getTitle() .. " - " .. page.title);
+	KittyChangelogFrame_VersionLabel:SetText(Kitty.getTitle());
+	KittyChangelogFrame_TitleLabel:SetText(page.title);
 	KittyChangelogFrame_BodyLabel:SetText(page.text);
 	KittyChangelogFrame_PageLabel:SetText(Kitty.Changelog.page .. " / " .. #pages);
 	if(Kitty.Changelog.page == #pages) then

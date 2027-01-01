@@ -63,7 +63,7 @@
 		<Frames>
 			<!-- Button (edit) -->
 			<Button name="$parentEditButton" inherits="UIPanelButtonTemplate" text="EditButton">
-				<Size><AbsDimension x="90" y="26" /></Size>
+				<Size><AbsDimension x="98" y="26" /></Size>
 				<Anchors>
 					<Anchor point="LEFT" relativeTo="$parent" relativePoint="LEFT">
 						<Offset><AbsDimension x="340" y="0" /></Offset>

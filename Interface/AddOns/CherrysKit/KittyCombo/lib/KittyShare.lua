@@ -636,7 +636,8 @@ Kitty.Share.importCommandList = function(code)
 			end
 			for _, condition in ipairs(command) do
 				local conditionType = (type(condition) == "table") and condition.conditionType or nil;
-				if(type(conditionType) == "string" and type(Kitty.ComboManager[conditionType .. "Type"]) == "function") then
+				-- "func" runs a Lua function, which no code can carry
+				if(type(conditionType) == "string" and conditionType ~= "func" and type(Kitty.ComboManager[conditionType .. "Type"]) == "function") then
 					table.insert(newCommand, condition);
 				else
                     return nil, Kitty.L("ImportUnknownCondition", "Cannot import: unsupported condition <<1>>.", tostring(conditionType or "(missing)"));
