@@ -67,7 +67,7 @@ foreach ($file in Get-ChildItem -LiteralPath $source -Recurse -File) {
     if ($relative -ieq 'loginxml.toc.txt') { $relative = 'loginxml.toc' }
     $destination = Join-Path $target $relative
     if (Test-Path -LiteralPath $destination) {
-        if ($keep -contains $relative) { continue }
+        if ($keep -contains $relative.Replace('/', '\')) { continue }
         if ((Get-FileHash -LiteralPath $file.FullName).Hash -eq (Get-FileHash -LiteralPath $destination).Hash) { continue }
     }
     $pending += ,@($file.FullName, $destination)
@@ -110,10 +110,16 @@ $saved = Join-Path $Documents "$SaveFolder\SaveVariables.lua"
 if (-not (Test-Path -LiteralPath $saved)) {
     Write-Host "Note: $saved is not there yet. It appears after you first log out of the game."
 }
+# The game opens files by their name in Windows' own code page
+$ansi = [Text.Encoding]::Default
 $text = "-- Written by Install login screen.bat. Safe to delete.`r`nreturn `"$($saved.Replace('\', '/'))`"`r`n"
 $savedPath = Join-Path $target 'savedpath.lua'
-if (-not (Test-Path -LiteralPath $savedPath) -or [IO.File]::ReadAllText($savedPath, [Text.Encoding]::Default) -cne $text) {
-    [IO.File]::WriteAllText($savedPath, $text, [Text.Encoding]::Default)
+if (-not (Test-Path -LiteralPath $savedPath) -or [IO.File]::ReadAllText($savedPath, $ansi) -cne $text) {
+    [IO.File]::WriteAllText($savedPath, $text, $ansi)
 }
-Write-Host "Settings toggles will be read from: $saved"
+if ([string]::Equals($ansi.GetString($ansi.GetBytes($saved)), $saved)) {
+    Write-Host "Settings toggles will be read from: $saved"
+} else {
+    Write-Warning "$saved has letters that the game can't read in a path, so the login screen won't remember its settings toggles after a restart. Set them in $(Join-Path $target 'config.lua') instead: copy data\config.lua there first."
+}
 Write-Host 'Done. Restart the game to see the new login screen.'
