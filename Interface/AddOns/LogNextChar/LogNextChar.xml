@@ -33,7 +33,7 @@
 			<OnMouseDown>LogNextChar.OnMouseDown(key);</OnMouseDown>
 			<OnMouseUp>LogNextChar.OnMouseUp(this);</OnMouseUp>
 			<OnEnter>LogNextChar.OnEnter(this);</OnEnter>
-			<OnLeave>LogNextChar.OnLeave();</OnLeave>
+			<OnLeave>LogNextChar.OnLeave(this);</OnLeave>
 		</Scripts>
 	</Button>
 

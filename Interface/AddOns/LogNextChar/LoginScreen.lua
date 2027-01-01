@@ -51,9 +51,9 @@ local function checkLoginScreen()
 end
 
 function me.AfterSavedVariables()
-    if isOff() then
-        return
-    end
+    -- The login screen runs with the addon turned off in the hub too, so what was changed there is kept all the same
     keepLoginChanges()
-    checkLoginScreen()
+    if not isOff() then
+        checkLoginScreen()
+    end
 end
