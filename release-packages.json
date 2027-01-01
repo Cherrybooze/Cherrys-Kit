@@ -490,12 +490,14 @@
       "folder": "zMail",
       "install_folder": "zmail",
       "title": "zMail",
-      "version": "1.4-ck1",
-      "summary": "pyrr's mailbox addon, as an alternative to Ultimate Mail Mod. Its own folder Interface\\AddOns\\zmail, unchanged except one fix: mails with gold it can't take (gold cap) are no longer opened, so they keep their 30 days instead of 3.",
+      "version": "1.4-ck2",
+      "summary": "pyrr's mailbox addon, as an alternative to Ultimate Mail Mod. Its own folder Interface\\AddOns\\zmail, unchanged except three fixes for your gold: a right click or a drag in the mail list pays for no C.O.D. mail unasked, the gold or C.O.D. price of a mail that failed doesn't go along with the next one, and mails with gold it can't take (gold cap) aren't opened, so they keep their 30 days instead of 3.",
       "alternative_to": "UltimateMailMod",
       "upstream": "zMail 1.4 by pyrr (CurseForge). zMail is pyrr's project; Cherry's Kit has no connection with it other than distributing it, with pyrr's permission.",
       "changes": [
         "src/inbox.lua: only read the attached item's count for mails without gold (data.money == 0), so mails with gold beyond the cap aren't opened.",
+        "src/inbox.lua: a right click or a drag in the list takes a C.O.D. mail only while \"Auto pay for C.O.D.\" is on and the price is within its maximum (upstream looked at the price only while that was on). Alt while dragging still takes every mail.",
+        "src/massSendItems.lua, src/autosend.lua: SetSendMailMoney(0, 0) before a mail without a C.O.D. price, because the client keeps the amount of a mail that failed.",
         "data/chars.lua: shipped empty (the original listed test characters).",
         "CHANGES.txt left out; CherrysKit-version.txt added so the setup can tell this copy from a CurseForge one."
       ]

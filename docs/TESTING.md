@@ -552,16 +552,19 @@ Not run on Windows yet: the tests check the page in Node and the bridge's offloa
 | GS6 | Open the Stats page with high-durability (HD, durability above 100) gear saved, such as Demon of the Minotaurs on an HD item. | Each stat shows its own value (e.g. +393 Intelligence, not +471.6), the same as on an ordinary item or a mana stone, in the row and in the hover tooltip. |
 | AD9 | Unplug the network and press **Check for updates**. | One line says it couldn't read the release; the lists still work. |
 
-## zMail as the mailbox (zMail 1.4-ck1, hub Mailbox.txt, Global Bank mailbox record)
+## zMail as the mailbox (zMail 1.4-ck2, hub Mailbox.txt, Global Bank mailbox record)
 
 Not run in the game yet: the tests use a simulated client.
 
 | # | Do this | Expected |
 | --- | --- | --- |
-| ZM1 | Install zMail-1.4-ck1.zip into `Interface/AddOns` (it creates `zmail`), leave `CherrysKit/Mailbox.txt` on `"auto"` and log in. Open a mailbox. | zMail's window opens, Ultimate Mail Mod's doesn't. `/ck` shows Ultimate Mail Mod off with "zMail is your mailbox (Mailbox.txt)"; `/umm` says so in chat. |
+| ZM1 | Install zMail-1.4-ck2.zip into `Interface/AddOns` (it creates `zmail`), leave `CherrysKit/Mailbox.txt` on `"auto"` and log in. Open a mailbox. | zMail's window opens, Ultimate Mail Mod's doesn't. `/ck` shows Ultimate Mail Mod off with "zMail is your mailbox (Mailbox.txt)"; `/umm` says so in chat. |
 | ZM2 | With gold close to the 999,999,999 cap, have a few mails with gold and one with an item. Select all and take. | The item is taken, each gold mail gives the "can't take" line, and the gold mails stay unread with their days left unchanged (30, not 3). |
 | ZM3 | Set `Mailbox = "UMM"` with `zmail` still installed, Reload UI. Then move `zmail` out of AddOns and Reload UI again. | With both loaded, both react to the mailbox (zMail hides Ultimate Mail Mod's window when it opens; note what you see). That's why the setup moves `zmail` out when you pick Ultimate Mail Mod. After moving it out, only Ultimate Mail Mod runs. |
 | ZM4 | With zMail, open the mailbox, wait 3 seconds, log out, then check Global Bank's `GlobalBank_Char` in `SaveVariables.lua`. | It has a `P~mails~gold~itemMails~days~time` record matching the inbox. No mail was opened by Global Bank. |
+| ZM5 | With zMail and **Auto pay for C.O.D.** not ticked, have a C.O.D. mail and a mail with gold next to each other. Right-click the C.O.D. mail in the list, then hold the right button and drag from it to the other one. Then open the C.O.D. mail with a left click, tick **Accept C.O.D.** and click its item. | The right click pays nothing and says that you must pay the amount. The drag shows the C.O.D. mail in red and takes only the gold of the other. In the opened mail the price is paid and the item comes. |
+| ZM6 | Tick **Auto pay for C.O.D.** with a maximum of 10, then right-click a C.O.D. mail of 10 and one of 11. | The first is paid and taken, the second isn't. |
+| ZM7 | On zMail's send page, send 1,000 gold to a name that doesn't exist. After the error, close and reopen the mailbox and send an item without a C.O.D. price to another character of yours on the mass send page. | The item arrives without gold, and only the postage is gone. |
 
 ## 0.11.115 Guided setup and Cherry's Info
 
