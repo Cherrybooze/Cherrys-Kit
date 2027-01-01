@@ -269,7 +269,7 @@ const GBMail = (() => {
       card('Mail waiting', number(sum.mails), `for ${counted(sum.characters, 'character')}${sum.estimated ? ` · ${number(sum.estimated)} sent since their mailbox was open` : ''}`),
       card('Gold in mailboxes', gold(sum.gold), sum.estimated ? 'an estimate: it counts mail sent since each mailbox was open' : 'as each mailbox was when last open'),
       card('Expiring within 48 hours', number(sum.expiring), sum.expiring ? `on ${counted(sum.withExpiring, 'character')}: take it before the game sends it back` : 'nothing soon', sum.expiring > 0),
-      card('Sent mail kept', number(sent.length), `the newest ${number(SENT_MAX)} at most · ${number(sum.read)} mailboxes read`),
+      card('Sent mail kept', number(sent.length), `the newest ${number(SENT_MAX)} at most · ${number(sum.read)} ${sum.read === 1 ? 'mailbox' : 'mailboxes'} read`),
     ].join('');
     const rows = [];
     for (const character of characters) {

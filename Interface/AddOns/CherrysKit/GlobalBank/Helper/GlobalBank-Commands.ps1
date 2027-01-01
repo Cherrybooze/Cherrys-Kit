@@ -534,7 +534,7 @@ function Show-Search([string]$text) {
         if ($holders.Count -gt $maxHolders) { $rows.Add(@{ heading = "... and $($holders.Count - $maxHolders) more (search the full name to see all)" }) }
     }
     $notes = @()
-    if ($items.Count -gt $maxItems) { $notes += "... and $($items.Count - $maxItems) more items; type more of the name." }
+    if ($items.Count -gt $maxItems) { $notes += "... and $($items.Count - $maxItems) more item$(if ($items.Count - $maxItems -ne 1) { 's' }); type more of the name." }
     $notes += @(Get-GBAwayNote)
     Add-GBTable @(@{ label = 'CHARACTER'; wrap = $true }, @{ label = 'QTY'; numeric = $true }, @{ label = 'WHERE' }) $rows.ToArray() -caption 'Items and who holds them' -notes $notes
 }

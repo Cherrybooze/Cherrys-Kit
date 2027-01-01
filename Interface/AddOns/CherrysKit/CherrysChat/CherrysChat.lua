@@ -1120,7 +1120,7 @@ function C.ShowCopy(i)
   C.copyIndex = i or C.CurrentIndex()
   local text, count = C.CopyText(C.copyIndex)
   CherrysChat_CopyBox:SetText(text)
-  CherrysChat_CopyTitle:SetText("Copy chat: " .. C.WindowName(C.copyIndex) .. "  |cffaaaaaa(" .. count .. " lines)|r")
+  CherrysChat_CopyTitle:SetText("Copy chat: " .. C.WindowName(C.copyIndex) .. "  |cffaaaaaa(" .. count .. (count == 1 and " line" or " lines") .. ")|r")
   CherrysChat_Copy:Show()
   C.SelectAll()
 end
@@ -1210,7 +1210,7 @@ function C.RefreshSelect()
   local text, offset = C.SelectLines(i, C.selOffset)
   C.selOffset, C.selText = offset, text
   CherrysChat_SelectBox:SetText(text)
-  local more = offset > 0 and ("  |cffffd100" .. offset .. " newer lines below|r") or ""
+  local more = offset > 0 and ("  |cffffd100" .. offset .. (offset == 1 and " newer line" or " newer lines") .. " below|r") or ""
   CherrysChat_SelectTitle:SetText("Select, then Ctrl+C" .. more)
 end
 

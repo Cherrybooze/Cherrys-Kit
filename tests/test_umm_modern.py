@@ -1341,7 +1341,7 @@ class ComposeTests(ModernWindowFixture, unittest.TestCase):
         self.until("not UMMQueue:Busy()")
         self.assertEqual(self.delivered("recipient", "subject", "money", "cod"),
                          [("Alt1", "Money: 500,000,000", 500_000_000, 0)])
-        self.assertEqual(self.status(), "Done: 1 of 1 mails sent.")
+        self.assertEqual(self.status(), "Done: the mail is sent.")
         self.assertEqual(money.text, "", "sent: the gold box empties")
         self.assertEqual(self.g.ummMoney, 100_000_000)
 
@@ -1748,12 +1748,17 @@ class ComposeTests(ModernWindowFixture, unittest.TestCase):
     def test_a_bound_item_is_known_by_the_games_own_line_in_every_language(self):
         self.lua.execute('''
           ummItem(1, "Ring", 1)
-          tip, textTable = {}, {}
+          tip, written, textTable = {}, {}, {}
           function TEXT(key) return textTable[key] or key end
           for i = 1, 4 do
-            _G["UMMTooltipTextLeft"..i] = { IsVisible = function() return tip[i] ~= nil end, GetText = function() return tip[i] end }
+            _G["UMMTooltipTextLeft"..i] = { IsVisible = function() return tip[i] ~= nil end, GetText = function() return written[i] end }
           end
-          function IsBound(...) tip = { ... }; return UMMMailComposer:ItemIsBound(1001) == true end
+          -- a line that a shorter tooltip leaves out is hidden and keeps its text
+          function IsBound(...)
+            tip = { ... }
+            for i, text in ipairs(tip) do written[i] = text end
+            return UMMMailComposer:ItemIsBound(1001) == true
+          end
         ''')
         for language, words in WORDS.items():
             words = dict(zip(KEYS, words))
@@ -1763,6 +1768,8 @@ class ComposeTests(ModernWindowFixture, unittest.TestCase):
                 self.assertTrue(self.g.IsBound("Ring", bound, "Unique"))
                 self.assertFalse(self.g.IsBound("Ring", when_equipped, "Unique"), "it can still be mailed")
                 self.assertFalse(self.g.IsBound(f"{bound} by Fate", "Unique"), "only its name has the word")
+                self.assertTrue(self.g.IsBound("Ring", "Unique", bound))
+                self.assertFalse(self.g.IsBound("Ring", "Unique"), "the line of the item before it")
         self.g.textTable = self.lua.table()
         self.assertTrue(self.g.IsBound("Ring", "Bound"), "a client without that text: the word in Locales")
         self.assertFalse(self.g.IsBound("Ring", "Binds when equipped"))
@@ -3631,6 +3638,23 @@ class QueueTests(ModernWindowFixture, unittest.TestCase):
         self.assertTrue(any(said in text for text in self.chat() + [self.status()]), self.chat()[-3:] + [self.status()])
         self.page("activity")
         self.assertTrue(any(reason in text for text in self.texts("UMMModernActivity")))
+
+    def test_a_send_that_ends_with_the_mailbox_counts_one_mail_as_one(self):
+        herbs = ("Herb", "Herb leaf", "Herb root")
+        for marked, sent, said in ((1, 0, "Stopped: the mail was not sent."),
+                                   (3, 1, "Stopped: 1 of 3 mails sent. What was not sent is still there.")):
+            with self.subTest(marked=marked):
+                self.setUp()
+                for slot, name in enumerate(herbs[1:marked], 2):
+                    self.g.ummItem(slot, name, 1)
+                self.open()
+                self.mark_an_item()
+                self.type("UMMModernMassTo", "Alt1")
+                self.click("UMMModernMassFast")
+                self.until(f"#ummDelivered == {sent}")
+                self.close()
+                self.assertEqual(len(self.delivered("item")), sent)
+                self.assertIn(said, self.chat()[-1])
 
     def test_gold_left_over_from_a_failed_mail_goes_with_no_other(self):
         # the game keeps it for the next mail, also when its own window or another addon had put it there

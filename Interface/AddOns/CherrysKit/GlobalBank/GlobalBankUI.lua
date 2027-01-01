@@ -595,7 +595,7 @@ local function drawDetail()
   elseif searching then
     text = GB.cellMatches .. " matching " .. (GB.cellMatches == 1 and "stack" or "stacks") .. " here, lit up"
   elseif GB.tab == "bank" then
-    text = filledBank .. " filled bank slots"
+    text = GB.Counted(filledBank, "filled bank slot")
   else
     text = filledBag .. " filled of " .. (c.bagMax > 0 and c.bagMax or "?") .. " bag slots"
   end
@@ -615,7 +615,7 @@ local function drawStatus()
   else
     status = where .. ": " .. GB.Counted(here.n, "character") .. ", " .. GB.FormatGold(here.gold) .. " gold"
     if here ~= all then
-      status = status .. GREY .. "   (all servers: " .. all.n .. " characters, " .. GB.FormatGold(all.gold) .. " gold)|r"
+      status = status .. GREY .. "   (all servers: " .. GB.Counted(all.n, "character") .. ", " .. GB.FormatGold(all.gold) .. " gold)|r"
     end
   end
   if GB.db.away > 0 then

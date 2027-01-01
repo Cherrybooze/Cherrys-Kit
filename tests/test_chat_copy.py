@@ -149,6 +149,22 @@ class ChatCopyTests(unittest.TestCase):
         self.assert_payload_selected()
         self.assertEqual(len(self.client.lua.globals().nativeCopies), 0)
 
+    def test_the_windows_that_copy_the_chat_count_one_line_as_one(self):
+        lua = self.client.lua
+        lua.execute('''
+          for _, name in ipairs({ "CherrysChat_Copy", "CherrysChat_CopyBox", "CherrysChat_CopyTitle",
+                                  "CherrysChat_SelectBox", "CherrysChat_SelectTitle" }) do MakeFrame(name, false) end
+          CherrysChat.GetSize = function() return 400, 12 + 3 * 1.25 * CherrysChat.GetFontSize(1) end
+        ''')
+        title = lambda lines: lua.execute("CherrysChat.log[1] = {%s}; CherrysChat.ShowCopy(1)" % lines) or lua.eval("CherrysChat_CopyTitle.text")
+        self.assertRegex(title("'a'"), r"\(1 line\)")
+        self.assertRegex(title("'a', 'b'"), r"\(2 lines\)")
+        below = lambda offset: lua.execute("CherrysChat.log[1] = {'a', 'b', 'c', 'd', 'e', 'f'}; CherrysChat.selIndex, CherrysChat.selOffset = 1, %d; "
+                                           "CherrysChat.RefreshSelect()" % offset) or lua.eval("CherrysChat_SelectTitle.text")
+        self.assertEqual(below(0), "Select, then Ctrl+C")
+        self.assertIn("1 newer line below", below(1))
+        self.assertIn("2 newer lines below", below(2))
+
     def test_blur_keeps_payload_and_allows_other_chat_input(self):
         client = self.client
         client.win.ShowCopy(1, LONG_TEXT)

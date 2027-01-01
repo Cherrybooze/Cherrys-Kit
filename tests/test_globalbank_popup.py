@@ -832,6 +832,7 @@ assert.equal(bank.formatDuration(59), '0 min');
 assert.equal(bank.formatDuration(45 * 60), '45 min');
 assert.equal(bank.formatDuration(134 * 60), '2 h 14 min');
 assert.equal(bank.formatDuration(74 * 3600), '3 days 2 h');
+assert.equal(bank.formatDuration(25 * 3600), '1 day 1 h');
 assert.deepEqual(JSON.parse(JSON.stringify(bank.totals(characters))), {characters:2, stacks:3, items:6});
 assert.equal(bank.locationLabel('bank', 45), 'Bank 45 (page 2, slot 5)');
 assert.equal(bank.locationLabel('bank', 40), 'Bank 40 (page 1, slot 40)');

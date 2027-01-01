@@ -806,8 +806,8 @@
     const details = make('dl', 'detail-list');
     const add = (label, value) => details.append(make('dt', '', label), make('dd', '', value));
     const bag = (character.bag || []).length, held = (character.bank || []).length;
-    add('Bag', character.notSaved ? 'Not recorded' : character.bagSlots ? `${number(bag)} of ${number(character.bagSlots)} slots used` : `${number(bag)} slots used`);
-    add('Bank', !known ? 'Bank not recorded: log in once with it' : character.bankSlots ? `${number(held)} of ${number(character.bankSlots)} slots used` : `${number(held)} slots used`);
+    add('Bag', character.notSaved ? 'Not recorded' : character.bagSlots ? `${number(bag)} of ${number(character.bagSlots)} slots used` : `${counted(bag, 'slot')} used`);
+    add('Bank', !known ? 'Bank not recorded: log in once with it' : character.bankSlots ? `${number(held)} of ${number(character.bankSlots)} slots used` : `${counted(held, 'slot')} used`);
     add('Last saved', character.saved || 'Not recorded');
     add('Login status', character.fromTransfer ? 'Known from the character transfer page only: log in with it once'
       : character.notSaved ? 'Nothing saved yet: log in once' : character.stale ? 'Needs a login on the current version' : 'Current');

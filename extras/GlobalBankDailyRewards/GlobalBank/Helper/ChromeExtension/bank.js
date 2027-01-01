@@ -141,7 +141,7 @@ const GBBank = (() => {
     if (minutes < 60) return `${minutes} min`;
     const hours = Math.floor(minutes / 60);
     if (hours < 24) return `${hours} h ${minutes % 60} min`;
-    return `${Math.floor(hours / 24)} days ${hours % 24} h`;
+    return `${counted(Math.floor(hours / 24), 'day')} ${hours % 24} h`;
   }
   // Characters, stacks and items in all, for the page's status line, with what they wear
   function totals(characters) {

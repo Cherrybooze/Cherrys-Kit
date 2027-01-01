@@ -83,7 +83,7 @@ foreach ($item in $pending) {
     New-Item -ItemType Directory -Path (Split-Path -Parent $item[1]) -Force | Out-Null
     Copy-Item -LiteralPath $item[0] -Destination $item[1] -Force
 }
-if ($pending.Count -gt 0) { Write-Host "Login screen installed: $($pending.Count) files changed in $target" }
+if ($pending.Count -gt 0) { Write-Host "Login screen installed: $($pending.Count) file$(if ($pending.Count -ne 1) { 's' }) changed in $target" }
 else { Write-Host "Login screen already up to date: nothing changed in $target" }
 
 # This addon used to be Interface\AddOns\CherrysLoginxml. Left there, the game would load it twice.
