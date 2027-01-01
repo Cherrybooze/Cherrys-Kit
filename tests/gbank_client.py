@@ -98,21 +98,35 @@ end
 ---------------------------------------------------------------------------
 -- Characters, by "Name@Server". The game keeps one save file for a name, whatever its server.
 ---------------------------------------------------------------------------
-local function person(name, server, fields)
+function Person(name, server, fields)
   local made = { name = name, server = server, classes = { { "Warrior", "WARRIOR", 50 } }, gold = 1000, account = 5, bonus = 0, billdin = 0,
     bag = {}, bagSize = 60, bank = {}, bankSize = 40, worn = {}, points = {}, mails = {}, level = 50 }
   for key, value in pairs(fields or {}) do made[key] = value end
   PEOPLE[name .. "@" .. server] = made
 end
 PEOPLE = {}
-person("Cherry", "Aruna", { gold = 1234567, bag = { [1] = { item = "potion", count = 20 }, [2] = { item = "sword", plus = 3, tier = 2, free = 1,
+Person("Cherry", "Aruna", { gold = 1234567, bag = { [1] = { item = "potion", count = 20 }, [2] = { item = "sword", plus = 3, tier = 2, free = 1,
     stats = { 1, 2, 3 }, runes = { 520001 } }, [5] = { item = "helmet", bound = true } },
   bank = { [1] = { item = "ore", count = 300 }, [33] = { item = "stone", stats = { 1, 4 } }, [201] = { item = "herb", count = 5, bound = true } },
   worn = { HeadSlot = { item = "helmet", plus = 6, tier = 3, bound = true }, MainHandSlot = { item = "sword", plus = 12, bound = true } } })
-person("Berry", "Aruna", { gold = 700, level = 20, classes = { { "Scout", "RANGER", 20 }, { "Mage", "MAGE", 15 } }, bag = { [3] = { item = "herb", count = 7 } } })
-person("Cherry", "Muinin", { gold = 42, level = 10, bag = { [1] = { item = "rosin", count = 3 } }, bank = { [2] = { item = "herb", count = 9 } } })
-person("K\195\164the", "Aruna", { gold = 5000, bag = { [1] = { item = "rosin", count = 12 } } })
+Person("Berry", "Aruna", { gold = 700, level = 20, classes = { { "Scout", "RANGER", 20 }, { "Mage", "MAGE", 15 } }, bag = { [3] = { item = "herb", count = 7 } } })
+Person("Cherry", "Muinin", { gold = 42, level = 10, bag = { [1] = { item = "rosin", count = 3 } }, bank = { [2] = { item = "herb", count = 9 } } })
+Person("K\195\164the", "Aruna", { gold = 5000, bag = { [1] = { item = "rosin", count = 12 } } })
 function PersonAt(name, server) return PEOPLE[name .. "@" .. server] end
+-- A server transfer, as the game's maintenance does it: all that it carries goes along, in the places where it was. Mail
+-- and rubies don't. It logs in on its new server with the name it gets there.
+local function copy(value)
+  if type(value) ~= "table" then return value end
+  local made = {}
+  for key, inner in pairs(value) do made[key] = copy(inner) end
+  return made
+end
+function Transfer(name, from, to, newName)
+  local fields = copy(PersonAt(name, from))
+  fields.name, fields.server, fields.mails, fields.bonus = nil, nil, {}, 0
+  PEOPLE[name .. "@" .. from] = nil
+  Person(newName or name, to, fields)
+end
 local me -- nil while nobody is in the world
 function Enter(name, server) me, target, fighting = PEOPLE[name .. "@" .. server], nil, false end
 function Me() return me end
@@ -599,6 +613,7 @@ class Snapshot:
         (_, self.name, self.cls, level, gold, bag_size, bank_size, seen, self.when), *rest = records(text)
         self.level, self.gold, self.bag_size, self.bank_size = int(level), int(gold), int(bag_size), int(bank_size)
         self.bank_seen, self.server, self.mail = seen == "1", None, None
+        self.since, self.former = None, []
         self.bag, self.bank, self.worn, self.classes = {}, {}, {}, []
         for tag, *f in rest:
             if tag in "BK":
@@ -610,6 +625,10 @@ class Snapshot:
                 self.classes.append((f[0], int(f[1])))
             elif tag == "S":
                 self.server = f[0]
+            elif tag == "A":
+                self.since = int(f[0]), f[1]
+            elif tag == "F":
+                self.former.append((f[0], f[1], int(f[2])))
             elif tag == "P":
                 self.mail = f
 
@@ -627,6 +646,7 @@ class Bank(rom_client.Game):
     def __init__(self, character="Cherry", server="Aruna", saves=None, before=(), after=(), start=True, setup=""):
         self.disk = {}  # the files that the helper writes
         self.dates, self.notes = {}, {}  # and what it knows from its last run
+        self.waiting = {}  # who waits for a server transfer: "Name (Server)" -> where to, and when it is carried out (UTC)
         self.before, self.after = before, after
         super().__init__(None, False, setup, CHARACTER=character, SERVER=server)
         for name, text in (saves or {}).items():
@@ -725,27 +745,32 @@ class Bank(rom_client.Game):
     # The helper
 
     def helper(self):
-        """What it does after a logout: the database of every character in the save files, and its beat."""
+        """What it does after a logout: the database of every character in the save files, and its beat. One that says who it
+        was before a server transfer takes the place of what that one saved until then."""
         def date(seconds):
             return time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(1700000000 + seconds))
-        files, removed, entries, dates = dict(self.g.FILES.items()), {}, [], {}
+        files, removed, moved, entries, dates = dict(self.g.FILES.items()), {}, {}, [], {}
         for text in files.values():
             for who, stamp in records(variable(text, "GlobalBank_Removed")):
                 removed[who] = max(removed.get(who, ""), stamp)
             for who, version, note in records(variable(text, "GlobalBank_Notes")):
                 if int(version) > self.notes.get(who, (0, ""))[0]:
                     self.notes[who] = int(version), note
+            for snapshot in snapshots(text):
+                moved.update((was, date(seconds - 1700000000)) for *was, seconds in snapshot.former for was in [tuple(was)])
         for name, text in sorted(files.items()):
             for i, snapshot in enumerate(snapshots(text)):
                 key = name, snapshot.server
                 known = self.dates.get(key)
                 saved = known[0] if i and known and known[1] == snapshot.text else date(self.g.WRITTEN[name])
                 dates[key] = saved, snapshot.text
-                if saved > max(removed.get(name, ""), removed.get(f"{name} ({snapshot.server})", "")):
+                if saved > max(removed.get(name, ""), removed.get(f"{name} ({snapshot.server})", ""), moved.get(key, "")):
                     entries.append(f'  {{ saved = "{saved}", s = "{snapshot.text}" }},\n')
         self.dates = dates
         notes = "`".join(f"{who}~{version}~{note}" for who, (version, note) in sorted(self.notes.items()))
-        self.disk[DATABASE] = f'GlobalBank_Import = {{\n  made = "{date(self.g.now)}",\n  notes = "{notes}",\n{"".join(entries)}}}\n'
+        away = "`".join(f"{who}~{to}~{due}" for who, (to, due) in sorted(self.waiting.items()))
+        head = f'  made = "{date(self.g.now)}",\n  notes = "{notes}",\n' + (f'  away = "{away}",\n' if away else "")
+        self.disk[DATABASE] = f'GlobalBank_Import = {{\n{head}{"".join(entries)}}}\n'
         self.beat()
 
     def beat(self):

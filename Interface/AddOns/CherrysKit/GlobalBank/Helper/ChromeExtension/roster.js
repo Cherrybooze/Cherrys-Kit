@@ -168,20 +168,25 @@ const GBRoster = (() => {
   function shows(character, view) {
     return inRegion(character, view) && !view.serversOff.has(serverKey(character.shownServer));
   }
+  // A character whose transfer is planned, or that hasn't logged in since one. What it carries isn't at hand until it has,
+  // so the Bank, Favourites, Currencies, Stats and Gold overview leave it out. Characters, Servers and Mail list it.
+  const waits = character => !!character?.transfer && character.transfer.state !== 'done';
   // The ticks to offer: the region's own servers, even with nobody saved there yet, and every other server its
-  // characters are on, busiest first, with the unknown one last. Each says which region lists it.
+  // characters are on, busiest first, with the unknown one last. Each says which region lists it, how many of its
+  // characters wait for a transfer, and the gold of the others.
   function serverList(characters, view) {
     const found = new Map();
     const add = name => {
       const key = serverKey(name);
-      if (!found.has(key)) found.set(key, {key, name: cleanServer(name) || NO_SERVER, region: regionOf(name, view.extra, view.dropped), count: 0, gold: 0, stale: 0, on: !view.serversOff.has(key)});
+      if (!found.has(key)) found.set(key, {key, name: cleanServer(name) || NO_SERVER, region: regionOf(name, view.extra, view.dropped), count: 0, waiting: 0, gold: 0, stale: 0, on: !view.serversOff.has(key)});
       return found.get(key);
     };
     for (const character of characters) {
       if (!inRegion(character, view)) continue;
       const server = add(character.shownServer);
       server.count++;
-      server.gold += character.gold;
+      if (waits(character)) server.waiting++;
+      else server.gold += character.gold;
       if (character.stale) server.stale++;
     }
     const regions = !view.region || view.region === 'all' ? Object.keys(REGIONS) : [view.region];
@@ -398,6 +403,8 @@ const GBRoster = (() => {
     let lastClicked = null;
     let lastScoped = null;
     let saveTimer = 0;
+    // While the characters are prepared again: gives each its tick back, under the key it has then
+    let giveBack = null;
     const changed = what => { for (const listener of listeners) listener(what); };
     const keep = data => { if (storage) Promise.resolve(storage.set(data)).catch(() => {}); };
     const stored = () => ({region: view.region, serversOff: [...view.serversOff], extra: view.extra, dropped: [...view.dropped], assigned: {...view.assigned},
@@ -415,17 +422,28 @@ const GBRoster = (() => {
     };
     // A RoM account's name is kept for each of its characters, by server and name once the server is sure, so it
     // survives characters joining or leaving the login screen. A server set by hand may be wrong: those keep it by name.
+    // One that a transfer moved has it from its old server as well, as long as nobody on the new login screen has another.
     const nameKey = character => (character.manualServer || !character.shownServer ? keyOf(character.base ?? character.name, '') : character.key);
     function romNameOf(group) {
       if (!group) return '';
       if (nameCache.has(group)) return nameCache.get(group);
-      let found = '';
-      for (const character of members.get(group) || []) {
-        found = pick(romNames, nameKey(character)) || pick(romNames, keyOf(character.base ?? character.name, ''));
-        if (found) break;
-      }
+      const list = members.get(group) || [];
+      const found = list.map(character => pick(romNames, nameKey(character)) || pick(romNames, keyOf(character.base ?? character.name, ''))).find(Boolean)
+        || list.map(character => pick(romNames, character.formerKey || '')).find(Boolean) || '';
       nameCache.set(group, found);
       return found;
+    }
+    // One that was ticked, or in the Bank's own list, before a transfer still is, under its new name and server
+    function followMoved() {
+      let any = false;
+      for (const character of characters) {
+        if (!character.formerKey) continue;
+        for (const key of [character.formerKey, character.formerName ? keyOf(character.formerName, character.shownServer) : '']) {
+          if (!key || byKey.has(key)) continue;
+          for (const keys of [selection, scope]) if (keys.delete(key)) any = !!keys.add(character.key);
+        }
+      }
+      if (any) save();
     }
     // The site's account for a character, or for the first of its login screen's characters the site showed
     function siteOf(character) {
@@ -500,6 +518,8 @@ const GBRoster = (() => {
         listedList = [...listed.values()];
         nameCache.clear();
         siteChanged();
+        if (giveBack) giveBack();
+        followMoved();
         if (!view.region) view.region = guessRegion(list);
       },
       characters: () => characters,
@@ -510,6 +530,10 @@ const GBRoster = (() => {
       inRegion: character => inRegion(character, view),
       // Characters the page shows, in the region and on ticked servers
       shown: () => characters.filter(character => shows(character, view)),
+      // Those of them whose items and gold are at hand, and the others, which wait for a transfer
+      waits,
+      atHand: () => characters.filter(character => shows(character, view) && !waits(character)),
+      waiting: () => characters.filter(character => shows(character, view) && waits(character)),
       servers: () => serverList(characters, view),
       lists: () => regionLists(view),
       serverTable: () => serverTable(characters.concat(listedList), view),
@@ -606,21 +630,26 @@ const GBRoster = (() => {
         save();
         changed('assigned');
       },
-      // Run what prepares the characters again, keeping the selection on the same characters when their keys change
+      // Run what prepares the characters again, keeping the selection and the Bank's list on the same characters when their
+      // keys change. They are right before anything is drawn from them, so only a change is told.
       rekey(run) {
         const saved = characters.filter(character => selection.has(character.key));
         const scoped = characters.filter(character => scope.has(character.key));
         const names = new Set(listedList.filter(character => selection.has(character.key)).map(character => character.name.toLowerCase()));
+        const keysOf = keys => [...keys].sort().join('\n'), before = [keysOf(selection), keysOf(scope)];
         for (const character of saved) selection.delete(character.key);
         for (const character of scoped) scope.delete(character.key);
         for (const character of listedList) if (names.has(character.name.toLowerCase())) selection.delete(character.key);
-        run();
-        for (const character of saved) selection.add(character.key);
-        for (const character of scoped) scope.add(character.key);
-        for (const character of listedList) if (names.has(character.name.toLowerCase())) selection.add(character.key);
+        giveBack = () => {
+          giveBack = null;
+          for (const character of saved) selection.add(character.key);
+          for (const character of scoped) scope.add(character.key);
+          for (const character of listedList) if (names.has(character.name.toLowerCase())) selection.add(character.key);
+        };
+        try { run(); } finally { if (giveBack) giveBack(); }
         save();
-        changed('selection');
-        changed('scope');
+        if (keysOf(selection) !== before[0]) changed('selection');
+        if (keysOf(scope) !== before[1]) changed('scope');
       },
       // A character's RoM account: the login screen's group, its characters, and the name you gave it ('' for none)
       romAccount(character) {
@@ -687,7 +716,10 @@ const GBRoster = (() => {
           const key = nameKey(member);
           const loose = keyOf(member.base ?? member.name, '');
           if (text) romNames[key] = text;
-          else delete romNames[key];
+          else {
+            delete romNames[key];
+            if (member.formerKey) delete romNames[member.formerKey];
+          }
           // The name kept before its server was known
           if (key !== loose) delete romNames[loose];
         }
@@ -854,6 +886,6 @@ const GBRoster = (() => {
     });
   }
 
-  return {SITE_STORE, siteAccountOf, NO_SERVER, FULL_CAP, REGIONS, STALE_NOTE, UNSAVED_NOTE, number, escapeHtml, cleanServer, serverKey, keyOf, prepare, regionOf, regionLists, inRegion, shows,
+  return {SITE_STORE, siteAccountOf, NO_SERVER, FULL_CAP, REGIONS, STALE_NOTE, UNSAVED_NOTE, number, escapeHtml, cleanServer, serverKey, keyOf, prepare, regionOf, regionLists, inRegion, shows, waits,
     serverList, serverTable, unlistedServers, guessRegion, groupBy, describe, accountLine, create, attach};
 })();

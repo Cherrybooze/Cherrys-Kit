@@ -1154,6 +1154,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 assert.equal(sent.length, 0); // Waking the worker alone starts no process.
 assert.deepEqual(alarms.created, ['globalbank-heartbeat:1']); // The helper's liveness ping.
 listeners.alarm({name:'globalbank-heartbeat'});
+await flush();
 assert.deepEqual(sent, ['com.cherryskit.globalbank:clock']);
 sent.length = 0;
 listeners.startup();
@@ -1791,7 +1792,7 @@ assert.equal(sent[1].toKey, people[0].key);
 assert.equal(sent[0].toKey, '');
 // Only as many as are asked for, the newest, and all there is about each
 assert.deepEqual(JSON.parse(JSON.stringify(mail.sentLog(people, 2))), JSON.parse(JSON.stringify(sent.slice(0, 2))));
-assert.deepEqual({...sent[1], list: sent[1].list.length}, {at: now - 60, from: 'Alt', fromKey: people[1].key, to: 'bank', toKey: people[0].key, subject: 'Since', gold: 250000, diamonds: 0, cod: 0,
+assert.deepEqual({...sent[1], list: sent[1].list.length}, {at: now - 60, from: 'Alt', fromKey: people[1].key, by: people[1].key, to: 'bank', toKey: people[0].key, subject: 'Since', gold: 250000, diamonds: 0, cod: 0,
   items: 'Herb x3', list: 1, send: '', order: 1});
 // Sends: the mails that went together. A send number says so; older mail goes by name and time.
 const sender = {name: 'Mass', server: 'Aynara', mail: {read: 0, inbox: null, sent: [
@@ -2256,6 +2257,30 @@ class NativeStatusTests(unittest.TestCase):
         self.assertLess(abs(time.time() - int(match.group(1))), 60)
         self.assertEqual(sorted(path.name for path in self.data.iterdir()), ['CherrysClockStamp.lua', 'GlobalBankExtensionBeat.txt'])
         self.assertLess(abs(time.time() - self.beat_file().stat().st_mtime), 60)
+
+    def test_a_transfer_list_reaches_the_helpers_folder(self):
+        # The clock's answer says which version of a Chrome's list is there, so that only another one is sent
+        mine, other = 'aaaa1111aaaa1111', 'bbbb2222bbbb2222'
+        file = self.data / 'Transfers.json'
+        self.assertEqual(self.send({'type':'clock','transfers':mine}), {'ok':True,'bridge':7,'transfers':''})
+        row = {'name':'Zuuzuuhehtne','from':'Gaia','to':'Kadmos','state':'planned','at':5,'due':6,'back':7,'ended':0,'done':0,'renamed':'','not':[]}
+        self.assertEqual(self.send({'type':'transfers','list':mine,'stamp':'1a-2b','transfers':[row]}), {'ok':True,'bridge':7})
+        self.assertEqual(json.loads(file.read_text(encoding='utf-8')), {'schemaVersion':1,'lists':[{'list':mine,'stamp':'1a-2b','transfers':[row]}]})
+        self.assertEqual(self.send({'type':'clock','transfers':mine})['transfers'], '1a-2b')
+        self.assertEqual(self.send({'type':'clock','transfers':other})['transfers'], '')
+        self.assertTrue(self.send({'type':'transfers','list':other,'stamp':'3c','transfers':[dict(row, name='Łukasz')]})['ok'])
+        self.assertEqual([(one['stamp'], one['transfers'][0]['name']) for one in json.loads(file.read_text(encoding='utf-8'))['lists']], [('3c', 'Łukasz'), ('1a-2b', 'Zuuzuuhehtne')])
+        # Anything else is refused and changes nothing
+        before = file.read_bytes()
+        self.assertFalse(self.send({'type':'transfers','list':mine,'stamp':'9','transfers':[dict(row, state='gone')]})['ok'])
+        self.assertEqual(file.read_bytes(), before)
+        self.assertTrue(self.send({'type':'transfers','list':mine,'stamp':'','transfers':[]})['ok'])
+        self.assertEqual(self.send({'type':'clock','transfers':mine})['transfers'], '')
+        self.assertEqual(self.send({'type':'clock','transfers':'.*'})['transfers'], '')
+        # One that can't be read right now doesn't count as gone
+        file.unlink()
+        file.mkdir()
+        self.assertIsNone(self.send({'type':'clock','transfers':mine})['transfers'])
 
     def test_every_message_refreshes_the_clock(self):
         self.send({'type':'helper-status'})

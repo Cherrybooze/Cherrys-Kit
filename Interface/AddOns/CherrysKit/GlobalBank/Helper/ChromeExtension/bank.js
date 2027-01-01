@@ -1417,14 +1417,17 @@ const GBBank = (() => {
       moveTooltip(event);
     }
     // Who the Bank shows: the region and server ticks, and its scope when it has one. The other pages only follow
-    // the region and the ticks, and selecting a character never changes this until Use in Bank says so.
+    // the region and the ticks, and selecting a character never changes this until Use in Bank says so. Characters that
+    // wait for a transfer are left out everywhere, except where the scope has nobody else: that one was opened by itself.
     function scoped() {
       return !!roster?.scoped && roster.scoped();
     }
+    const waits = character => !!roster?.waits && roster.waits(character);
     function keep(withScope = true) {
       if (!roster) return null;
       const only = withScope && scoped();
-      return character => roster.shows(character) && (!only || roster.inScope(character.key));
+      const waiting = only && roster.inScopeShown().every(waits);
+      return character => roster.shows(character) && (!only || roster.inScope(character.key)) && (waiting || !waits(character));
     }
     function filters() {
       return {
@@ -1604,7 +1607,8 @@ const GBBank = (() => {
       el('coverage-bank-text').textContent = unseen === 1 ? '1 bank not recorded: log in once with that character' : `${formatNumber(unseen)} banks not recorded: log in once with each`;
       // Mail waiting to be collected, and the gold in it: as each mailbox was when last open, with the mail sent since
       const boxes = options.mailboxes ? options.mailboxes() : null;
-      const mail = boxes && typeof GBMail !== 'undefined' ? GBMail.totals(boxes, shown) : null;
+      // Of those that wait for a transfer too: what is left in there is lost in it
+      const mail = boxes && typeof GBMail !== 'undefined' ? GBMail.totals(boxes, !roster?.waiting ? shown : scoped() ? roster.inScopeShown() : roster.shown()) : null;
       el('coverage-mail').hidden = !mail?.mails;
       el('coverage-mail-gold').hidden = !mail?.gold;
       if (mail?.mails) {
@@ -1623,7 +1627,7 @@ const GBBank = (() => {
       const label = el('bank-server-label');
       if (!label || !roster || typeof GBRoster === 'undefined') return;
       const view = roster.view;
-      const servers = GBRoster.serverList(roster.characters(), {...view, region: 'all', serversOff: new Set()}).filter(server => server.count > 0);
+      const servers = GBRoster.serverList(roster.characters().filter(character => !waits(character)), {...view, region: 'all', serversOff: new Set()}).filter(server => server.count > 0);
       const inView = servers.filter(server => (view.region === 'all' || !server.region || server.region === view.region) && !view.serversOff.has(server.key));
       const regionName = id => GBRoster.REGIONS[id]?.name || 'Other servers';
       label.textContent = inView.length === servers.length ? 'All' : inView.length === 1 ? inView[0].name
@@ -2014,16 +2018,20 @@ const GBBank = (() => {
       }).join('');
     }
 
-    // The Bank's own list of characters: it ticks who the Bank shows, grouped by server, with a search for thousands.
+    // The Bank's own list of characters: it ticks who the Bank shows, grouped by server, with a search for thousands. One
+    // that waits for a transfer is listed only while it is ticked.
+    function pickable() {
+      const wanted = (el('bank-character-find')?.value || '').trim().toLowerCase();
+      return state.characters.filter(character => roster.shows(character) && (!waits(character) || roster.inScope(character.key))
+        && (!wanted || character.name.toLowerCase().includes(wanted)));
+    }
     function renderPicker() {
       const list = el('bank-character-list');
       const details = el('bank-characters-menu');
       if (!list?.replaceChildren || !roster) return;
       if (details && !details.open) return;
-      const wanted = (el('bank-character-find')?.value || '').trim().toLowerCase();
-      const shown = state.characters.filter(character => roster.shows(character) && (!wanted || character.name.toLowerCase().includes(wanted)));
       const groups = new Map();
-      for (const character of shown) {
+      for (const character of pickable()) {
         const server = character.shownServer || NO_SERVER;
         if (!groups.has(server)) groups.set(server, []);
         groups.get(server).push(character);
@@ -2033,7 +2041,7 @@ const GBBank = (() => {
         parts.push(`<div class="picker-server">${escapeHtml(server)} <span class="hint">${formatNumber(members.length)}</span></div>`);
         // The ticked ones first, so they're easy to find and untick
         for (const character of members.slice().sort((a, b) => Number(roster.inScope(b.key)) - Number(roster.inScope(a.key)) || a.name.localeCompare(b.name)).slice(0, 2000)) {
-          parts.push(`<div class="bank-character${roster.inScope(character.key) ? ' is-selected' : ''}" role="checkbox" tabindex="0" aria-checked="${roster.inScope(character.key)}" data-scope-char="${escapeHtml(character.key)}" data-char-tip="${escapeHtml(character.key)}"><span class="tick" aria-hidden="true"></span><span class="bank-name">${escapeHtml(character.name)}</span><span class="bank-detail">${escapeHtml(`${character.class || 'Level'} ${character.level || '?'} · ${formatNumber(character.gold)} gold`)}</span></div>`);
+          parts.push(`<div class="bank-character${roster.inScope(character.key) ? ' is-selected' : ''}" role="checkbox" tabindex="0" aria-checked="${roster.inScope(character.key)}" data-scope-char="${escapeHtml(character.key)}" data-char-tip="${escapeHtml(character.key)}"><span class="tick" aria-hidden="true"></span><span class="bank-name">${escapeHtml(character.name)}</span><span class="bank-detail">${escapeHtml(waits(character) ? `in transfer to ${character.transfer.to}` : `${character.class || 'Level'} ${character.level || '?'} · ${formatNumber(character.gold)} gold`)}</span></div>`);
         }
       }
       if (!parts.length) parts.push('<p class="hint">No character matches.</p>');
@@ -2042,8 +2050,8 @@ const GBBank = (() => {
     function renderSummary() {
       const summary = el('bank-character-summary');
       if (!summary || !roster) return;
-      const shown = state.characters.filter(character => roster.shows(character)).length;
-      const inScope = roster.scoped() ? roster.inScopeShown().length : 0;
+      const shown = state.characters.filter(character => roster.shows(character) && !waits(character)).length;
+      const inScope = scoped() ? keepCharacters().length : 0;
       summary.textContent = inScope ? `${formatNumber(inScope)} of ${formatNumber(shown)} characters` : `All characters (${formatNumber(shown)})`;
       const use = el('bank-select-use');
       const selected = roster.selected().length;
@@ -2109,6 +2117,8 @@ const GBBank = (() => {
       state.total = fetched.total;
       state.firstPart = fetched.first;
       state.written = fetched.written;
+      // Old copies of characters that moved to another server, which the helper left out: only the mail they had sent
+      state.gone = Array.isArray(data.gone) ? data.gone : [];
       apply(Array.isArray(data.characters) ? data.characters : [], data.made || null);
       return true;
     }
@@ -2224,10 +2234,7 @@ const GBBank = (() => {
     });
     el('bank-select-clear')?.addEventListener('click', () => roster?.clearScope());
     el('bank-select-use')?.addEventListener('click', () => roster?.useSelection());
-    el('bank-select-shown')?.addEventListener('click', () => {
-      const wanted = (el('bank-character-find')?.value || '').trim().toLowerCase();
-      roster?.setScope([...roster.scope, ...state.characters.filter(character => roster.shows(character) && (!wanted || character.name.toLowerCase().includes(wanted))).map(character => character.key)]);
-    });
+    el('bank-select-shown')?.addEventListener('click', () => roster?.setScope([...roster.scope, ...pickable().map(character => character.key)]));
     // Ticks in the Bank's list change what the Bank shows at once: Shift-click takes a range
     const pickerKeys = () => [...el('bank-character-list').querySelectorAll('[data-scope-char]')].map(row => row.dataset.scopeChar);
     function tickCharacter(row, range) {
@@ -2387,6 +2394,7 @@ const GBBank = (() => {
       characters: () => state.characters,
       // As loaded, before the page moved any of them
       raw: () => state.raw,
+      gone: () => state.gone || [],
       shownEntries() {
         const test = matcher({keep: keep(false)});
         return state.entries.filter(test);

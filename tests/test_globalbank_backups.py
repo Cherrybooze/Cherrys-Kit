@@ -155,6 +155,25 @@ class BackupTests(SaveFolderCase):
         self.run_ps('Restore-BackupSettings $save $data "" "" "before"')
         self.assertEqual((self.saves / 'SaveVariables.lua').read_bytes(), changed)
 
+    def test_a_restored_save_file_keeps_the_time_its_character_logged_out(self):
+        # By that time Global Bank tells whether a character has logged in since its server transfer
+        live = self.saves / 'Alice/SaveVariables.lua'
+
+        def logged_out(text, days):
+            live.write_bytes(text)
+            at = int(os.path.getmtime(live)) - days * 86400
+            os.utime(live, (at, at))
+            return at
+        then = logged_out(SHARED, 9)
+        self.run_ps('Update-Backups $save $data | Out-Null')
+        last = logged_out(SHARED.replace(b'["scale"] = 1', b'["scale"] = 2'), 2)
+        self.run_ps('Restore-BackupSettings $save $data "Alice" "CherrysGrid_DB" "newest"')
+        self.assertEqual((live.read_bytes(), int(os.path.getmtime(live))), (SHARED, last), 'one of its settings')
+        # A whole file is that day's, with everything Global Bank knew then
+        logged_out(SHARED.replace(b'["scale"] = 1', b'["scale"] = 2'), 2)
+        self.run_ps('Restore-BackupSettings $save $data "Alice" "" "newest"')
+        self.assertEqual((live.read_bytes(), int(os.path.getmtime(live))), (SHARED, then), 'all of them')
+
     def test_bytes_that_are_not_utf8_survive_a_restore(self):
         text = SHARED + b'Other = {\r\n\t["x"] = "\xe4\xff",\r\n}\r\n'
         (self.saves / 'SaveVariables.lua').write_bytes(text)

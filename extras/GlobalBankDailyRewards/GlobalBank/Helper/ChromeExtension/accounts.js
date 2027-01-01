@@ -338,7 +338,8 @@ const GBAccounts = (() => {
   const shortGold = value => (typeof GBBank !== 'undefined' ? GBBank.formatCompact(value) : number(value));
   const tinyGold = value => (typeof GBBank !== 'undefined' ? GBBank.formatTiny(value) : number(value));
 
-  // options: {shows(character): on the page's region and servers, visible(tab): whether that tab is open,
+  // options: {shows(character): on the page's region and servers, waits(character): in transfer, so the Gold overview
+  // leaves it out, visible(tab): whether that tab is open,
   // isSelected(key), selectKeys(keys): all of them, or none when all are selected already, addKeys(keys),
   // clearSelection(): the page's one selection; listed(): names only a login screen listed, which can be linked
   // before they save anything; romTitle(character) and romName(character): its RoM account's name to show, and the
@@ -367,6 +368,7 @@ const GBAccounts = (() => {
     let reveal = false;
     let linksDirty = true, heatDirty = true;
     const shows = character => !options.shows || options.shows(character);
+    const waits = character => !!options.waits && options.waits(character);
     const isSelected = key => !!key && !!options.isSelected && options.isSelected(key);
     const romOf = character => (options.romTitle ? options.romTitle(character) : '') || '';
     const visible = tab => !options.visible || options.visible(tab);
@@ -755,7 +757,7 @@ const GBAccounts = (() => {
         box.append(head, ...cells.map(cellFor));
         return box;
       };
-      const inView = characters.filter(shows);
+      const inView = characters.filter(character => shows(character) && !waits(character));
       renderHeatServers(heatServers(inView));
       const boxes = heatBoxes(inView, state, !fileKey && sealedFile ? 'Accounts locked' : NOT_LINKED, options.romTitle || null, heatHidden);
       const shown = [];

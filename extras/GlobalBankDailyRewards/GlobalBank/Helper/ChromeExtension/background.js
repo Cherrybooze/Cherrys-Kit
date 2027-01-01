@@ -13,19 +13,50 @@ const ADDON_REQUESTS = new Set(['addons-list', 'addons-check', 'addons-install',
 // The clock also tells the helper's folder the automatic-start choice, which only this extension knows,
 // so the helper's exit message can say what happens next.
 // With the choice on, the same once-a-minute message also starts a helper that isn't running.
-let autoHelperChoice, showTerminalChoice = false;
+let autoHelperChoice, showTerminalChoice = false, transferTimer = 0;
 // Only these values reach the local host.
 const cascadePixels = (value, most) => Number.isInteger(value) && value >= 0 && value <= most ? value : 0;
 const cleanCascade = value => ({corner: value?.corner === 'top-left' ? 'top-left' : 'bottom-left', fit: value?.fit !== false,
   width: cascadePixels(value?.width, 16000), height: cascadePixels(value?.height, 16000),
   stepX: cascadePixels(value?.stepX, 1000), stepY: cascadePixels(value?.stepY, 1000),
   monitor: cascadePixels(value?.monitor, 32), onTop: value?.onTop === true});
-chrome.storage?.local?.get?.(['autoHelper', 'showTerminal'])?.then?.(({autoHelper, showTerminal}) => {
-  autoHelperChoice = !!autoHelper;
-  showTerminalChoice = !!showTerminal;
-})?.catch?.(() => {});
-const stampClock = () => chrome.runtime.sendNativeMessage(HOST, autoHelperChoice === undefined ? {type:'clock'}
-  : {type:'clock', autoHelper: autoHelperChoice, showWindow: showTerminalChoice}, () => void chrome.runtime.lastError);
+// The helper's folder also gets the list of transfers: it leaves characters that wait for one out of its lists and the
+// game's, and the old copy of one that has moved out of the database. Each Chrome profile has a list of its own there.
+const TRANSFER_LIST = 'transferList';
+let transferList = null;
+const choices = Promise.resolve(chrome.storage?.local?.get?.(['autoHelper', 'showTerminal', TRANSFER_LIST])).then(kept => {
+  if (!kept) return;
+  autoHelperChoice = !!kept.autoHelper;
+  showTerminalChoice = !!kept.showTerminal;
+  if (typeof kept[TRANSFER_LIST] === 'string') transferList = kept[TRANSFER_LIST];
+}).catch(() => {});
+// Chrome puts this script to sleep between two minutes, so it waits for the choices it has just read again.
+const stampClock = async () => {
+  await choices;
+  const request = autoHelperChoice === undefined ? {type:'clock'} : {type:'clock', autoHelper: autoHelperChoice, showWindow: showTerminalChoice};
+  if (transferList) request.transfers = transferList;
+  chrome.runtime.sendNativeMessage(HOST, request, response => {
+    // null: that file can't be read this minute
+    if (!chrome.runtime.lastError && response?.ok && response.bridge >= 7 && response.transfers !== null) shareTransfers(response.transfers || '').catch(() => {});
+  });
+};
+// known: which version of this Chrome's list the helper's folder has, or '' when it has none
+let sharingTransfers = false;
+const shareTransfers = async known => {
+  if (typeof GBTransfers === 'undefined' || sharingTransfers) return;
+  sharingTransfers = true;
+  try {
+    const kept = await chrome.storage.local.get([GBTransfers.STORE, GBTransfers.MAINTENANCE_STORE]);
+    const transfers = GBTransfers.forHelper(kept[GBTransfers.STORE], kept[GBTransfers.MAINTENANCE_STORE]);
+    const stamp = transfers.length ? GBTransfers.stampOf(transfers) : '';
+    if (stamp === known) return;
+    if (!transferList) {
+      transferList = crypto.randomUUID().replace(/-/g, '');
+      await chrome.storage.local.set({[TRANSFER_LIST]: transferList});
+    }
+    await new Promise(resolve => chrome.runtime.sendNativeMessage(HOST, {type:'transfers', list: transferList, stamp, transfers}, () => { void chrome.runtime.lastError; resolve(); }));
+  } finally { sharingTransfers = false; }
+};
 // Once a minute is cheap and keeps the helper's 15-second check honest.
 const ensureHeartbeat = () => chrome.alarms?.create?.('globalbank-heartbeat', {periodInMinutes: 1});
 chrome.alarms?.onAlarm?.addListener(alarm => { if (alarm.name === 'globalbank-heartbeat') stampClock(); });
@@ -42,6 +73,11 @@ chrome.storage?.onChanged?.addListener((changes, area) => {
   if ('autoCollect' in changes) shareAutoCollect();
   if ('showTerminal' in changes) showTerminalChoice = !!changes.showTerminal.newValue;
   if ('autoHelper' in changes) { autoHelperChoice = !!changes.autoHelper.newValue; stampClock(); }
+  // A transfer you registered, cancelled or put right shows in the game at once. Several changes in a row are told once.
+  if ('gbTransfers' in changes || 'gbMaintenance' in changes) {
+    clearTimeout(transferTimer);
+    transferTimer = setTimeout(stampClock, 1000);
+  }
 });
 // One open port to the local host: a single process, which answers in order until the port closes. It closes itself when nothing
 // has been asked for a while, and a request on a dead port is reported, never resent.

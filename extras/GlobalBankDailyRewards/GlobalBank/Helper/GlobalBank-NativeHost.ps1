@@ -105,6 +105,16 @@ function Write-ExtensionBeat {
         else { [System.IO.File]::WriteAllText($path, ([DateTime]::UtcNow.ToString('o')), [Text.Encoding]::ASCII) }
     } catch { }
 }
+# Which version of a Chrome's transfer list is in the helper's folder: '' for none, and nothing when that can't be read now
+function Get-TransferStamp($list) {
+    if ($list -isnot [string] -or $list -cnotmatch '^[a-z0-9]{8,40}$') { return '' }
+    $path = Join-Path (Get-HelperDataDirectory) 'Transfers.json'
+    if (-not (Test-Path -LiteralPath $path)) { return '' }
+    $text = Read-GBSharedText $path
+    if ($null -eq $text) { return $null }
+    if ($text -cmatch ('"list":"' + $list + '","stamp":"([a-z0-9-]*)"')) { return $Matches[1] }
+    return ''
+}
 function Send-TerminalAnswer($message, [string]$data) {
     $answer = switch ([string]$message.type) {
         'terminal-command' { Invoke-GBTerminalCommand $PSScriptRoot $data ([string]$message.requestId) $message.command }
@@ -133,7 +143,9 @@ try {
     }
     if ($message.type -eq 'clock') {
         Write-AutoStartChoice $message.autoHelper
-        Send-Response @{ok=$true}
+        $answer = @{ok=$true}
+        if ($message.transfers) { $answer.transfers = Get-TransferStamp $message.transfers }
+        Send-Response $answer
         # Automatic mode: a helper that isn't running (a window closed, or one was open when the toggle went on) starts
         # again within the minute. The mutex check is cheap; the rest only runs when nothing holds it.
         if ($message.autoHelper -eq $true) {
@@ -151,6 +163,13 @@ try {
             . (Join-Path $PSScriptRoot 'GlobalBank-Backups.ps1')
             Update-BackupsIfSaved (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Runes of Magic') (Get-HelperDataDirectory)
         } catch { }
+        exit 0
+    }
+    # The transfers this Chrome knows of, for the helper: only names, servers, times and what became of them.
+    if ($message.type -eq 'transfers') {
+        . (Join-Path $PSScriptRoot 'GlobalBank-Data.ps1')
+        Save-GBTransferList (Join-Path (Get-HelperDataDirectory) 'Transfers.json') ([string]$message.list) ([string]$message.stamp) $message.transfers
+        Send-Response @{ok=$true}
         exit 0
     }
     # "Cascade game windows" on the page or popup: arranges the game windows open right now, with their choices.

@@ -49,6 +49,11 @@ SAVES = {
     'Shared': ('2026-12-05 10:00', line('GlobalBank_Char', 'GB1~Shared~Mage~90~111~0~0~0~2026-12-05 10:00`S~Aynara')
                + line('GlobalBank_Others', 'GB1~Shared~Mage~1~222~0~0~0~2026-11-05 10:00`S~Kadmos`B~1~1~5~Item~i`GB1~Shared~Mage~1~333~0~0~0`S~Tuath`GB1~Shared~Mage~1~334~0~0~0~t`S~Nyx`GB1~Shared~Mage~1~444~0~0~0~2026-11-05 10:00`S~Ionsai`GB1~Shared~Mage~1~555~0~0~0~2026-11-01 10:00`S~Aynara')
                + line('GlobalBank_Removed', 'Shared (Tuath)~2026-11-20 10:00`Shared (Nyx)~2026-11-20 10:00`Shared (Ionsai)~2026-11-20 10:00`Ralf~2026-12-01 10:00')),
+    # Moved twice by a server transfer, known again each time; its name's copy on another server has no time of its own.
+    # Somebody logged in under its old name there since, so that one and its note stay
+    'Movya': ('2026-12-08 10:00', line('GlobalBank_Char', 'GB1~Movya~Mage~90~66~0~0~0~`S~Kadmos`A~1764579000~`F~Mövy~Aynara~1764578000`F~Movi~Tuath~1764500000`F~Short~Tuath')
+              + line('GlobalBank_Others', 'GB1~Movya~Mage~90~67~0~0~0~`S~Nyx`A~1764400000~o')),
+    'Mövy': ('2026-12-01 10:00', line('GlobalBank_Char', 'GB1~Mövy~Mage~90~68~0~0~0~`S~Aynara`A~1764000000~o') + line('GlobalBank_Notes', 'Mövy (Aynara)~2~stays')),
     # Another character's data that rode along: Bob's own file counts, although it's older, and there the newest of two copies
     'Rider': ('2026-12-06 10:00', line('GlobalBank_Char', 'GB1~Bob~Mage~1~999~0~0~0~2026-12-06 10:00`S~Aynara') + line('GlobalBank_Others', 'GB1~Lost~Mage~1~1~0~0~0~2026-12-06 09:00`S~Aynara')),
     'Bob': ('2026-12-04 10:00', line('GlobalBank_Char', 'GB1~Bob~Mage~1~42~0~0~0~2026-12-04 10:00`S~Aynara')),
@@ -103,7 +108,11 @@ process.stdout.write(JSON.stringify(context.GBFolders.charactersFrom(files, new 
         # And that is the right answer, too
         self.assertEqual({order(c): (c['gold'], c['note']) for c in folders}, {
             ('Back', ''): (77, ''), ('Bob', 'Aynara'): (42, ''), ('Jöhn', 'Aynara'): (123456789, 'größer'), ('Lost', 'Aynara'): (2, ''), ('Old', ''): (5, ''),
+            ('Movya', 'Kadmos'): (66, ''), ('Movya', 'Nyx'): (67, ''), ('Mövy', 'Aynara'): (68, 'stays'),
             ('Shared', 'Aynara'): (111, 'plain'), ('Shared', 'Kadmos'): (222, ''), ('Zoë', 'Aynara'): (5, 'mine')})
+        movya = {c['server']: c for c in folders if c['name'] == 'Movya'}
+        self.assertEqual([(was['name'], was['server'], was['at']) for was in movya['Kadmos']['former']], [('Mövy', 'Aynara', 1764578000), ('Movi', 'Tuath', 1764500000)])
+        self.assertEqual([(movya[server].get('undated'), movya[server]['since'], movya[server]['before']) for server in ('Kadmos', 'Nyx')], [(None, 1764579000, False), (True, 1764400000, True)])
         john = next(c for c in folders if c['name'] == 'Jöhn')
         self.assertEqual((len(john['bag']), len(john['bank']), len(john['equip']), len(john['mail']['inbox']), len(john['mail']['sent']), john['steam']), (4, 2, 3, 3, 2, True))
         self.assertEqual(john['equip'][0]['tip'], [['33ff33', 'Hütchen']])

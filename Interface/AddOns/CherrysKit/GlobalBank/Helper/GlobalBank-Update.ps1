@@ -106,6 +106,7 @@ $mailFile = Join-Path $data "GlobalBankMail.txt"
 $rewards = Join-Path $data "DailyRewards.json"
 $links = Join-Path $data "CharacterLinks.json"
 $excludedPath = Join-Path $data "ExcludedCharacters.json"
+$transfersFile = Join-Path $data "Transfers.json"
 if (-not (Test-Path -LiteralPath $links)) {
     [System.IO.File]::WriteAllText($links, '{"schemaVersion":1,"accounts":[],"characters":[]}', (New-Object System.Text.UTF8Encoding($false)))
 }
@@ -125,6 +126,8 @@ $script:Entries = @{}      # character key -> @{ name; folder; saved; s }, as in
 $script:ByKey = @{}        # character key -> character object
 $script:Notes = @{}        # name -> @{ v; t }: notes (and the window size, "*size") as in the database
 $script:Chars = @()        # character objects sorted by name
+$script:Marks = @{ away = @{}; moved = @{}; late = @{} }   # server transfers, as in the database (Read-GBDatabaseMarks)
+$script:Gone = @{}         # key of one that moved to another server -> the mail it had sent lately
 $script:JsonKept = @{}     # character key -> its part of GlobalBank.json, for as long as nothing about it changes
 $script:JsonDue = $false   # GlobalBank.json isn't what the database says: it must be written again
 $script:GBLive = [bool]$Watch
@@ -457,6 +460,7 @@ function Update-Database {
     # save file. The database's own notes are the starting point, so a busy file loses nothing.
     $notes = @{}
     $prevNotes = Read-GBDatabaseNotes $out
+    $prevMarks = Read-GBDatabaseMarks $out
     foreach ($key in $prevNotes.Keys) { $notes[$key] = @{ v = $prevNotes[$key].v; t = $prevNotes[$key].t; time = [DateTime]::MinValue } }
     $found = New-Object 'System.Collections.Generic.List[object]'
     $removed = @{}   # name -> newest removed snapshot date, from every character's "Remove entry"
@@ -501,10 +505,11 @@ function Update-Database {
                     if ($folderEntries.ContainsKey($key)) { continue }
                     $when = Get-GBHeader $s
                     $undated = $false
-                    $saved = if ($previous.ContainsKey($key) -and [string]::Equals($previous[$key].s, $s)) { $previous[$key].saved }
+                    $late = $false
+                    $saved = if ($previous.ContainsKey($key) -and [string]::Equals($previous[$key].s, $s)) { $late = $previous[$key].late; $previous[$key].saved }
                         elseif ($when.Count -gt 8 -and $when[8] -match '^\d{4}-\d\d-\d\d ') { $when[8] }
-                        else { $undated = -not $previous.ContainsKey($key); Get-GBStamp (Get-Item -LiteralPath $file).LastWriteTime }
-                    $folderEntries[$key] = @{ name = $key; folder = $folder.Name; saved = $saved; s = $s; undated = $undated }
+                        else { $late = $true; $undated = -not $previous.ContainsKey($key); Get-GBStamp (Get-Item -LiteralPath $file).LastWriteTime }
+                    $folderEntries[$key] = @{ name = $key; folder = $folder.Name; saved = $saved; s = $s; undated = $undated; late = $late }
                 }
             }
             # A save file's tooltips are always those of the character in GlobalBank_Char, and so is its mail: the
@@ -577,13 +582,30 @@ function Update-Database {
     foreach ($e in $found) { if ([object]::ReferenceEquals($best[$e.name], $e)) { $unique.Add($e) } }
     # Leave out snapshots someone removed in game, unless the character has saved a newer one since. One that doesn't say
     # when it was made is newer only when the database already has it: its file's time is that of another server's character.
+    # The same goes for what a character saved before a server transfer. It's there under its new name.
     $entries = New-Object 'System.Collections.Generic.List[object]'
+    $marks = Get-GBTransferMarks $best (Read-GBTransfers $transfersFile) $prevMarks
+    $ghosts = @{}
     foreach ($e in $unique) {
-        $gone = $false
+        $gone = Test-GBMoved $e $marks $best
+        if ($gone) { $ghosts[$e.name] = $e }
         foreach ($who in $e.name, $e.folder) {
             if ($removed.ContainsKey($who) -and ($e.undated -or [string]::CompareOrdinal($e.saved, $removed[$who]) -le 0)) { $gone = $true }
         }
         if (-not $gone) { $entries.Add($e) }
+    }
+    $here = @{}
+    foreach ($e in $entries) { $here[$e.name] = $true; if ($e.late) { $marks.late[$e.name] = $true } }
+    foreach ($key in @($marks.away.Keys)) { if (-not $here.ContainsKey($key)) { $marks.away.Remove($key) } }
+    # Its note goes along, once: when the new name has none, and never had
+    foreach ($key in @($ghosts.Keys | Sort-Object)) {
+        $to = $marks.moved[$key].to
+        $old = $notes[(ConvertTo-GBRaw $key)]
+        if (-not $old) { $old = $notes[(ConvertTo-GBRaw $ghosts[$key].folder)] }
+        if (-not $old -or -not $old.t -or -not $here.ContainsKey($to)) { continue }
+        $toRaw = ConvertTo-GBRaw $to
+        if ($notes.ContainsKey($toRaw) -or $notes.ContainsKey((ConvertTo-GBRaw $best[$to].folder))) { continue }
+        $notes[$toRaw] = @{ v = 1; t = $old.t; time = [DateTime]::MinValue }
     }
     foreach ($key in @($notes.Keys)) { if (Is-Excluded (ConvertTo-GBText $key)) { $notes.Remove($key) } }
     # Only characters still in the database, and never in it: the game has no use for them.
@@ -592,13 +614,15 @@ function Update-Database {
     try { Write-GBTips $keptTips $tipsFile } catch { Write-HelperError $_ 'Write game tooltips' }
     $keptMail = @{}
     foreach ($e in $entries) { if ($mails.ContainsKey($e.name)) { $keptMail[$e.name] = $mails[$e.name] } }
+    $sentBefore = Get-GBGoneMail $mails $marks $here
+    foreach ($key in $sentBefore.Keys) { $keptMail[$key] = $sentBefore[$key] }
     try { Write-GBTips $keptMail $mailFile } catch { Write-HelperError $_ 'Write mail' }
     $made = Get-GBStamp (Get-Date)
     $lines = @(
         "-- Written by the Global Bank helper on $made. It replaces this file whenever a character logs out.",
         "GlobalBank_Import = {",
         "  made = ""$made"","
-    ) + @(if ($notes.Count) { "  notes = ""$(ConvertTo-GBNotesLine $notes)""," }) + @(foreach ($e in $entries) { "  { saved = ""$($e.saved)"", s = ""$($e.s)"" }," }) + @("}")
+    ) + @(if ($notes.Count) { "  notes = ""$(ConvertTo-GBNotesLine $notes)""," }) + @(ConvertTo-GBMarksLines $marks) + @(foreach ($e in $entries) { "  { saved = ""$($e.saved)"", s = ""$($e.s)"" }," }) + @("}")
     $tmp = "$out.tmp"
     [System.IO.File]::WriteAllText($tmp, ($lines -join "`r`n") + "`r`n", $script:latin1)
     # Swap the new file in; a game window reading the old one at that moment just means a retry.
@@ -613,6 +637,8 @@ function Update-Database {
             if ($newlyBusy.Count) { Write-Log (Get-GBBusyText $newlyBusy $false) }
             if ($freed.Count) { Write-Log (Get-GBBusyText $freed $true) 'notice' 'muted' }
             $script:WrittenNotes = $notes
+            $script:WrittenMarks = $marks
+            $script:Gone = $sentBefore
             return ,$entries
         } catch {
             Start-Sleep -Milliseconds 500
@@ -623,9 +649,20 @@ function Update-Database {
     return $null
 }
 
+# The mail that those who moved to another server had sent lately: key -> its records
+function Get-GBGoneMail($mails, $marks, $here) {
+    $gone = @{}
+    foreach ($key in $marks.moved.Keys) {
+        if ($here.ContainsKey($key) -or -not $mails.ContainsKey($key)) { continue }
+        $lately = Get-GBSentLately $mails[$key]
+        if ($lately) { $gone[$key] = $lately }
+    }
+    return $gone
+}
+
 function Write-Json {
     try {
-        Export-GBJson $script:Chars $json (Get-GBStamp (Get-Date)) $script:JsonKept
+        Export-GBJson $script:Chars $json (Get-GBStamp (Get-Date)) $script:JsonKept $script:Gone
         $script:JsonDue = $false
         $script:JsonFailed = $false
         return $true
@@ -644,14 +681,22 @@ function Load-Model {
     $script:ByKey = @{}
     foreach ($key in @($script:Entries.Keys)) {
         Send-WorkPulse
-        $c = ConvertFrom-GBSnapshot $script:Entries[$key].s $script:Entries[$key].saved
+        $c = ConvertFrom-GBSnapshot $script:Entries[$key].s $script:Entries[$key].saved $script:Entries[$key].late
         if ((Is-Excluded $key) -or ($c -and (Is-Excluded $c.Name))) { $script:Entries.Remove($key) }
         elseif ($c) { $script:ByKey[$key] = $c }
     }
     $script:Chars = @($script:ByKey.Values | Sort-Object Name, Key)
     $script:Notes = Read-GBDatabaseNotes $out
     Set-GBNotes $script:Chars $script:Notes
+    $script:Marks = Read-GBDatabaseMarks $out
+    $script:Gone = if ($script:Marks.moved.Count) { Get-GBGoneMail (Read-GBTips $mailFile) $script:Marks $script:ByKey } else { @{} }
 }
+
+# Those whose items are at hand: not the ones that wait for a server transfer, or for their first login after it
+function Get-GBShown { return @(foreach ($c in $script:Chars) { if (-not $script:Marks.away.ContainsKey($c.Key)) { $c } }) }
+
+# "3 in transfer left out", or ''
+function Get-GBAwayText { return $(if ($script:Marks.away.Count) { "$($script:Marks.away.Count) in transfer left out" } else { '' }) }
 
 function Describe-Character($c) {
     $text = "$($c.Name) (level $($c.Level)"
@@ -660,7 +705,8 @@ function Describe-Character($c) {
 }
 
 function Say-Tracking {
-    $text = "Tracking $(Format-GBCount $script:Chars.Count 'character'), $(Format-GBGold (Get-GBGoldTotal $script:Chars)) gold in total."
+    $away = Get-GBAwayText
+    $text = "Tracking $(Format-GBCount $script:Chars.Count 'character'), $(Format-GBGold (Get-GBGoldTotal (Get-GBShown))) gold in total$(if ($away) { ", $away" })."
     # A command that asked for it answers with it; otherwise it follows the changes it sums up.
     if ($script:GBResult) { Add-GBMessage $text 'gold' } else { Send-GBEvent 'updated' $text 'gold' }
 }
@@ -669,12 +715,14 @@ function Say-Tracking {
 # '' when it only logged out: the times are new in every snapshot.
 function Get-GBChangeText([string]$old, [string]$new) {
     $words = @{ B = 'items moved or swapped'; K = 'items moved or swapped'; E = 'equipment changed'; W = 'equipment changed'
-        M = 'currencies changed'; C = 'classes changed'; T = 'classes changed'; P = 'mailbox changed' }
+        M = 'currencies changed'; C = 'classes changed'; T = 'classes changed'; P = 'mailbox changed'; F = 'moved here from another server' }
     $sides = foreach ($snapshot in $old, $new) {
         $kinds = @{}
         foreach ($record in $snapshot.Split([char]'`')) {
             $end = $record.IndexOf([char]'~')
             $kind = if ($end -ge 0) { $record.Substring(0, $end) } else { $record }
+            # Since when it's known on its server: nothing about it is new
+            if ($kind -ceq 'A') { continue }
             # The ninth field of the header and the sixth of the mailbox are when it was made
             if ($kind -ceq 'GB1') { $record = @($record.Split([char]'~') | Select-Object -First 8) -join '~' }
             elseif ($kind -ceq 'P') { $record = @($record.Split([char]'~') | Select-Object -First 5) -join '~' }
@@ -687,6 +735,13 @@ function Get-GBChangeText([string]$old, [string]$new) {
         if (-not [string]::Equals([string]$sides[0][$kind], [string]$sides[1][$kind])) { if ($words[$kind]) { $words[$kind] } else { 'details changed' } }
     })
     return @($found | Sort-Object -Unique) -join ', '
+}
+
+# "Ann (Gaia), Bob (Gaia) and 12 more"
+function Get-GBNameList($names) {
+    $names = @($names | Where-Object { $_ } | Sort-Object)
+    if ($names.Count -le 6) { return $names -join ', ' }
+    return "$(@($names | Select-Object -First 5) -join ', ') and $($names.Count - 5) more"
 }
 
 # Takes the entries Update-Database wrote, says what changed and rewrites GlobalBank.json.
@@ -706,13 +761,13 @@ function Sync-Model($entries, $loggedOut, [bool]$always) {
         # The one in the file that was just written; its copies from other servers in there are no news
         $saved = $loggedOut -and $e.played -and $loggedOut.ContainsKey($e.folder)
         if ($oldEntry -and $oldChar -and [string]::Equals($oldEntry.s, $e.s)) {
-            $newTime = $oldChar.Saved -cne $e.saved
-            if ($newTime) { $oldChar.Saved = $e.saved; $script:JsonDue = $true }
+            $newTime = $oldChar.Saved -cne $e.saved -or $oldChar.Undated -ne [bool]$e.late
+            if ($newTime) { $oldChar.Saved = $e.saved; $oldChar.Undated = [bool]$e.late; $script:JsonDue = $true }
             $newByKey[$e.name] = $oldChar
             if ($saved) { $messages.Add(@{ text = "$($oldChar.Name) saved; nothing changed."; character = $oldChar.Name; tone = 'muted'; changed = $newTime }) }
             continue
         }
-        $c = ConvertFrom-GBSnapshot $e.s $e.saved
+        $c = ConvertFrom-GBSnapshot $e.s $e.saved ([bool]$e.late)
         if (-not $c) { continue }
         $newByKey[$e.name] = $c
         $script:JsonDue = $true
@@ -742,14 +797,29 @@ function Sync-Model($entries, $loggedOut, [bool]$always) {
         $changed = $true
         $messages.Add(@{ text = "Updated $($c.Name): " + ($parts -join ", "); character = $c.Name; tone = 'info'; changed = $true })
     }
+    $marks = if ($script:WrittenMarks) { $script:WrittenMarks } else { $script:Marks }
     foreach ($key in $script:Entries.Keys) {
         if (-not $newEntries.ContainsKey($key)) {
             $changed = $true
             $name = if ($script:ByKey[$key]) { $script:ByKey[$key].Name } else { $key }
+            if ($marks.moved.ContainsKey($key)) {
+                $messages.Add(@{ text = "$key is $($marks.moved[$key].to) now, so its old copy is out of Global Bank."; character = $name; tone = 'ok'; changed = $true })
+                continue
+            }
             $why = if ($script:ByKey[$key] -and (Is-Excluded $script:ByKey[$key].Name)) { 'erased here' } else { 'removed in game' }
             $messages.Add(@{ text = "Removed $name ($why)"; character = $name; tone = 'warn'; changed = $true })
         }
     }
+    # Who waits for a server transfer now, and who doesn't any more
+    $sets = @{ start = @{}; stop = @{} }
+    foreach ($key in $marks.away.Keys) { if (-not $script:Marks.away.ContainsKey($key)) { $sets.start[$marks.away[$key].to] = @($sets.start[$marks.away[$key].to]) + @($key) } }
+    foreach ($key in $script:Marks.away.Keys) { if (-not $marks.away.ContainsKey($key) -and $newEntries.ContainsKey($key)) { $sets.stop[''] = @($sets.stop['']) + @($key) } }
+    foreach ($to in @($sets.start.Keys | Sort-Object)) {
+        $messages.Add(@{ text = "In transfer to ${to}, so left out of the lists until the first login there: $(Get-GBNameList $sets.start[$to])."; character = ''; tone = 'info'; changed = $true })
+    }
+    if ($sets.stop.Count) { $messages.Add(@{ text = "No longer in transfer, so back in the lists: $(Get-GBNameList $sets.stop[''])."; character = ''; tone = 'info'; changed = $true }) }
+    $script:Marks = $marks
+    $script:WrittenMarks = $null
     # Notes written on any character since the last update.
     $newNotes = if ($script:WrittenNotes) { $script:WrittenNotes } else { $script:Notes }
     foreach ($key in $newNotes.Keys) {
@@ -812,7 +882,7 @@ function Save-GBHeartbeatChoice {
 
 function Update-GBFeedModel {
     if (-not $script:GBFeed) { return }
-    Set-GBFeedState @{ characters = $script:Chars.Count; gold = (Get-GBGoldTotal $script:Chars); lastScan = (Format-GBUtc ([DateTime]::UtcNow))
+    Set-GBFeedState @{ characters = $script:Chars.Count; gold = (Get-GBGoldTotal (Get-GBShown)); lastScan = (Format-GBUtc ([DateTime]::UtcNow))
         names = @($script:Chars | ForEach-Object { [string]$_.Label } | Sort-Object -Unique); excluded = @($script:Excluded.Keys | Sort-Object | ForEach-Object { [string]$_ }) }
 }
 
@@ -940,13 +1010,14 @@ catch { Write-HelperError $_ 'Character database update'; Write-Log 'Update fail
 [void](Write-Json)
 Update-GBFeedModel
 Set-GBFeedState @{ state = 'watching' }
-$readyText = "Global Bank is ready. $(Format-GBCount $script:Chars.Count 'character') loaded, $(Format-GBGold (Get-GBGoldTotal $script:Chars)) gold. Watching for saves."
+$readyText = "Global Bank is ready. $(Format-GBCount $script:Chars.Count 'character') loaded, $(Format-GBGold (Get-GBGoldTotal (Get-GBShown))) gold$(if ($script:Marks.away.Count) { ", $(Get-GBAwayText)" }). Watching for saves."
 Write-Log "Watching $SaveFolder" 'notice' 'muted'
 Write-Log $readyText 'loaded' 'gold'
 Write-GBRecords (Get-GBBannerRecords)
 Write-GBFeed
 $rewardStamp = if (Test-Path -LiteralPath $rewards) { (Get-Item -LiteralPath $rewards).LastWriteTimeUtc.Ticks } else { 0 }
 $linkStamp = (Get-Item -LiteralPath $links).LastWriteTimeUtc.Ticks
+$transferStamp = Get-GBSaveStamp $transfersFile
 $nextRewardCheck = (Get-Date).AddSeconds(1)
 $nextStopCheck = (Get-Date).AddSeconds(2)
 $nextAutoCheck = (Get-Date).AddSeconds(15)
@@ -1041,6 +1112,9 @@ while ($true) {
         $stamp = if (Test-Path -LiteralPath $rewards) { (Get-Item -LiteralPath $rewards).LastWriteTimeUtc.Ticks } else { 0 }
         $newLinkStamp = if (Test-Path -LiteralPath $links) { (Get-Item -LiteralPath $links).LastWriteTimeUtc.Ticks } else { 0 }
         if ($stamp -ne $rewardStamp -or $newLinkStamp -ne $linkStamp) { [void](Write-Json); $rewardStamp = $stamp; $linkStamp = $newLinkStamp }
+        # Chrome wrote down a transfer: who is left out, and which copies are old, may have changed
+        $newTransferStamp = Get-GBSaveStamp $transfersFile
+        if ($newTransferStamp -ne $transferStamp) { $transferStamp = $newTransferStamp; if (-not $due) { $due = Get-Date } }
         } catch { Write-HelperError $_ 'Daily reward sidecar refresh'; Write-Log 'Daily reward refresh deferred; see GlobalBankHelper-errors.log.' }
     }
     if ((Get-Date) -ge $nextBeat) {

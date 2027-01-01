@@ -334,7 +334,9 @@ function New-BackupBeforeFolder([string]$dataDirectory) {
 }
 
 # Nothing happens when the file already holds just that: after a second click, its copy from before would be no older than itself.
-function Write-BackupLive($target, [byte[]]$bytes, [string]$beforeFolder) {
+# A save file keeps its time: it says when the character last logged out, and by that Global Bank tells whether one has
+# logged in since a server transfer. $saved is given for a whole file from another day.
+function Write-BackupLive($target, [byte[]]$bytes, [string]$beforeFolder, [Nullable[DateTime]]$saved = $null) {
     if ([IO.File]::Exists($target.live)) {
         if ([Linq.Enumerable]::SequenceEqual([byte[]][IO.File]::ReadAllBytes($target.live), $bytes)) { return }
         $first = -not [IO.Directory]::Exists($beforeFolder)
@@ -346,8 +348,12 @@ function Write-BackupLive($target, [byte[]]$bytes, [string]$beforeFolder) {
         }
     }
     $temporary = "$($target.live).$PID.tmp"
+    $isSave = (Split-Path -Leaf $target.live) -ieq 'SaveVariables.lua'
+    if ($isSave -and $null -eq $saved -and [IO.File]::Exists($target.live)) { $saved = [IO.File]::GetLastWriteTimeUtc($target.live) }
     [IO.File]::WriteAllBytes($temporary, $bytes)
+    if ($isSave -and $null -ne $saved) { [IO.File]::SetLastWriteTimeUtc($temporary, $saved) }
     Move-GBFile $temporary $target.live
+    if ($isSave -and $null -ne $saved -and [IO.File]::GetLastWriteTimeUtc($target.live) -ne $saved) { [IO.File]::SetLastWriteTimeUtc($target.live, $saved) }
     [void][IO.Directory]::CreateDirectory($target.folder)
     [IO.File]::WriteAllText((Join-Path $target.folder "changed-$(Split-Path -Leaf $target.live).txt"), (Get-BackupMark (New-Object IO.FileInfo $target.live)))
 }
@@ -495,7 +501,7 @@ function Restore-BackupSettings([string]$saveFolder, [string]$dataDirectory, [st
         $target = Get-BackupTarget $saveFolder $dataDirectory $character 'SaveVariables.lua'
         $source = Get-BackupSource $dataDirectory $target 'SaveVariables.lua' $from
         if (-not $variable) {
-            Write-BackupLive $target ([IO.File]::ReadAllBytes($source.FullName)) (New-BackupBeforeFolder $dataDirectory)
+            Write-BackupLive $target ([IO.File]::ReadAllBytes($source.FullName)) (New-BackupBeforeFolder $dataDirectory) $source.LastWriteTimeUtc
             return
         }
         $live = Read-LuaText $target.live

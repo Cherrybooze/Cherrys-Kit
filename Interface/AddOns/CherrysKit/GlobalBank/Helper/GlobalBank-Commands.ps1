@@ -447,6 +447,15 @@ function Get-OneCharacter([string]$name, [string]$usage = '') {
     return $null
 }
 
+# Under a list: who isn't in it, and where they go
+function Get-GBAwayNote {
+    $away = $script:Marks.away
+    if (-not $away.Count) { return @() }
+    $names = @(foreach ($key in @($away.Keys | Sort-Object)) { "$key to $($away[$key].to)" })
+    $one = $away.Count -eq 1
+    return @("Left out: $(Format-GBCount $away.Count 'character') in a server transfer, until $(if ($one) { 'it has' } else { 'they have' }) logged in there. $(Get-GBNameList $names).")
+}
+
 function Show-List([string]$rest) {
     $words = @($rest -split '\s+' | Where-Object { $_ })
     $sort = 'name'
@@ -455,7 +464,7 @@ function Show-List([string]$rest) {
         $words = @($words | Select-Object -Skip 1)
     }
     $filter = $words -join ' '
-    $list = @($script:Chars | Where-Object { -not $filter -or $_.Note.IndexOf($filter, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or ($sort -ne 'note' -and $_.Name.IndexOf($filter, [StringComparison]::OrdinalIgnoreCase) -ge 0) })
+    $list = @(Get-GBShown | Where-Object { -not $filter -or $_.Note.IndexOf($filter, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or ($sort -ne 'note' -and $_.Name.IndexOf($filter, [StringComparison]::OrdinalIgnoreCase) -ge 0) })
     switch ($sort) {
         'gold' { $list = @($list | Sort-Object @{ Expression = 'Gold'; Descending = $true }, Name) }
         'level' { $list = @($list | Sort-Object @{ Expression = 'Level'; Descending = $true }, Name) }
@@ -466,19 +475,20 @@ function Show-List([string]$rest) {
     if ($list.Count -eq 0) {
         $where = if ($filter) { if ($sort -eq 'note') { " with $filter in the note" } else { " with $filter in the name or note" } } else { '' }
         Add-GBMessage "No characters$where." 'muted'
+        foreach ($note in (Get-GBAwayNote)) { Add-GBMessage $note 'muted' -Small }
         return
     }
     $columns = @(@{ label = 'CHARACTER'; wrap = $true }, @{ label = 'CLASSES'; wrap = $true }, @{ label = 'GOLD'; numeric = $true; gold = $true }, @{ label = 'ITEMS'; numeric = $true }, @{ label = 'SAVED' }, @{ label = 'NOTE'; wrap = $true })
     $rows = New-Object 'System.Collections.Generic.List[object]'
     foreach ($c in $list) { $rows.Add(@([string]$c.Label, (Get-GBClassText $c), (Format-GBGold $c.Gold), [string]$c.Items, [string]$c.Saved, [string]$c.Note)) }
-    Add-GBTable $columns $rows.ToArray() -caption 'Saved characters' -total @{ label = (Format-GBCount $list.Count 'character'); value = "$(Format-GBGold (Get-GBGoldTotal $list)) gold" }
+    Add-GBTable $columns $rows.ToArray() -caption 'Saved characters' -total @{ label = (Format-GBCount $list.Count 'character'); value = "$(Format-GBGold (Get-GBGoldTotal $list)) gold" } -notes (Get-GBAwayNote)
 }
 
 function Show-Search([string]$text) {
     if (-not $text) { Add-GBError 'usage' 'Search for what? For example: search mana stone or search warrior >= 60' 'search <text>'; return }
     if ($text -match '^(.+?)\s*(>=|>|<=|<|=)\s*(\d+)\s*$') {
         $className = $Matches[1].Trim(); $operator = $Matches[2]; $level = [int64]$Matches[3]
-        $hits = @($script:Chars | Where-Object {
+        $hits = @(Get-GBShown | Where-Object {
             $c = $_
             $classes = @($c.Classes)
             if (-not $classes.Count -and $c.Class) { $classes = @([pscustomobject]@{ Name = $c.Class; Level = $c.Level }) }
@@ -494,18 +504,19 @@ function Show-Search([string]$text) {
         if (-not $hits.Count) { Add-GBMessage 'No matching saved classes. Log in to characters to update their class data.' 'muted'; return }
         $rows = New-Object 'System.Collections.Generic.List[object]'
         foreach ($c in $hits) { $rows.Add(@([string]$c.Label, (Get-GBClassText $c))) }
-        Add-GBTable @(@{ label = 'CHARACTER'; wrap = $true }, @{ label = 'CLASSES'; wrap = $true }) $rows.ToArray() -caption 'Characters with that class' -total @{ label = 'Found'; value = (Format-GBCount $hits.Count 'character') }
+        Add-GBTable @(@{ label = 'CHARACTER'; wrap = $true }, @{ label = 'CLASSES'; wrap = $true }) $rows.ToArray() -caption 'Characters with that class' -total @{ label = 'Found'; value = (Format-GBCount $hits.Count 'character') } -notes (Get-GBAwayNote)
         return
     }
-    $noted = @($script:Chars | Where-Object { $_.Note -and $_.Note.IndexOf($text, [StringComparison]::OrdinalIgnoreCase) -ge 0 })
+    $noted = @(Get-GBShown | Where-Object { $_.Note -and $_.Note.IndexOf($text, [StringComparison]::OrdinalIgnoreCase) -ge 0 })
     if ($noted.Count) {
         $rows = New-Object 'System.Collections.Generic.List[object]'
         foreach ($c in $noted) { $rows.Add(@([string]$c.Label, [string]$c.Note)) }
         Add-GBTable @(@{ label = 'CHARACTER'; wrap = $true }, @{ label = 'NOTE'; wrap = $true }) $rows.ToArray() -title "Notes containing ""$text"":" -caption 'Matching notes'
     }
-    $items = Search-GBItems $script:Chars $text
+    $items = Search-GBItems (Get-GBShown) $text
     if ($items.Count -eq 0) {
         if (-not $noted.Count) { Add-GBMessage "No item names or notes contain ""$text""." 'muted' }
+        foreach ($note in (Get-GBAwayNote)) { Add-GBMessage $note 'muted' -Small }
         return
     }
     $maxItems = 30
@@ -524,6 +535,7 @@ function Show-Search([string]$text) {
     }
     $notes = @()
     if ($items.Count -gt $maxItems) { $notes += "... and $($items.Count - $maxItems) more items; type more of the name." }
+    $notes += @(Get-GBAwayNote)
     Add-GBTable @(@{ label = 'CHARACTER'; wrap = $true }, @{ label = 'QTY'; numeric = $true }, @{ label = 'WHERE' }) $rows.ToArray() -caption 'Items and who holds them' -notes $notes
 }
 
@@ -535,6 +547,8 @@ function Show-Character([string]$name) {
     if ($c.Classes.Count) { $pairs.Add((New-GBPair 'Classes' (Get-GBClassText $c))) }
     elseif ($c.Class) { $pairs.Add((New-GBPair 'Classes' "$($c.Class)($($c.Level)) (other classes not saved yet)")) }
     if ($c.Server) { $pairs.Add((New-GBPair 'Server' ([string]$c.Server))) }
+    $away = $script:Marks.away[$c.Key]
+    if ($away) { $pairs.Add((New-GBPair 'Transfer' "To $($away.to), $(if (Test-GBGone $away) { 'and not logged in since' } else { 'in the next maintenance' }): left out of the lists" 'warn')) }
     if ($c.Note) { $pairs.Add((New-GBPair 'Note' ([string]$c.Note))) }
     $daily = Get-GBDailyStatus $c (Read-GBRewardRecords)
     if ($daily) { $pairs.Add((New-GBPair 'Daily login' $daily.text $daily.tone)) }
@@ -579,6 +593,8 @@ function Show-Daily {
     $rewardData = Read-GBRewardRecords
     $rows = New-Object 'System.Collections.Generic.List[object]'
     foreach ($c in $script:Chars) {
+        # One that waits for its transfer can still collect; once the maintenance has passed, it isn't there any more
+        if (Test-GBGone $script:Marks.away[$c.Key]) { continue }
         $daily = Get-GBDailyStatus $c $rewardData
         if ($daily) { $rows.Add(@([string]$c.Label, (New-GBCell $daily.text $daily.tone))) }
     }
@@ -681,8 +697,9 @@ function Show-Status {
         $pairs.Add((New-GBPair 'Helper' "Running $([int]((Get-Date) - $script:StartedAt).TotalMinutes) min, $how" 'ok'))
     } elseif ($state.running) { $pairs.Add((New-GBPair 'Helper' 'An older helper is running; restart it to use live commands here' 'warn')) }
     else { $pairs.Add((New-GBPair 'Helper' 'Not running. This shows saved data.' 'warn')) }
-    $pairs.Add((New-GBPair 'Characters' "$($script:Chars.Count)"))
-    $pairs.Add((New-GBPair 'Saved gold' (Format-GBGold (Get-GBGoldTotal $script:Chars)) 'gold'))
+    $away = Get-GBAwayText
+    $pairs.Add((New-GBPair 'Characters' "$($script:Chars.Count)$(if ($away) { ", $away" })"))
+    $pairs.Add((New-GBPair 'Saved gold' (Format-GBGold (Get-GBGoldTotal (Get-GBShown))) 'gold'))
     if ($script:GBLive) {
         $pairs.Add((New-GBPair 'Text heartbeat' $(if ($script:ConsoleHeartbeat) { 'on (1)' } else { 'off (0)' })))
         $pairs.Add((New-GBPair 'Game file liveness' 'Written every 30 seconds with either heartbeat setting'))
@@ -738,7 +755,11 @@ function Invoke-GBHandler($parsed, [string]$origin) {
             $value = if ($rest) { $rest.ToLowerInvariant() } else { $null }
             Add-GBRecord @{ kind = 'control'; action = 'follow'; value = $value; messages = @{ on = "Follow is on $($script:GBDot) showing the latest output."; off = "Follow is paused $($script:GBDot) new output will not move your place." } }
         }
-        'goldtotal' { Add-GBMessage "$(Format-GBGold (Get-GBGoldTotal $script:Chars)) gold on $(Format-GBCount $script:Chars.Count 'character')." 'gold' }
+        'goldtotal' {
+            $shown = @(Get-GBShown)
+            Add-GBMessage "$(Format-GBGold (Get-GBGoldTotal $shown)) gold on $(Format-GBCount $shown.Count 'character')." 'gold'
+            foreach ($note in (Get-GBAwayNote)) { Add-GBMessage $note 'muted' -Small }
+        }
         'gold' {
             $c = Get-OneCharacter $rest 'gold <name>'
             if ($c) { Add-GBMessage "$($c.Label): $(Format-GBGold $c.Gold) gold (saved $($c.Saved))" 'gold' }
@@ -778,7 +799,7 @@ function Get-GBCurrentHelperState {
         $feed = $script:GBFeed
         return @{ running = $true; stopping = [bool]$script:GBStopRequested; auto = [bool]($feed -and $feed.auto); hidden = [bool]($feed -and $feed.hidden)
             since = $(if ($feed) { $feed.startedAt } else { $null }); uptimeSeconds = [int64]((Get-Date) - $script:StartedAt).TotalSeconds
-            characters = $chars.Count; gold = (Get-GBGoldTotal $chars); snapshot = $(try { Format-GBUtc (Get-Item -LiteralPath $json).LastWriteTimeUtc } catch { $null })
+            characters = $chars.Count; gold = (Get-GBGoldTotal (Get-GBShown)); snapshot = $(try { Format-GBUtc (Get-Item -LiteralPath $json).LastWriteTimeUtc } catch { $null })
             lastScan = $(if ($feed) { $feed.lastScan } else { $null }); heartbeatText = [bool]$script:ConsoleHeartbeat; watching = $true
             state = $(if ($feed -and $feed.state -ne 'stopping') { $feed.state } else { 'watching' }); bridged = $true }
     }

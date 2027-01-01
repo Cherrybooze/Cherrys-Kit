@@ -44,6 +44,8 @@ const GBFolders = (() => {
   // GB1~name~class~level~gold~bagSlots~bankSlots~bankSeen~time, then these records, all joined by backticks, into the
   // character GlobalBank.json would hold:
   //   C~class~level, S~server, T~class token, R~the account's characters, L~steam, M~currency~amount~name
+  //   A~when Global Bank first saw it on its server~o when it was there before that
+  //   F~name~server~when, for each transfer: who it was until then, the newest first
   //   B or K~slot~count~id~name~icon[~1 if bound][~ST~stats, or a piece of gear's details]
   //   W~how many are worn, then E~slot~count~place~name~icon~durability~most~quality for each
   function snapshot(text, saved) {
@@ -71,6 +73,8 @@ const GBFolders = (() => {
       else if (tag === 'T' && first) character.classToken = first;
       else if (tag === 'R' && first) character.roster = list(first);
       else if (tag === 'L' && first === 'steam') character.steam = true;
+      else if (tag === 'A' && field.length >= 3) Object.assign(character, {since: number(first), before: field[2] === 'o'});
+      else if (tag === 'F' && first && field.length >= 4) (character.former ||= []).push({name: first, server: field[2], at: number(field[3])});
       else if (tag === 'M' && first && number(field[2]) > 0) character.currencies.push({key: first, amount: number(field[2]), name: field[3] || ''});
     }
     return character;
@@ -147,8 +151,8 @@ const GBFolders = (() => {
     return read;
   }
   // What readSave() found in every file, into the characters to show. The same rules as the helper: notes with the highest
-  // version win, then the newest file; a character comes from its own file before another one's, then from the newest; and
-  // one that was removed in game stays out unless it has saved since.
+  // version win, then the newest file, and go along with a transfer; a character comes from its own file before another one's,
+  // then from the newest; and one that was removed in game stays out unless it has saved since.
   function together(files, excluded = new Set()) {
     const small = name => name.toLowerCase();
     const hidden = new Set([...excluded].map(small));
@@ -168,8 +172,15 @@ const GBFolders = (() => {
       for (const {name, stamp} of file.removed) if (!removed.has(small(name)) || stamp > removed.get(small(name))) removed.set(small(name), stamp);
     }
     const isGone = entry => [entry.key, entry.folder].some(name => removed.has(small(name)) && (entry.undated || entry.saved <= removed.get(small(name))));
-    return [...best.values()].filter(entry => !isGone(entry)).map(({key, character}) =>
-      ({...character, note: (notes.get(small(key)) || notes.get(small(character.name)))?.text || ''})).sort((a, b) => a.name.localeCompare(b.name));
+    // Its old name's note is its own, unless somebody has logged in under that name there since
+    const wasIt = (was, entry) => {
+      const old = best.get(keyOf(was));
+      return !old || old.undated || old.saved <= (was.at ? localTime(was.at * 1000) : entry.saved);
+    };
+    const noteOf = entry => [entry.key, entry.character.name, ...(entry.character.former || []).filter(was => wasIt(was, entry)).flatMap(was => [keyOf(was), was.name])]
+      .map(name => notes.get(small(name))).find(Boolean)?.text || '';
+    return [...best.values()].filter(entry => !isGone(entry)).map(entry => ({...entry.character, note: noteOf(entry), ...(entry.undated ? {undated: true} : {})}))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
   const charactersFrom = (saves, excluded) => together(saves.map(readSave), excluded);
 
