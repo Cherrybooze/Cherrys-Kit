@@ -12,6 +12,7 @@ import xml.etree.ElementTree as ET
 
 from font_widths import FontWidths
 import test_umm_mail_shortcuts as support
+from zbag_client import KEYS, WORDS
 
 UMM = support.UMM
 ROOT = support.ROOT
@@ -1743,6 +1744,28 @@ class ComposeTests(ModernWindowFixture, unittest.TestCase):
         self.until("not UMMQueue:Busy()")
         self.assertEqual(self.delivered("subject", "item"),
                          [("Herb (5)", "Herb"), ("Ore", "Ore"), ("Herb (5) (3/3)", None)])
+
+    def test_a_bound_item_is_known_by_the_games_own_line_in_every_language(self):
+        self.lua.execute('''
+          ummItem(1, "Ring", 1)
+          tip, textTable = {}, {}
+          function TEXT(key) return textTable[key] or key end
+          for i = 1, 4 do
+            _G["UMMTooltipTextLeft"..i] = { IsVisible = function() return tip[i] ~= nil end, GetText = function() return tip[i] end }
+          end
+          function IsBound(...) tip = { ... }; return UMMMailComposer:ItemIsBound(1001) == true end
+        ''')
+        for language, words in WORDS.items():
+            words = dict(zip(KEYS, words))
+            self.g.textTable = self.lua.table_from(words)
+            bound, when_equipped = words["TOOLTIP_SOULBOUND_ALREADY"], words["TOOLTIP_SOULBOUND_EQ"]
+            with self.subTest(language=language):
+                self.assertTrue(self.g.IsBound("Ring", bound, "Unique"))
+                self.assertFalse(self.g.IsBound("Ring", when_equipped, "Unique"), "it can still be mailed")
+                self.assertFalse(self.g.IsBound(f"{bound} by Fate", "Unique"), "only its name has the word")
+        self.g.textTable = self.lua.table()
+        self.assertTrue(self.g.IsBound("Ring", "Bound"), "a client without that text: the word in Locales")
+        self.assertFalse(self.g.IsBound("Ring", "Binds when equipped"))
 
     def test_a_good_item_clears_the_line_about_one_that_could_not_go(self):
         self.lua.execute('ummItem(1, "Bound Ring", 1); ummItem(2, "Herb", 5); '

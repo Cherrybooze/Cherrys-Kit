@@ -60,6 +60,8 @@ The window, the settings and `/umm` speak English and German; the other language
 
 **It starts without zBag.** Two library files were only loaded from zBag's folder, so with just the hub and Ultimate Mail Mod installed no mail window opened. It uses its own copies then.
 
+**Bound items are known in every language.** Mail Mod looked for a word of its own in an item's tooltip, and had one for English, German and French only. With the game in Spanish, for example, bound items counted as items to send, and each of their mails failed. It compares the tooltip's line with the game's own text now. An item that only has the word in its name can be mailed.
+
 **French texts.** The classic window's question before sending named no recipient in French, and its mass send wrote a broken mail text; both are put right.
 
 **Button names in the classic window.** The English names of the buttons that mark food and recipes were too long for their buttons, and so were the French ones for guild members and C.O.D. They are shorter now: *Foods*, *Rec. Armor*, *contre remb.*

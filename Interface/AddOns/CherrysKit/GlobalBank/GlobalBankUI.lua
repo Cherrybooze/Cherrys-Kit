@@ -613,7 +613,7 @@ local function drawStatus()
       status = status .. GOLD .. ", " .. (all.found - here.found) .. " more on other servers|r"
     end
   else
-    status = where .. ": " .. here.n .. " characters, " .. GB.FormatGold(here.gold) .. " gold"
+    status = where .. ": " .. GB.Counted(here.n, "character") .. ", " .. GB.FormatGold(here.gold) .. " gold"
     if here ~= all then
       status = status .. GREY .. "   (all servers: " .. all.n .. " characters, " .. GB.FormatGold(all.gold) .. " gold)|r"
     end
@@ -773,7 +773,7 @@ function GB.ShowServerTip(owner, i)
   GB.TipsOnTop()
   GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM", 0, 0)
   GameTooltip:SetText(server == "" and "All servers" or server, 1, 1, 1)
-  GameTooltip:AddLine(info.n .. " characters, " .. GB.FormatGold(info.gold) .. " gold", 1, 0.82, 0)
+  GameTooltip:AddLine(GB.Counted(info.n, "character") .. ", " .. GB.FormatGold(info.gold) .. " gold", 1, 0.82, 0)
   if GB.search ~= "" then
     GameTooltip:AddLine(info.found .. " match \"" .. GB.search .. "\"", 0.4, 1, 0.4)
   end

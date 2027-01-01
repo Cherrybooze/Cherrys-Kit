@@ -74,7 +74,7 @@ class LeftOutTests(GhostCase):
     assert.deepEqual(has(page, 'Ore'), [`Ore, ${ann.bag[0].count}`]);
     assert.deepEqual(has(page, 'Thing 1-3'), []);
     assert.equal(page.text('view-transfers-text'), '1 in transfer left out');
-    assert.match(chars(), /^1 characters · .*, without 1 in transfer\. /);
+    assert.match(chars(), /^1 character · .*, without 1 in transfer\. /);
     await page.type('bank-search', 'thing 1-');
     await page.tick(1000);
     assert.equal(slots(page).length, 0);

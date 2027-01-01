@@ -605,7 +605,7 @@ async function elsewhere(browser, change, stored = browser.stored) {
   await page.type('gf-paste', 'ann, CID;bob\nNobody');
   await page.click('gf-link-pasted');
   assert.equal(page.id('gf-paste').value, 'Nobody');
-  assert.match(page.text('gf-status'), /^3 characters linked\. 1 names aren't saved characters, so they're left in the box\.$/);
+  assert.match(page.text('gf-status'), /^3 characters linked\. 1 name isn't a saved character, so it's left in the box\.$/);
   assert.match(page.text('gf-characters'), /^one@example\.com · Aynara · 3 characters/);
   // Bob went to another server and has logged in there since: the link goes along, and stays when the record is gone
   const at = new Date(browser.now).toISOString();
@@ -624,7 +624,7 @@ async function elsewhere(browser, change, stored = browser.stored) {
     browser.stored.gbTransfers = records;
     page = await browser.open({hash: 'accounts'});
     await unlock(page);
-    assert.match(page.text('gf-characters'), records ? /one@example\.com · Kadmos · 1 characters/ : /one@example\.com · Aynara · 3 characters/);
+    assert.match(page.text('gf-characters'), records ? /one@example\.com · Kadmos · 1 character(?!s)/ : /one@example\.com · Aynara · 3 characters/);
     await page.close();
   }
   folder.bank = everybody;
@@ -632,7 +632,7 @@ async function elsewhere(browser, change, stored = browser.stored) {
     browser.stored.gbTransfers = records;
     page = await browser.open({hash: 'accounts'});
     await unlock(page);
-    assert.match(page.text('gf-characters'), /one@example\.com · Kadmos · 1 characters/);
+    assert.match(page.text('gf-characters'), /one@example\.com · Kadmos · 1 character(?!s)/);
     await page.close();
   }
   page = await browser.open({hash: 'accounts'});
@@ -999,6 +999,29 @@ async function each(cases, before, where, stored = {}) {
   assert.equal(parts(), 7);
   await cameBack(page);
   assert.equal(parts(), 8);
+""")
+
+
+class OneOfAKindTests(PageCase):
+    def test_no_page_says_1_characters(self):
+        self.run_page(r"""
+  // One character with one item, one mail that is gone soon and one currency, on no RoM account a login screen has shown
+  const browser = new Browser({answers});
+  const read = Math.floor(browser.now / 1000) - 60;
+  folder.bank = {made: '2026-12-26 12:00', characters: [character('Ann', 'Aynara', {roster: [], bag: [{slot: 1, count: 1, id: '200001', name: 'Herb', icon: 'interface/icons/herb'}],
+    currencies: [{key: 'account', name: 'Diamonds', amount: 3}, {key: 'honor', name: 'Honor', amount: 2}], mail: {read, inbox: [{from: 'Bob', subject: 'Hi', gold: 5, minutes: 600}], sent: []}})]};
+  const page = await browser.open({});
+  const wrong = [], seen = [];
+  for (const tab of page.document.querySelectorAll('[data-tab]')) {
+    await page.click(tab);
+    const body = page.document.body;
+    for (const text of [body.textContent, ...body.querySelectorAll('[title]').map(node => node.getAttribute('title'))]) {
+      for (const hit of text.matchAll(/(?<![\d,.])1 (?:more )?(character|item|stack|mail|account|server)(s?)\b/g)) (hit[2] ? wrong : seen).push(`${tab.getAttribute('data-tab')}: ${hit[0]}`);
+    }
+  }
+  assert.deepEqual([...new Set(wrong)], []);
+  // The pages that count the character, so that the look above is at something
+  for (const tab of ['mail', 'servers', 'currencies', 'accounts']) assert.ok(seen.includes(`${tab}: 1 character`), `${tab}: ${[...new Set(seen)].join(', ')}`);
 """)
 
 

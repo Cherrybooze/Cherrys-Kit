@@ -335,6 +335,7 @@ const GBAccounts = (() => {
     }));
   }
   const number = value => Number(value || 0).toLocaleString('en-US');
+  const counted = (count, word) => `${number(count)} ${word}${count === 1 ? '' : 's'}`;
   const shortGold = value => (typeof GBBank !== 'undefined' ? GBBank.formatCompact(value) : number(value));
   const tinyGold = value => (typeof GBBank !== 'undefined' ? GBBank.formatTiny(value) : number(value));
 
@@ -964,7 +965,7 @@ const GBAccounts = (() => {
         const node = make('div', box.account ? 'gf-group' : 'gf-group gf-loose');
         const head = make('div', 'gf-group-head');
         const title = make('span', 'gf-group-title');
-        title.append(make('b', '', box.account ? box.account.name : 'Not linked'), ` · ${box.server || NO_SERVER} · ${number(box.members.length)} characters`);
+        title.append(make('b', '', box.account ? box.account.name : 'Not linked'), ` · ${box.server || NO_SERVER} · ${counted(box.members.length, 'character')}`);
         const pick = button('Select', () => { if (options.selectKeys) options.selectKeys(keys); });
         pick.className = 'group-select';
         head.append(title, pick);
@@ -999,7 +1000,7 @@ const GBAccounts = (() => {
         if (before !== (id || null)) changed++;
       }
       save();
-      byId('gf-status').textContent = `${number(changed)} characters ${id ? 'linked' : 'unlinked'}.`;
+      byId('gf-status').textContent = `${counted(changed, 'character')} ${id ? 'linked' : 'unlinked'}.`;
       renderAll();
       if (changed && options.linksChanged) options.linksChanged();
       return changed;
@@ -1216,7 +1217,8 @@ const GBAccounts = (() => {
       const {found, missing} = matchNames(byId('gf-paste').value, people);
       link(found.map(name => known.get(linkKey(name))), byId('gf-link-account').value);
       byId('gf-paste').value = missing.join('\n');
-      if (missing.length) byId('gf-status').textContent += ` ${number(missing.length)} names aren't saved characters, so they're left in the box.`;
+      if (missing.length) byId('gf-status').textContent += missing.length === 1 ? " 1 name isn't a saved character, so it's left in the box."
+        : ` ${number(missing.length)} names aren't saved characters, so they're left in the box.`;
     });
     document.addEventListener('click', event => { if (!event.target.closest?.('#gf-menu, #gf-side-menu')) closeMenu(); });
     // A name's logins open on hover. On the way over to them the pointer may cross other names, so another name

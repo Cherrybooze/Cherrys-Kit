@@ -434,6 +434,7 @@ The tests use throwaway game folders and local release folders; none of this has
 | UM42 | Update only Ultimate Mail Mod (its folder from the addon's own ZIP) in a kit whose hub is still 0.4.35. Restart the game. | The mail window and `/umm` open as they should: the addon needs no newer hub. |
 | UM43 | Move `CherrysKit\zBag` out of AddOns for a moment and restart the game. Open a mailbox. | The mail window opens, and `/umm` works. |
 | UM44 | On **Compose**, send 1 gold to a name that doesn't exist. Press the broom, write a mail to an alt with a text and no gold, and send it. | The first fails. The alt gets the second without any gold. |
+| UM45 | On **Mass send** mark a bound item and one that binds when equipped. If you can, do the same with the game in Spanish, French or Polish. | The bound one is red and left out. The other one can be sent. |
 
 ## Busy save files and missed logouts (Global Bank 1.6.10)
 

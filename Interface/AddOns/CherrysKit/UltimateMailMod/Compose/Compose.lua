@@ -68,6 +68,16 @@ function UMMCursorHasItem()
   return GetCursorItemInfo and GetCursorItemInfo() ~= nil;
 end
 
+-- The line the game puts under the name of an item that is bound to its owner, in the game's own words: in every language,
+-- and nothing else that has the word in it. The words in Locales are for a client without that text.
+local function saysBound(text)
+  local own = type(TEXT) == "function" and TEXT("TOOLTIP_SOULBOUND_ALREADY");
+  if (own and own ~= "" and own ~= "TOOLTIP_SOULBOUND_ALREADY") then
+    return text == own;
+  end
+  return string.find(text.." ", UMM_TOOLTIP_BOUND) ~= nil;
+end
+
 UMMMailComposer = {
   
   priv_Recipient          = nil;
@@ -93,19 +103,11 @@ UMMMailComposer = {
     UMMTooltip:SetHyperLink(itemLink);
     UMMTooltip:Hide();
     for i = 1, 40 do
-      local lineLeft = getglobal("UMMTooltipTextLeft"..i);
-      local lineRight = getglobal("UMMTooltipTextRight"..i);
-      if (lineLeft == nil) then
+      local line = getglobal("UMMTooltipTextLeft"..i);
+      if (line == nil) then
         break;
       end
-      local textLeft, textRight = "", "";
-      if (lineLeft:IsVisible()) then
-        textLeft = lineLeft:GetText() or "";
-      end
-      if (lineRight and lineRight:IsVisible()) then
-        textRight = lineRight:GetText() or "";
-      end
-      if (string.find(textLeft.." "..textRight, UMM_TOOLTIP_BOUND)) then
+      if (line:IsVisible() and saysBound(line:GetText() or "")) then
         return true;
       end
     end

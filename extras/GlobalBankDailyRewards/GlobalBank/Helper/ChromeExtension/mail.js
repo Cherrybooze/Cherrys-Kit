@@ -13,6 +13,7 @@ const GBMail = (() => {
   const OLD_SEND_GAP = 120;
   const escapeHtml = text => String(text ?? '').replace(/[&<>"']/g, letter => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[letter]));
   const number = value => Number(value || 0).toLocaleString('en-US');
+  const counted = (count, word) => `${number(count)} ${word}${count === 1 ? '' : 's'}`;
   const lower = text => String(text || '').toLowerCase();
   const serverOf = character => String(character.shownServer ?? character.server ?? '');
   // The same key the rest of the page gives a character: its server and its own name
@@ -265,9 +266,9 @@ const GBMail = (() => {
     const card = (label, value, help, warn) => `<div class="currency-card${warn ? ' is-warn' : ''}"><div class="currency-label">${escapeHtml(label)}</div>`
       + `<div class="currency-value">${escapeHtml(value)}</div><div class="currency-help">${escapeHtml(help)}</div></div>`;
     root.querySelector('#mail-summary').innerHTML = [
-      card('Mail waiting', number(sum.mails), `for ${number(sum.characters)} characters${sum.estimated ? ` · ${number(sum.estimated)} sent since their mailbox was open` : ''}`),
+      card('Mail waiting', number(sum.mails), `for ${counted(sum.characters, 'character')}${sum.estimated ? ` · ${number(sum.estimated)} sent since their mailbox was open` : ''}`),
       card('Gold in mailboxes', gold(sum.gold), sum.estimated ? 'an estimate: it counts mail sent since each mailbox was open' : 'as each mailbox was when last open'),
-      card('Expiring within 48 hours', number(sum.expiring), sum.expiring ? `on ${number(sum.withExpiring)} characters: take it before the game sends it back` : 'nothing soon', sum.expiring > 0),
+      card('Expiring within 48 hours', number(sum.expiring), sum.expiring ? `on ${counted(sum.withExpiring, 'character')}: take it before the game sends it back` : 'nothing soon', sum.expiring > 0),
       card('Sent mail kept', number(sent.length), `the newest ${number(SENT_MAX)} at most · ${number(sum.read)} mailboxes read`),
     ].join('');
     const rows = [];
