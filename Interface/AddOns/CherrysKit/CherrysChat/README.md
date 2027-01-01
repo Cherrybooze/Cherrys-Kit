@@ -1,6 +1,6 @@
 # Cherry's Chat
 
-Version **0.11.6** · Kit release **0.11.121** · [All addons / hub](../README.md)
+Version **0.11.7** · Kit release **0.11.121** · [All addons / hub](../README.md)
 
 **Your normal chat, but you can select and copy it, see emoji as pictures, and talk in encrypted channels. Nothing to set up.**
 
@@ -20,6 +20,10 @@ Cherry's Chat draws the text of every chat window itself, on top of the game's o
 > **Older copy:** this addon has no original to give way to, but if `Interface\AddOns\CherrysChat` from an earlier release is still there, it takes precedence: this version stays off, and the hub says so in chat and in its window. Keep only one of the two, because they get in each other's way. To use this one, close the game and move that folder out of AddOns (`!setup_cherryskit.bat` offers to).
 
 <!-- end of requirements -->
+
+## Updated in 0.11.7
+
+**Timestamps no longer pile up under the chat.** With Cherry's Info's **Show timestamps in chat** on, a column of times could show through under the chat text, and the real lines had no time. Cherry's Info had hooked the chat window first, so the blank lines Cherry's Chat pushes into the game's own window got a time each, and the lines Cherry's Chat draws never reached Cherry's Info. Now every line Cherry's Chat draws gets Cherry's Info's time and filters (hidden XP/TP lines stay hidden), also in the copied text, and the blank lines stay blank. This has simulated-client coverage and still needs an in-game check.
 
 ## Updated in 0.11.6
 

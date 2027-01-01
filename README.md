@@ -26,6 +26,10 @@ Pick the full kit, or install the hub and just the addons you want. Type **`/ck`
 
 **On this page:** [Addon descriptions](#whats-included) · [Downloads and folder layout](#download-and-install) · [Setup choices](#guided-setup-every-prompt) · [Chrome installation and updates](#optional-chrome-extension) · [Update, offload and restore in Chrome](#manage-addons-from-chrome) · [Troubleshooting](#common-questions) · [Recent changes](#whats-new-in-011121)
 
+## Coming in the next release
+
+- **Cherry's Chat 0.11.7 and Cherry's Info 1.0.6**: with **Show timestamps in chat** on, the time shows in front of each chat line instead of as a column of times under the chat text, and Cherry's Info's chat filters apply to the chat Cherry's Chat draws. Simulated-client coverage only so far.
+
 ## What's new in 0.11.121
 
 Every addon in the kit was reviewed for this release: the new things come first, then what was fixed. After updating, click **Reload extension** if you use Global Bank in Chrome, and let the guided setup renew LogNextChar's login screen, or run its `Install login screen.bat`. So far all of this has only run in a simulated client; the checks to do in the game are in [TESTING.md](docs/TESTING.md).
