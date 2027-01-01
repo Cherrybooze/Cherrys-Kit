@@ -71,6 +71,8 @@ class KittyStartupTests(unittest.TestCase):
             local function widget(name)
                 return {name = name,
                     GetName = function(self) return self.name; end,
+                    GetWidth = function() return 36; end,
+                    GetHeight = function() return 36; end,
                     ClearAllAnchors = function(self)
                         if(not widgetsReady) then error(nil); end;
                     end,

@@ -337,13 +337,41 @@ Kitty.CommandConditionFrame.onModePicked = function(row, text)
 	end
 	Kitty.CommandConditionFrame.updateData(row);
 end;
--- The name box sits after the effect-type dropdown, or after true/false
+-- The name box sits after the effect-type dropdown, or after true/false. There it starts further right, so it is
+-- shorter: the limit's box behind it must end before the arrow buttons.
 Kitty.CommandConditionFrame.placeValueEditBox = function(row, afterBoolean)
 	local editBox = getglobal(row:GetName() .. "ConditionValueEditBox");
 	local before = getglobal(row:GetName() .. (afterBoolean and "BooleanDropDownMenu" or "EffectTypeDropDownMenu"));
 	if(editBox and before and editBox.ClearAllAnchors and editBox.SetAnchor) then
 		editBox:ClearAllAnchors();
 		editBox:SetAnchor("LEFT", "RIGHT", before, 5, 0);
+		editBox:SetSize(afterBoolean and 145 or 165, 20);
+	end
+end;
+-- The header is one line in the window. When it is too long, the command list's name ends in "...", and if that is
+-- not enough the command's, so the command's icon stays inside. A label finds its own width when its text changes.
+Kitty.CommandConditionFrame.HEADER = {"CommandListLabel", "CommandListNameLabel", "BuildLabel", "BuildNameLabel",
+	"TargetLabel", "TargetNameLabel", "CommandLabel", "CommandNameLabel"};
+Kitty.CommandConditionFrame.fitHeader = function()
+	local prefix = "KittyCommandConditionFrame_";
+	local names = {getglobal(prefix .. "CommandListNameLabel"), getglobal(prefix .. "CommandNameLabel")};
+	for _, label in ipairs(names) do
+		local text = label:GetText();
+		label:SetText("");
+		label:SetText(text or "");
+	end
+	-- 20 on each side, 5 between the labels, 8 and 28 for the icon
+	local over = 20 + 20 + 5 * (#Kitty.CommandConditionFrame.HEADER - 1) + 8 + 28 - KittyCommandConditionFrame:GetWidth();
+	for _, name in ipairs(Kitty.CommandConditionFrame.HEADER) do
+		over = over + getglobal(prefix .. name):GetWidth();
+	end
+	for _, label in ipairs(names) do
+		local width = label:GetWidth();
+		if(over > 0 and width > 60) then
+			local room = math.max(60, math.floor(width - over));
+			over = over - (width - room);
+			label:SetSize(room, label:GetHeight());
+		end
 	end
 end;
 -- Icon of the command being edited, next to its name in the header
@@ -378,6 +406,7 @@ Kitty.CommandConditionFrame.open = function(commandList, index, callbackFunc)
 	Kitty.CommandConditionFrame.relativeList["KittyCommandConditionFrame_CommandNameLabel"] = conditionList.commandName;
 	Kitty.CommandConditionFrame.showCommandIcon(conditionList);
 	Kitty.settingToComponent(commandList.info, Kitty.CommandConditionFrame.relativeList);
+	Kitty.CommandConditionFrame.fitHeader();
 
 	-- Show rows
 	Kitty.CommandConditionFrame.onRedraw(this, 1, 10);

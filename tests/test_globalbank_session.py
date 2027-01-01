@@ -1061,9 +1061,9 @@ class WindowTest(unittest.TestCase):
             bank.seconds(20)
             self.open()
             bank.run("GlobalBank.server = nil; GlobalBank.ToggleGroups(); GlobalBank.OnServerTab(1)")
-            rows = sorted(row for row in bank.rows if not row.startswith("["))
+            listed = sorted(bank.listed)
             bank.run("GlobalBank.ToggleGroups()")
-            return rows
+            return listed
         bank.logout()
         bank.helper()
         self.assertEqual(list_on_berry(), ["Berry", "Cherry", "Cherry (Muinin)", "Käthe"])
@@ -1071,12 +1071,12 @@ class WindowTest(unittest.TestCase):
         row = bank.rows.index("Cherry") + 1
         bank.click(f"GlobalBankRow{row}", "RBUTTON")
         bank.click("GlobalBankMenuRemove")
-        self.assertIn("Cherry", bank.rows)
+        self.assertIn("Cherry (Aruna)", bank.listed)
         bank.click("GlobalBankMenuRemove")
-        self.assertNotIn("Cherry", bank.rows)
+        self.assertNotIn("Cherry (Aruna)", bank.listed)
         bank.slash("refresh")  # the helper's file still has it
-        self.assertNotIn("Cherry", bank.rows)
-        self.assertIn("Cherry (Muinin)", bank.rows)
+        self.assertNotIn("Cherry (Aruna)", bank.listed)
+        self.assertIn("Cherry (Muinin)", bank.listed)
         bank.slash()
         bank.logout()
         bank.helper()
@@ -1113,7 +1113,7 @@ class WindowTest(unittest.TestCase):
         bank = self.bank
         self.open()
         bank.run("GlobalBank.OnServerTab(1)")  # all servers
-        self.assertIn("Cherry (Muinin)", bank.rows)
+        self.assertEqual(bank.rows[-2:], ["[-] No account - Muinin (1)", "Cherry"])
         bank.run("GlobalBank.SetNote('Cherry', 'here'); GlobalBank.SetNote('Cherry (Muinin)', 'there')")
         bank.slash()
         bank.logout()
@@ -1126,8 +1126,9 @@ class WindowTest(unittest.TestCase):
         # the other one goes, and stays away until it plays again
         self.assertIn("Aruna", bank.g.GlobalBank_Others)
         bank.run("GlobalBank_Others = GlobalBank_Others .. '`' .. string.gsub(GlobalBank_Others, 'Aruna', 'Kadmos')")
+        self.assertIn("Cherry (Aruna)", bank.listed)
         bank.run("GlobalBank.Remove('Cherry (Aruna)')")
-        self.assertNotIn("Cherry (Aruna)", bank.rows)
+        self.assertNotIn("Cherry (Aruna)", bank.listed)
         self.assertNotIn("Aruna", bank.g.GlobalBank_Others)
         self.assertIn("Kadmos", bank.g.GlobalBank_Others)
         bank.run("GlobalBank_Others = nil")
@@ -1149,7 +1150,7 @@ class WindowTest(unittest.TestCase):
         self.open()
         bank.run("GlobalBank.OnServerTab(1)")
         self.assertEqual(len(bank.rows), 6)
-        self.assertIn("Cherry (Muinin)", bank.rows)
+        self.assertEqual([name for name in bank.listed if "Cherry" in name], ["Cherry (Aruna)", "Cherry (Muinin)"])
 
 
 if __name__ == "__main__":

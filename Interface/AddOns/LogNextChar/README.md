@@ -24,9 +24,29 @@ Without the login screen installed, Next and Prev only log you out, and you pick
 
 ## Updated in 1.4.2
 
-Fixed: "Log in if only one character" (and "Log in the first character") worked once per game start: after the first login, or a login stopped by a character that needed a new name, they did nothing until the game was restarted, and turning the toggle off and on didn't help. They now act once each time you come from the account or server screen. Run `Install login screen.bat` again after updating.
+Run `Install login screen.bat` again after updating. Everything here ran in a simulated client only so far; it still needs an in-game check.
 
-*Show the buttons* in `/lnc settings` hides and shows them: its tick box asked the game for something it doesn't have, so a click changed nothing. Simulated-client coverage only so far; it still needs an in-game check.
+In game:
+
+- A press on **Next**, **Prev** or **Logout** that slides off the button before you let go does nothing. It still logged you out before.
+- `/lnc 12` with a number that none of your characters has says so and keeps you in the game. Before, it logged you out first and then had nobody to pick.
+- Buttons you moved stay in view when the game's window or resolution gets another shape.
+- *Show the buttons* in `/lnc settings` hides and shows them: its tick box asked the game for something it doesn't have, so a click changed nothing.
+- Settings you change on the login screen are kept with the addon turned off in the hub, too.
+
+On the login screen:
+
+- "Log in if only one character" (and "Log in the first character") worked once per game start: after the first login, or a login stopped by a character that needed a new name, they did nothing until the game was restarted, and turning the toggle off and on didn't help. They now act once each time you come from the account or server screen.
+- A server that is closed, as on a Thursday during maintenance, did nothing at all when you picked it. Now the login screen says so and joins it for you as soon as it opens. It also says when a server takes no new accounts or has an age limit.
+- After going back to the server list, the same server can be picked again. That did nothing before, and after **Cancel** at the second password the server never asked for it again.
+- An account with its own server in your lists goes there with **Record server** ticked, too. It landed on the last server before.
+- A transferred character whose name is taken on its new server: the login screen says why it didn't accept a new name and asks again, with the name you typed still there.
+- The picture with letters that a server can ask for shows, with a box to type them in. The second password is also filled in when the server asks for it a second time.
+- **OK** works on the question whether to start in the first zone when a character's own zone isn't there, and on the server's question before entering the world. It did nothing before.
+- A message from the server that arrives while one of its questions is open waits until you have answered, and a lost connection no longer leaves an old question standing.
+- A new character's gifts are shown. Names with letters like *ä* or *ł* are cut between two letters and not inside one, and the time until a character is deleted is right above 60 hours.
+- The tooltips of pages and accounts show every list and every character, not just the first ten lines. `account_columns` takes 1 to 5; other numbers could stop the login screen.
+- `Install login screen.bat` says when your Documents folder has letters in its path that the game can't read: the login screen can't remember its toggles then, so set them in `config.lua`.
 
 ## Updated in 1.4.1
 
@@ -79,13 +99,13 @@ Next, Prev and the other switches now close the mailbox and Ultimate Mail Mod's 
 1. Remove any other login addon first. Only one can replace the login screen.
 2. Extract the zip into `Interface\AddOns`. You should end up with `Interface\AddOns\CherrysKit\LogNextChar\LogNextChar.lua`. If you have an older `Interface\AddOns\LogNextChar` folder, delete it.
 3. Close the game and double-click `Interface\AddOns\CherrysKit\LogNextChar\Install login screen.bat`. The game only reads a login screen from `Interface\loginxml`, and a package can only fill `Interface\AddOns`, so this copies it across. If you already have a `loginxml`, a copy of it goes to `Interface\offloaded_addons` first, and only the files that differ change. It leaves nothing running.
-4. Start the game. The login screen shows `(LogNextChar 1.4.0)` next to the client version in the top right corner.
+4. Start the game. The login screen shows `(LogNextChar 1.4.2)` next to the client version in the top right corner.
 
 Run the same file again after updating. It never touches your own accounts, passwords or settings. If you forget, the addon tells you in chat.
 
 ## The buttons
 
-Next sits on top and Prev under it, the same way round as the character list, just below the minimap. They follow the minimap at any UI scale or resolution. Each shows the number of the character it will log in, as the character screen numbers them, big under its name, and hovering it names that character. Both grey out when the account has only one character on that server.
+Prev sits on top and Next under it, counting down like the character list, just below the minimap, with **Logout** at their left. They follow the minimap at any UI scale or resolution. Next and Prev show the number of the character they will log in, as the character screen numbers them, big under their name, and hovering one names that character. Both grey out when the account has only one character on that server.
 
 The buttons are locked until you unlock them: open **Settings** in the hub or type `/lnc settings`, choose **Unlock login next char buttons**, then right-drag (or Shift+drag) them. The same window can hide them or put them back in their default spot.
 
@@ -96,14 +116,15 @@ The buttons are locked until you unlock them: open **Settings** in the hub or ty
 | `/lnc` or `/lnc next` | Next character |
 | `/lpc` or `/lnc prev` | Previous character |
 | `/lnc current` | Log out and back in to the same character |
-| `/lnc 3` | The character with number 3 on the character screen |
+| `/lnc 3` | The character with number 3 on the character screen. A number nobody has keeps you in the game |
+| `/lnc logout` | Log out to the character screen without picking anyone |
 | `/lnc settings` | Open the settings |
 | `/lnc show`, `/lnc hide` | Show or hide the buttons |
 | `/lnc lock`, `/lnc unlock` | Stop or allow moving them |
 | `/lnc reset` | Put them back in their default spot |
 | `/lnc probe` | Show positions and state, and the login screen's steps in the last switch, for a bug report |
 
-Clicking a character, or using the arrow keys, on the character select screen cancels a pending switch. If a switch can't finish within 15 seconds, it gives up and leaves the choice to you.
+Clicking a character, or using the arrow keys, on the character select screen cancels a pending switch. A switch waits up to 2 minutes for the character list. Once the list is in, it has 15 seconds to log in, or it gives up and leaves the choice to you.
 
 For macros, `ChangeChar(slot)` logs in the character in that slot, in the order the characters were created, whatever their numbers.
 
@@ -112,6 +133,7 @@ For macros, `ChangeChar(slot)` logs in the character in that slot, in the order 
 A replacement login screen for Runes of Magic. Original project: Rom Autologin by Pyrrhus. Integration fixes by Cherry.
 
 - Gets past a stuck "obtaining server list", including for Steam and Gameforge launcher logins, which retry on their own.
+- Waits for a server that is closed and joins it as soon as it opens: pick it and leave the message open. It asks for a new server list every 15 seconds.
 - Saved logins and account or character lists with notes for NoCheckVersion accounts.
 - Fills in the secondary password.
 - Cleaner server and character select, usable from the keyboard.
@@ -120,7 +142,7 @@ A replacement login screen for Runes of Magic. Original project: Rom Autologin b
 
 ## Settings
 
-The on/off settings are toggle buttons on the server screen, at its left edge (to the right of the server list with Modern look off). A click applies at once, and the game saves it when you log out or quit. **Use config.lua** forgets the saved toggles and goes back to the file.
+The on/off settings are toggle buttons on the server screen, at its left edge (to the right of the server list with Modern look off). A click applies at once, and the game saves it when you log out or quit. **Use config.lua** forgets the saved toggles and goes back to the file. If you keep the game's `SaveVariables.lua` read-only, the toggles can't be saved: set them in `config.lua`.
 
 | Toggle | Setting | Shipped | What it does |
 | --- | --- | --- | --- |
@@ -145,7 +167,7 @@ These have no toggle and are set in `config.lua`:
 | --- | --- | --- |
 | `channel` | 1 | Channel selected on character select |
 | `server_list_retry_max` | 3 | Automatic retries before it's left to the Retry button |
-| `account_columns` | 5 | Columns of account lists per page |
+| `account_columns` | 5 | Columns of account lists per page, 1 to 5 |
 | `account_page` | 1 | Page shown first |
 
 ## Your accounts, passwords and config.lua

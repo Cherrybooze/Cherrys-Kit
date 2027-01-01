@@ -10,7 +10,7 @@ Cherry's Kit is the base package that every Cherry's Kit addon needs. On its own
 
 **An original addon next to the kit's version.** The kit's version stays off while the original has its own folder in `Interface\AddOns`, but its windows went on running behind the scenes and could throw Lua errors. They are switched off for real now. Keep only one of the two all the same: both still load, and an original that loads after the kit can't find windows of its own that have the same names as the kit's. Chat says so, and what to do for either choice.
 
-**After moving an original out, restart the game.** Reload UI keeps what the original left in memory, so the kit's version waits for a restart, and chat and the row in `/ck` say that instead of leaving you guessing.
+**After moving an original out, restart the game.** Reload UI keeps what the original left in memory, so the kit's version waits for a restart, and chat and the row in `/ck` say that instead of leaving you guessing. While the original is there, the row names it ("AddOns\zBag runs instead"); the longer sentence there before was cut off after a long folder name.
 
 **Fewer mix-ups.** An addon that puts its own function in front of zBag's or TooltipIds' is no longer taken for the original, which switched the kit's zBag or Cherry's Info off. A copy in a folder with another name is called that. With the mail addon on `auto` in `Mailbox.txt`, Ultimate Mail Mod comes back once zMail's folder is gone.
 

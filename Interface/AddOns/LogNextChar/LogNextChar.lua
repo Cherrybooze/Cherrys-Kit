@@ -11,7 +11,7 @@ me.version = "1.4.2"
 me.BASE_PATH = (CherrysKit_Paths and CherrysKit_Paths.LogNextChar) or "Interface/AddOns/LogNextChar/"
 
 -- Saved: LogNextChar_Settings = { show, lock, position = { x, y } }
--- position is a fraction of the screen so it survives resolution and UI scale changes.
+-- position is a fraction of the way the buttons can go inside the screen, so it survives resolution and UI scale changes.
 if SaveVariables then
     SaveVariables("LogNextChar_Settings")
 end
@@ -91,6 +91,16 @@ local function SingleCharacter()
     return type(roster) == "table" and #roster == 1
 end
 
+-- Why a character can't be picked by this number, or nil. Without the login screen's character list any whole number goes.
+local function NoSuchNumber(number)
+    local roster = _G.LOGCHAR_ROSTER
+    local count = type(roster) == "table" and #roster > 0 and #roster or nil
+    if number >= 1 and number % 1 == 0 and number <= (count or number) then
+        return nil
+    end
+    return "There is no character number " .. tostring(number) .. (count and " here: it goes up to " .. count .. "." or ".")
+end
+
 -- Logging out with the mailbox open leaves it unable to open again on the next character, so it's closed
 -- first, the same way as pressing its X. Ultimate Mail Mod's window takes the game's mail window with it.
 local function CloseMailbox()
@@ -119,6 +129,12 @@ local function ArmAndLogout(mode, target)
 
     if (mode == "next" or mode == "prev") and SingleCharacter() then
         Print("Only one character on this account, nothing to switch to.")
+        return
+    end
+
+    local missing = (mode == "index" or mode == "slot") and NoSuchNumber(target)
+    if missing then
+        Print(missing)
         return
     end
 
@@ -284,7 +300,11 @@ function me.Place()
     local pos = me.Get("position")
     bar:ClearAllAnchors()
     if type(pos) == "table" and finite(pos.x) and finite(pos.y) and maxX and maxY then
-        bar:SetAnchor("TOPLEFT", "TOPLEFT", "UIParent", Clamp01(pos.x) * maxX, Clamp01(pos.y) * maxY)
+        -- From the nearest corner, so that they stay in view when the screen gets smaller under them
+        local x, y = Clamp01(pos.x), Clamp01(pos.y)
+        local right, low = x > 0.5, y > 0.5
+        local corner = (low and "BOTTOM" or "TOP") .. (right and "RIGHT" or "LEFT")
+        bar:SetAnchor(corner, corner, "UIParent", (right and x - 1 or x) * maxX, (low and y - 1 or y) * maxY)
     else
         local spot = _G[me.DEFAULT_SPOT.relativeTo] and me.DEFAULT_SPOT or me.FALLBACK_SPOT
         bar:SetAnchor(spot.point, spot.relativePoint, spot.relativeTo, spot.x, spot.y)
@@ -391,6 +411,7 @@ function me.OnLoad(bar)
     bar:RegisterEvent("VARIABLES_LOADED")
     bar:RegisterEvent("LOADING_END")
     bar:RegisterEvent("FORCE_DIALOG_HIDE")
+    bar:RegisterEvent("SCREEN_RESIZE")
     Step("Next button", Paint, LogNextCharBarNext, "next", "Next")
     Step("Prev button", Paint, LogNextCharBarPrev, "prev", "Prev")
     if _G.LogNextCharBarLogout then
@@ -417,6 +438,10 @@ function me.OnEvent(event)
     if event == "FORCE_DIALOG_HIDE" then
         me.ForgetQueued()
         return
+    end
+    -- The window or resolution has another shape now. A new UI scale sends nothing, so the next loading screen sets that right.
+    if (event == "SCREEN_RESIZE" or event == "LOADING_END") and not me.moving then
+        me.Place()
     end
     if event == "LOADING_END" then
         Step("Checking the last switch", me.SayWhySwitchFailed)
@@ -450,26 +475,30 @@ end
 
 function me.OnMouseUp(button)
     local bar = LogNextCharBar
-    local moved = false
     local dragKey = me.dragKey
     me.dragKey = nil
     if me.moving then
         me.moving = nil
         bar:StopMovingOrSizing()
         local x, y = bar:GetPos()
-        moved = math.abs(x - (me.downX or x)) > 2 or math.abs(y - (me.downY or y)) > 2
-        if moved then
+        if math.abs(x - (me.downX or x)) > 2 or math.abs(y - (me.downY or y)) > 2 then
             me.SavePlace()
         end
     end
-    if not moved and not dragKey and button.mode == "logout" then
+    -- The client sends this to the button that was pressed, wherever the mouse is by then: a press that
+    -- slides off the button first is taken back, as on the game's own buttons
+    if dragKey or button.over == false then
+        return
+    end
+    if button.mode == "logout" then
         me.Logout()
-    elseif not moved and not dragKey and not SingleCharacter() then
+    elseif not SingleCharacter() then
         ArmAndLogout(button.mode or (button == LogNextCharBarPrev and "prev" or "next"))
     end
 end
 
 function me.OnEnter(button)
+    button.over = true
     me.UpdateEnabled()
     me.UpdateNumbers()
     if not GameTooltip then
@@ -509,7 +538,10 @@ function me.OnEnter(button)
     GameTooltip:Show()
 end
 
-function me.OnLeave()
+function me.OnLeave(button)
+    if button then
+        button.over = false
+    end
     if GameTooltip then
         GameTooltip:Hide()
     end

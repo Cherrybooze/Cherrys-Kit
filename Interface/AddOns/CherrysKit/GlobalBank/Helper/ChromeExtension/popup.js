@@ -36,7 +36,8 @@ function formatDuration(seconds) {
   if (minutes < 60) return minutes + ' min';
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return hours + ' h ' + (minutes % 60) + ' min';
-  return Math.floor(hours / 24) + ' days ' + (hours % 24) + ' h';
+  const days = Math.floor(hours / 24);
+  return days + (days === 1 ? ' day ' : ' days ') + (hours % 24) + ' h';
 }
 function helperRunText(response) {
   const since = Date.parse(response.since || '');

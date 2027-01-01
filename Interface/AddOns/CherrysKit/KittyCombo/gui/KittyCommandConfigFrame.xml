@@ -283,7 +283,7 @@
 								return list;
 							end;
 
-							local dropDown = Kitty.DropDown(this, 120);
+							local dropDown = Kitty.DropDown(this, 125);
 							dropDown:setListData(
 								function(this, button, value, text, previousValue, previousText)
 									Kitty.CommandConfigFrame.updateData(this:GetParent());

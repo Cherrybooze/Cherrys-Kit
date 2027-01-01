@@ -147,9 +147,10 @@ function me.autoLogin()
   local autoLogin = true
   if type(char) == 'table' then
     char = (char[GetServerName()] or {})[1]
-    char = string.match(char or '', '^([a-zA-Z0-9]+)')
+    char = string.match(char or '', '^([a-zA-Z0-9\128-\255]+)') -- a note may follow the name
     autoLogin = false
-  elseif type(char) ~= 'string' then
+  end
+  if type(char) ~= 'string' then
     return
   end
   for i = 1, charNum do
@@ -213,12 +214,12 @@ function me.characterColumns()
       col[4], align[4], cells[4] = me.GOLD_WIDTH, 1, {left = 2, right = 22, tex = {'TOPRIGHT', -4, 3}}
     end
   elseif me.editing() then
-    col, align, cells = {22, 45, 155}, {0, 0, 2}, {{left = 0, right = 0}}
+    col, align, cells = {22, 45, 155}, {0, 0, 2}, {{left = 0, right = 0}, nil, {right = 2}}
     if me.goldColumn then
       col[4], align[4] = 118, 1
     end
   else
-    return me.goldColumn and {45, 155, 118} or {45, 155}, {0, 2, 1}, nil
+    return me.goldColumn and {45, 155, 118} or {45, 155}, {0, 2, 1}, {nil, {right = 2}} -- room for "Champion 102/100 Warlock"
   end
   if me.editing() then
     local n = #col
@@ -466,7 +467,7 @@ function me.updateCharacterList()
     local stag = me.classes[tostring(sc)]
     local icon = string.format(imgpath[stag and 2 or 1], mtag, stag)
     table.insert(me.charlist, {
-      index = i, pos = pos, name = name, lv = lv, seclv = seclv, mc = mc, sc = sc, zone = zone, destroy = destroyTime, peak = peakLevel, icon = icon,
+      index = i, pos = pos, name = name, lv = lv, seclv = seclv, mc = mc, sc = sc, zone = zone, destroy = destroyTime, peak = tonumber(peakLevel) or 0, icon = icon,
     })
   end
   -- while editing the order, the list shows it
@@ -484,23 +485,31 @@ end
 -- ! ==============================================================
 
 function me.channelsCallback()
-  return me.channels, {}, me.channel
+  return me.channels, {}, math.min(me.channel, #me.channels) -- a server with fewer: EnterWorld takes its last one
 end
 function me.channelsOnClick(frame, double, index)
   me.channel = index
   LoginCharSelectFrame_channels:update()
 end
+-- Counts letters: a name cut in the middle of an umlaut would spoil the whole line
 local function shorten(text, max)
-  if text:len() > max then
-    return text:sub(1, max - 2) .. '...'
+  local letters, cut = 0, nil
+  for pos = 1, #text do
+    local byte = text:byte(pos)
+    if byte < 128 or byte > 191 then -- a letter starts here
+      letters = letters + 1
+      if letters == max - 1 then
+        cut = pos - 1
+      end
+    end
   end
-  return text
+  return letters > max and text:sub(1, cut) .. '...' or text
 end
 
 local function deleteTimer(seconds)
   local sec = seconds % 60
   local min = math.floor(seconds / 60) % 60
-  local hour = math.floor(seconds / 60 / 60) % 60
+  local hour = math.floor(seconds / 60 / 60)
   return string.format('%02d:%02d:%02d', hour, min, sec)
 end
 
@@ -512,7 +521,7 @@ function me.modernRow(data, skin)
   if data.destroy then
     name = string.format('|cff%s%s|r', hex.faint, name)
   end
-  if (tonumber(data.peak) or 0) > 0 then
+  if data.peak > 0 then
     name = string.format('%s |cff%s(%d)|r', name, hex.dim, data.peak)
   end
   local classes = string.format('%s %d', data.mc, data.lv)
@@ -617,9 +626,7 @@ function me.classicRow(data)
     end
     local lines = {firstLine, secondLine, thirdLine}
     for index, text in ipairs(lines) do
-      if text:len()>23 then
-        lines[index] = text:sub(1, 21).."..."
-      end
+      lines[index] = shorten(text, 23)
     end
     local text = string.format('%s\n%s\n%s', unpack(lines))
     local row = {{tex = data.icon}, {text = text, color = color}}

@@ -39,7 +39,7 @@ function P.Run()
     end
   end
   need(CQ_Tracker, "tracker", { "SetAnchor", "ClearAllAnchors", "SetWidth", "SetHeight", "StartMoving", "StopMovingOrSizing", "GetPos" })
-  need(CQ_Row1Title, "text", { "SetText", "SetWidth", "GetHeight", "SetFont", "SetFontSize", "GetFont" })
+  need(CQ_Row1Title, "text", { "SetText", "SetWidth", "GetHeight", "SetFont", "SetFontSize" })
   need(CQ_Row1Bar, "texture", { "SetColor", "SetAlpha" })
   Q.Print("missing widget methods: " .. (#m > 0 and table.concat(m, ", ") or "none"))
   local okMax, max = Q.Call("NpcTrack_GetMax")
@@ -47,11 +47,7 @@ function P.Run()
   Q.Print("tracked quests " .. tostring(okT and tracked) .. ", NPC tracking list size " .. tostring(okMax and max)
     .. ", game tracker " .. tostring(QuestTrackerFrame ~= nil) .. ", pbInfo tracker " .. tostring(pbInfoQuestTracker ~= nil)
     .. ", fonts " .. (type(RWA) == "table" and "rom weakauras" or "game only"))
-  local _, font = false, nil
-  if CQ_Row1Title and has(CQ_Row1Title, "GetFont") then
-    _, font = pcall(CQ_Row1Title.GetFont, CQ_Row1Title)
-  end
-  Q.Print("game font " .. tostring(font) .. ", text height " .. tostring(CQ_Row1Title and has(CQ_Row1Title, "GetHeight") and CQ_Row1Title:GetHeight()))
+  Q.Print("text height " .. tostring(CQ_Row1Title and has(CQ_Row1Title, "GetHeight") and CQ_Row1Title:GetHeight()))
   local last = Q.Npcs.lastTrack
   if last then
     Q.Print("last track: " .. tostring(last.name) .. " [" .. tostring(last.id) .. "] " .. tostring(last.ok))

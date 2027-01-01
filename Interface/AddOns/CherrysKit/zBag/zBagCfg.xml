@@ -32,7 +32,7 @@
 			<Layer level="OVERLAY">
 				<FontString name="$parentTxt2" inherits="GameFontLabelYellow"> <!-- show bank tab -->
 					<Anchors><Anchor point="TOPLEFT">
-					<Offset><AbsDimension x="265" y="35"/></Offset>
+					<Offset><AbsDimension x="245" y="35"/></Offset>
 					</Anchor></Anchors>
 				</FontString>				
 			</Layer>

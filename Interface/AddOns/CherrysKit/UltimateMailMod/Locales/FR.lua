@@ -66,7 +66,7 @@ UMM_INBOX_EMPTY                     	= "ta boite aux lettres est vide.";								
 				
 UMM_INBOX_BUTTON_TAGCHARS           	= "charactères";				--	= "Charaktere";
 UMM_INBOX_BUTTON_TAGFRIENDS         	= "amis";						--	= "Freunde";
-UMM_INBOX_BUTTON_TAGGUILDIES        	= "membres de la gilde";		--	= "Gildenmitglieder";
+UMM_INBOX_BUTTON_TAGGUILDIES        	= "guilde";		--	= "Gildenmitglieder";
 UMM_INBOX_BUTTON_TAGOTHER           	= "autres";						--	= "Andere";
 UMM_INBOX_BUTTON_TAGEMPTY           	= "vide";						--	= "Leer";
 UMM_INBOX_BUTTON_TAKE               	= "sortir";						--	= "Entnehmen";
@@ -254,7 +254,7 @@ UMM_MSI_STATUS                      	= "statut:";														--	= "Status:";
 UMM_MSI_STATUS_SENDING              	= "envoi...";														--	= "Versenden...";
 UMM_MSI_STATUS_QUEUED               	= "en attente...";													--	= "Warteschlange.";
 UMM_MSI_BUTTON_SEND                 	= "envoi";															--	= "Senden";
-UMM_MSI_BUTTON_COD                  	= "paiement à la livraison";										--	= "Nachnahme";
+UMM_MSI_BUTTON_COD                  	= "contre remb.";										--	= "Nachnahme";
 UMM_MSI_BUTTON_CANCEL               	= "annuler";														--	= "Abbrechen";
 UMM_MSI_SEND_STATUS                 	= "envoi %d de %d – veuillez attendre …";							--	= "Versenden %d von %d - Bitte warten...";
 UMM_MSI_SEND_MAILBODY               	= "Salut %s\n\nj'utilise Ultimate Mail Mod pour t'envoyer cet objet.\n\nAmuse-toi bien et bon loot.\n\nCordialement\n%s\n\n%s";		--	= "Hallo %s\n\nIch benutze Ultimate Mail Mod um dir diesen Gegenstand zu schicken.\n\nViel Spass und guten Loot.\n\nFreundliche Grüße\n%s\n\n%s"; -- release 4.0.8.2506

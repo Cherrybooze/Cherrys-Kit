@@ -605,7 +605,7 @@ async function elsewhere(browser, change, stored = browser.stored) {
   await page.type('gf-paste', 'ann, CID;bob\nNobody');
   await page.click('gf-link-pasted');
   assert.equal(page.id('gf-paste').value, 'Nobody');
-  assert.match(page.text('gf-status'), /^3 characters linked\. 1 names aren't saved characters, so they're left in the box\.$/);
+  assert.match(page.text('gf-status'), /^3 characters linked\. 1 name isn't a saved character, so it's left in the box\.$/);
   assert.match(page.text('gf-characters'), /^one@example\.com · Aynara · 3 characters/);
   // Bob went to another server and has logged in there since: the link goes along, and stays when the record is gone
   const at = new Date(browser.now).toISOString();
@@ -624,7 +624,7 @@ async function elsewhere(browser, change, stored = browser.stored) {
     browser.stored.gbTransfers = records;
     page = await browser.open({hash: 'accounts'});
     await unlock(page);
-    assert.match(page.text('gf-characters'), records ? /one@example\.com · Kadmos · 1 characters/ : /one@example\.com · Aynara · 3 characters/);
+    assert.match(page.text('gf-characters'), records ? /one@example\.com · Kadmos · 1 character(?!s)/ : /one@example\.com · Aynara · 3 characters/);
     await page.close();
   }
   folder.bank = everybody;
@@ -632,7 +632,7 @@ async function elsewhere(browser, change, stored = browser.stored) {
     browser.stored.gbTransfers = records;
     page = await browser.open({hash: 'accounts'});
     await unlock(page);
-    assert.match(page.text('gf-characters'), /one@example\.com · Kadmos · 1 characters/);
+    assert.match(page.text('gf-characters'), /one@example\.com · Kadmos · 1 character(?!s)/);
     await page.close();
   }
   page = await browser.open({hash: 'accounts'});
@@ -999,6 +999,68 @@ async function each(cases, before, where, stored = {}) {
   assert.equal(parts(), 7);
   await cameBack(page);
   assert.equal(parts(), 8);
+""")
+
+
+class DetailsTests(PageCase):
+    # One character's details, from the arrow on its row
+    def test_the_details_say_what_is_saved_and_lead_to_its_items(self):
+        self.run_page(r"""
+  const herb = (slot, count = 1) => ({slot, count, id: '200001', name: 'Herb', icon: 'interface/icons/herb'});
+  folder.bank = {made: '2026-12-26 12:00', characters: [
+    character('Ann', 'Aynara', {bag: [herb(1), herb(2, 5)], bank: [herb(1)], gold: 1234567, note: 'Main'}),
+    character('Bob', 'Aynara', {bag: [herb(1)], bagSlots: 0, bank: [herb(4)], bankSlots: 0, note: ''})]};
+  const browser = new Browser({answers}), page = await browser.open({});
+  await page.click(page.document.querySelector('[data-tab="characters"]'));
+  const panel = page.id('character-panel');
+  const open = async name => {
+    await page.click(page.document.querySelector(`[aria-label="Details for ${name}"]`));
+    assert.ok(panel.open);
+    const cells = panel.querySelector('.detail-list').children;
+    return Object.fromEntries(cells.filter(cell => cell.localName === 'dt').map(cell => [cell.textContent, cells[cells.indexOf(cell) + 1].textContent]));
+  };
+  const ann = await open('Ann');
+  assert.equal(page.text('character-panel-title'), 'Ann');
+  assert.equal(panel.querySelector('.detail-metric').childNodes[0].textContent, '1,234,567');
+  assert.deepEqual([ann.Bag, ann.Bank, ann['Last saved'], ann['Login status'], ann['RoM account'], ann.Note],
+    ['2 of 60 slots used', '1 of 40 slots used', '2026-12-26 11:00', 'Current', "Ann's account", 'Main']);
+  panel.close();
+  const bob = await open('Bob');
+  assert.deepEqual([bob.Bag, bob.Bank, bob.Note], ['1 slot used', '1 slot used', undefined], 'a save from before it told how many slots there are');
+  await page.click('Show this character\u2019s items', panel);
+  await browser.tick(20); // the grid is drawn with the next frame
+  assert.ok(!panel.open);
+  assert.equal(page.id('bank-total').shown && page.text('bank-total'), '2 items in these', 'the Bank page, with Bob alone');
+""")
+
+
+class OneOfAKindTests(PageCase):
+    def test_no_page_says_1_characters(self):
+        self.run_page(r"""
+  // One character with one item, one mail that is gone soon, one currency and one macro, on no RoM account a login screen has shown
+  const macro = {slot: 0, name: 'dps', text: '/cast dps', icon: 3, library: 'm1', latest: true};
+  answers['backup-overview'] = message => inParts(JSON.stringify({folder: 'C:\\Backups', gameRunning: false, noMacros: [], libraryError: null,
+    characters: [{name: 'Ann', time: '2026-12-26T11:00:00Z', macros: [macro], newest: null, earlier: null, undo: false}],
+    library: {groups: ['Favourites', 'Raid'], macros: [{id: 'm1', name: 'dps', icon: 3, text: '/cast dps', groups: []}]}}), message);
+  const browser = new Browser({answers});
+  const read = Math.floor(browser.now / 1000) - 60;
+  folder.bank = {made: '2026-12-26 12:00', characters: [character('Ann', 'Aynara', {roster: [], bag: [{slot: 1, count: 1, id: '200001', name: 'Herb', icon: 'interface/icons/herb'}],
+    currencies: [{key: 'account', name: 'Diamonds', amount: 3}, {key: 'honor', name: 'Honor', amount: 2}], mail: {read, inbox: [{from: 'Bob', subject: 'Hi', gold: 5, minutes: 600}], sent: []}})]};
+  const page = await browser.open({});
+  const wrong = [], seen = [];
+  // textContent alone runs one card's last word into the next card's first
+  const apart = node => node.childNodes ? node.childNodes.map(apart).join('\n') : node.textContent;
+  for (const tab of page.document.querySelectorAll('[data-tab]')) {
+    await page.click(tab);
+    const body = page.document.body;
+    for (const text of [body.textContent, apart(body), ...body.querySelectorAll('[title]').map(node => node.getAttribute('title'))]) {
+      for (const hit of text.matchAll(/(?<![\d,.])1 (?:more )?(character|item|stack|mail|account|server|mailbox|macro|slot|day)((?:e?s)?)\b/g)) (hit[2] ? wrong : seen).push(`${tab.getAttribute('data-tab')}: ${hit[0]}`);
+    }
+  }
+  assert.deepEqual([...new Set(wrong)], []);
+  // The pages that count the character, so that the look above is at something
+  for (const tab of ['mail', 'servers', 'currencies', 'accounts']) assert.ok(seen.includes(`${tab}: 1 character`), `${tab}: ${[...new Set(seen)].join(', ')}`);
+  assert.ok(seen.includes('macros: 1 macro'));
 """)
 
 

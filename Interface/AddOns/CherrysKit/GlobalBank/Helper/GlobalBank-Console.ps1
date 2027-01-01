@@ -243,7 +243,7 @@ function Update-GBTitle {
     if (-not $script:GBHasConsole -or -not $script:GBLive) { return }
     $state = if ($script:GBFeed) { $script:GBFeed.state } else { 'watching' }
     $title = $script:GBBaseTitle + ' - '
-    if ($state -eq 'loading') { $title += 'loading' } else { $title += "$($script:Chars.Count) characters, watching" }
+    if ($state -eq 'loading') { $title += 'loading' } else { $title += "$($script:Chars.Count) character$(if ($script:Chars.Count -ne 1) { 's' }), watching" }
     if (-not $script:GBFollow) { $title += ', follow paused' }
     if ($script:GBHeld.Count) { $title += ", $($script:GBHeld.Count) new" }
     if ($title -cne $script:GBTitleShown) {

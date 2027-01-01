@@ -2,7 +2,7 @@
 """Puts each package's requirements at the very front of its CurseForge description.
 
 The requirements, links between addons and original addons live in release-packages.json. This rewrites the
-first lines of every numbered page in docs/curseforge, the same lines in descriptions.md and each addon's README,
+first lines of every numbered page in docs/curseforge and of each addon's README, descriptions.md from those pages,
 the project table in docs/curseforge/README.md, docs/ADDON_MAP.md, and the hub's KitOrigins.lua.
 
     python tools/curseforge_pages.py            rewrite them
@@ -253,7 +253,7 @@ def updated_files() -> dict[Path, str]:
         before, rest = combined.split(marker, 1)
         following = re.search(r"\n---\n", rest)
         end = following.start() if following else len(rest)
-        combined = f"{before}{marker}\n\n{with_block(rest[:end], block).rstrip()}\n{rest[end:]}"
+        combined = f"{before}{marker}\n\n{files[path].strip()}\n{rest[end:]}"
     files[PAGES / "descriptions.md"] = combined
     readme = (PAGES / "README.md").read_text(encoding="utf-8")
     start, end = readme.index(TABLE_START) + len(TABLE_START), readme.index(TABLE_END)

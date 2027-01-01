@@ -16,7 +16,8 @@ class AuctionSearchTests(unittest.TestCase):
           C_LEVEL="Level";NORMAL_FONT_COLOR_CODE="|cffffffff";GREEN_FONT_COLOR_CODE="|cff00ff00";COMMA=","
           AAHLocale={Messages=setmetatable({},{__index=function(t,k)return k end})}
           AAH={Events={},Hook=function()end,Manifest={Root="Interface/AddOns/CherrysKit/AdvancedAuctionHouse"},Data={Recipes={},StatValues={Mage={}}},
-            Tools={ParseLink=function(link)return tonumber(link:match("%d+")),"item" end,GetWhiteValue=function()return 1 end},
+            Tools={ParseLink=function(link)return tonumber(link:match("%d+")),"item" end,GetWhiteValue=function()return 1 end,
+              SetHeader=function(button,text)button:SetText(text)end},
             History={Processing=false,PriceHistoryProcessed=true,ClearQueue=function()end,Queue_Insertitem=function()end,
               Forget=function()end},
             Filters={Prepare=function()end,Done=function()end,CheckFilter=function(item)return item.bidPrice>=(minimumPrice or 0) end}}

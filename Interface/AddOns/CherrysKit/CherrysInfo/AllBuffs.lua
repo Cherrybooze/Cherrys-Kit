@@ -313,6 +313,11 @@ local BORDER = {
   [KIND_HIDDEN] = { 0.45, 0.45, 0.55, 0.9 },
 }
 
+function B.Width()
+  local d = B.SizeDef()
+  return d.perRow * (d.size + B.GAP)
+end
+
 function B.Position()
   local f = CInfoBuffs
   if not f then
@@ -321,8 +326,10 @@ function B.Position()
   local s = S()
   Q.Try(f, "ClearAllAnchors")
   if s.allBuffsX and s.allBuffsY then
-    local us = uiScale()
-    Q.Try(f, "SetAnchor", "TOPLEFT", "TOPLEFT", "UIParent", (tonumber(s.allBuffsX) or 0) / us, (tonumber(s.allBuffsY) or 0) / us)
+    local us, width = uiScale(), B.Width()
+    -- all of it in sight: the first buffs are at its right edge
+    local x = Q.OnScreen(tonumber(s.allBuffsX) or 0, width * us, width * us)
+    Q.Try(f, "SetAnchor", "TOPLEFT", "TOPLEFT", "UIParent", x / us, (tonumber(s.allBuffsY) or 0) / us)
   else
     Q.Try(f, "SetAnchor", "TOPRIGHT", "TOPRIGHT", "UIParent", -230, 12)
   end
@@ -357,7 +364,6 @@ function B.Draw()
   end
   local step = d.size + B.GAP
   local rowH = d.size + B.TIME_H + B.GAP
-  local width = d.perRow * step
   local row, col, lastKind = 0, 0, nil
   local t = now()
   for i = 1, B.POOL do
@@ -386,7 +392,7 @@ function B.Draw()
     end
   end
   local rows = (B.count > 0) and (row + 1) or 1
-  Q.Try(f, "SetWidth", width)
+  Q.Try(f, "SetWidth", B.Width())
   Q.Try(f, "SetHeight", rows * rowH)
   -- the icon under the mouse may show another effect now, or none
   if B.hover then
@@ -436,6 +442,7 @@ function B.Apply()
 end
 
 function B.Restyle()
+  B.Position() -- for its new width
   B.style = B.style + 1
   B.dirty = true
   B.wait = B.READ_DELAY

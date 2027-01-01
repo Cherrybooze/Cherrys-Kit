@@ -1,5 +1,11 @@
-1.4-ck1
+1.4-ck2
 
 zMail is pyrr's project (CurseForge). Cherry's Kit has no connection with it other than
-distributing it, with pyrr's permission. The only change in this copy: src/inbox.lua no longer
-opens mails with gold it cannot take at the gold cap, so they keep their 30 days.
+distributing it, with pyrr's permission. The only changes in this copy:
+
+- src/inbox.lua no longer opens mails with gold it cannot take at the gold cap, so they keep
+  their 30 days.
+- src/inbox.lua: a right click or a drag in the list no longer pays for C.O.D. mails, unless
+  "Auto pay for C.O.D." is on and the price is within its maximum. Alt while dragging pays.
+- src/massSendItems.lua and src/autosend.lua: the gold or C.O.D. price of a mail that failed
+  no longer goes along with the next one.

@@ -1,8 +1,8 @@
-# In-game checks for kit 0.11.115
+# In-game checks
 
 The automated tests run production Lua 5.1 modules and XML handlers with simulated client APIs. They cover the reported logic failures; the native client's drawing, input, sound and event timing still need these checks.
 
-Install the Full ZIP into the game's Interface/AddOns folder, merge CherrysKit, and Reload UI. For individual updates, update the hub too: RWA 0.9.31 requires hub 0.4.14 or later; UMM 7.0.1-ck14 and later require **0.4.34** for the modern mail window (0.4.17 for its History files). Cherry's Info 1.0 requires hub **0.4.27**, and Addon LoadTimes 1.3.0 requires hub **0.4.22**. Cherry's Bar 1.1.7 requires hub **0.4.23**, and Cherry's Loginxml 1.2.2 and LogNextChar 1.2.2 require hub **0.4.25**. The Full ZIP includes hub **0.4.25**.
+Sections marked *not yet released* are for versions that come after kit **0.11.120**: take the addon folders from `main` for them. The other sections can be checked with the published release. Install the files into the game's `Interface/AddOns` folder with the game closed, and start it again. An addon that you update on its own needs the hub version named in its README.
 
 ## Rows for deleted kitties, seconds below 0, the last row (Cherry's KittyCombo 1.7.22, not yet released)
 
@@ -213,7 +213,7 @@ Start the helper again and reload the extension first; the page's sidebar says V
 
 | # | Do this | Expected |
 | --- | --- | --- |
-| HU1 | With the original of a kit addon in its own folder, for example the old `Interface\AddOns\AdvancedAuctionHouse`, start the game and play for a few minutes, with an auction or the bags opened. | Chat says once that the original takes precedence, then once to keep only one of the two and how. The row in `/ck` says which folder takes precedence. No Lua error comes from the kit's copy. |
+| HU1 | With the original of a kit addon in its own folder, for example the old `Interface\AddOns\AdvancedAuctionHouse`, start the game and play for a few minutes, with an auction or the bags opened. | Chat says once that the original takes precedence, then once to keep only one of the two and how. The row in `/ck` says which folder runs instead. No Lua error comes from the kit's copy. |
 | HU2 | Move that folder out of AddOns while the game runs, then Reload UI, twice. | The kit's version stays off both times. Chat says that the original has left its folder but is still in memory, and the row says "restart the game to use it". After a restart the kit's version works. |
 | HU3 | Rename the original's folder, for example to `zBag-old`, and start the game. | Chat says that another copy of zBag, in a folder with another name, takes precedence. |
 | HU4 | With `Mailbox = "auto"` in `CherrysKit\Mailbox.txt` and zMail installed, move the `zmail` folder out and Reload UI. | Ultimate Mail Mod opens at the mailbox. |
@@ -232,6 +232,26 @@ Start the helper again and reload the extension first; the page's sidebar says V
 | ZS5 | Press the mouse on the daily button, move off it and let go. Then right-drag it somewhere else, Reload UI. | Nothing opens. The button stays where you dragged it. |
 | ZS6 | Before the time is known, open `/zshop` and read the lines at the bottom. Then type `/zshop button` twice. | Three lines, none cut off with "...". The tick box follows the command. |
 | ZS7 | On Steam, double-click the daily button. | One page opens. |
+
+## The login screen's servers and questions, and the buttons in game (LogNextChar 1.4.2, not yet released)
+
+Run `Install login screen.bat` and restart the game first. `tests/test_login_flow.py`, `test_loginxml.py` and `test_lognextchar.py` run these in a simulated client whose servers answer as the client's source says. The size of the picture in LN9 is a guess, and every text was measured with the game's own font.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| LN1 | Press the mouse on **Next**, **Prev** and **Logout**, each time moving off the button before you let go. Then click one normally. | Nothing happens. The click logs you out as always. |
+| LN2 | Type `/lnc 99`. | Chat says that there is no character number 99 here and up to where the numbers go. You stay in the game. |
+| LN3 | Unlock the buttons, drag them to the right edge, then to the bottom, and each time change the resolution or pull the game's window into another shape. Reload UI. | They stay in view at that edge straight away, and after the reload too. |
+| LN4 | During a Thursday's maintenance pick a closed server and press **Enter**. Leave the message open until the server is back. Try **Cancel** once before that. | The row is grey. The message names the server and says that you will join it as soon as it opens, and within about 15 seconds of opening you do. Cancel closes the message and leaves you at the list. |
+| LN5 | On the character screen press Esc, then pick the same server again. | Its characters are back at once. |
+| LN6 | Log in on an account whose second password isn't saved, press **Cancel** at that question, and pick the same server again. | It logs in to the server anew and asks again. |
+| LN7 | Tick **Record server** and log in on one server. Back on the account screen, pick an account in your lists that has its own server, another one. | You land on the account's own server, and **Record server** is still ticked. |
+| LN8 | After a transfer, log in a character whose name is taken on the new server, and type a name that somebody has. Then a free one. | The reason is shown, and after **OK** the box is back with the name you typed. The free name is accepted. |
+| LN9 | If a server ever shows a picture with letters, look at it before you type them. | The whole picture shows, not squashed or cut off. Send a screenshot if it isn't so. |
+| LN10 | Create a character where a new one gets gifts. | After the creation a message lists them by name, in plain words. |
+| LN11 | With more than ten accounts or characters in your lists, hover a page's row and an account. | The tooltip lists all of them. |
+| LN12 | Untick **Modern look** and look at a character with two long class names and both levels at 100 or more, such as a Champion/Warlock or Warrior. | Both classes are in one line, and the zone stands under them. |
+| LN13 | Switch LogNextChar off in `/ck`, Reload UI, log out and change a toggle on the server screen. Log in, log out and restart the game. | The toggle is as you left it. |
 
 ## Loading times that blame the right one (Addon LoadTimes 1.3.2, not yet released)
 
@@ -252,6 +272,34 @@ The game draws a text in the font it had when the text was set. The simulated cl
 | FS1 | In `/wa`, change the font and the text size of an aura whose text stays the same, such as a name, and save it. | The aura's text has the new font and size at once. |
 | FS2 | In `/zb`, untick **Numbers on mouseover only**, open the bag and click - and + of **Slot number font size**. Reload UI and open the bag again. | Every number changes with every click. After the reload the numbers have the chosen size from the start. |
 | FS3 | In `/cq`, change the quest tracker's **Font**, its size and **Font outline**. Then take a new quest. | All rows change with the click, and the new quest's row looks like the others. |
+
+## Texts that were cut off (KittyCombo 1.7.22, AuctionHouse 6.2.7, rom weakauras 0.9.35, zBag ck23, Cherry's Info 1.0.5, Mail Mod ck19, Global Bank 1.6.16, hub 0.4.36, not yet released)
+
+`tests/test_window_texts.py` opens every window of each addon on a simulated client, in the languages it has, and finds texts that are cut off, stick out of their button or lie outside the window. The widths come from a font like the game's, and the sizes of the game's own templates are approximate (`tests/stock_templates.xml`), so a text with little room to spare can still be cut in the game. Left as they are: eight German and six Russian effect names in KittyCombo's condition menu, some German and French buttons of Ultimate Mail Mod's classic window, and a Lithuanian button of pbInfo's own window.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| TX1 | Type `/kc`, open a kitty and look at the button for a row's conditions. Click it, and pick *Authoritative Deterrence* for *When I have [buff]* and *perSecond* for a WeakAura state. | The button says **Conditions (2)**, with the right number. Both choices are whole in their closed menu, and nothing in the row lies over its neighbour or the arrow buttons. |
+| TX2 | Open the What's new window of KittyCombo and go through its pages. | The version stands above the title, and no title ends in "...". |
+| TX3 | At the auctioneer, sort by *Time Left* and by *Price*. Pick *Below average price* and *Dex at least* as filters and hover both menus. Start a broad search without Global Bank's helper. | The arrow stands beside the title. The menus say *Below avg.* and *Dex min*, their tooltips the whole name. The message wraps inside the list. |
+| TX4 | Open `/zb`, and the editor of an aura in `/wa` that needs scrolling. | The word *Auto* is inside the window, and the two small buttons beside the editor show an arrow each. |
+| TX5 | Without Global Bank's helper, open `/emi import`. Start the helper, press **Refresh** and import a macro. | The line at the bottom says *No macros yet* and the box above what to do. After the import it says *Imported into macro* and the number. |
+| TX6 | Open a mailbox with Ultimate Mail Mod's classic window and look at the marking buttons of its mass send page. | Every name is inside its button, such as *Rec. Armor*. |
+
+## What you moved, in a game window of another shape (zBag 5.07-ck23, Cherry's Grid 1.1.7, KittyCombo 1.7.22, Cherry's Info 1.0.5, not yet released)
+
+The client's screen is always 768 pixels high and as wide as its window's shape makes it: 1365 in a 16:9 window, 1024 in a 4:3 one. Something from the right side of a wide window has to move in a narrower one. The rule: what would be more than half out of sight goes to the edge, anything else stays as you left it, and the saved place doesn't change. `tests/test_screen_shape.py` runs these addons with their windows' real sizes on a simulated client, drags them with its mouse and changes the shape of the screen.
+
+Put things in place in a wide window first, such as 1920 x 1080. Then pick a resolution like 1024 x 768 or pull the game's window narrower, and at the end make it wide again.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| SH1 | In `/zb` pick *One bag (Cherry's)*. Drag three bags side by side to the right edge, one to the left side, and the money box near the right edge. Change the shape of the window. | In the narrow window the three are still side by side at the right edge and the money box is as far from it as before. The bag on the left hasn't moved. All are back in the wide window. |
+| SH2 | Pick *One bag (classic zBag)* and tick *Use one bank*. Drag the bag to the left edge and the bank to the right edge. Change the shape, Reload UI and open both again. | Both are whole on the screen, also right after the login. In the wide window they are where you left them. |
+| SH3 | Press *Reset bag positions*, open the game's own backpack at the right edge and type `/zb all`. | *All bags* opens left of the backpack when there is no room to its right. |
+| SH4 | Type `/grid test` and drag the frames to the right edge by their tab. Change the shape of the window. | All frames are in sight at the right edge of the narrow window, and at their old place in the wide one. |
+| SH5 | In KittyCombo's options tick *Show the mode button* and *Show current mode*. Move both into the lower right corner with a right-drag and change the shape. Then set a bigger UI scale and log in again. | Both are on the screen each time, and clicking them opens the mode pictures. |
+| SH6 | In `/cinfo` tick *Show all client buffs and debuffs*, *Use saved custom cast bar position* and *Fixed (sticky) tooltip position*. Move the quest list, the buffs (Shift+drag), the cast bar and the tooltip box to the right edge. Change the shape, cast something and hover a monster. | All four are in sight at the right edge, the first buffs too, and back at their places in the wide window. |
 
 ## Show all client buffs and debuffs (Cherry's Info 1.0.4, not yet released)
 
@@ -295,7 +343,7 @@ The game draws a text in the font it had when the text was set. The simulated cl
 | KO7 | Give a buff row **Imaginary cooldown (s)** `20` (a normal row, not override), and hit the dummy for a minute. | The buff fires about every 20 seconds while you keep pressing, and still only when its own cooldown and conditions allow it. |
 | KO8 | Export the kitty and import the code again. If you have a 1.7.19 install, import it there too. | The override row comes back as override with its conditions. KittyCombo 1.7.19 refuses the code and names the unsupported condition `imaginaryCooldown`. |
 
-## Press early on a kitty row (Cherry's KittyCombo 1.7.19, not yet released)
+## Press early on a kitty row (Cherry's KittyCombo 1.7.19)
 
 `tests/test_kitty_press_early.py` runs the kitty engine against a model of the game's cooldown timing, taken from the client and server source: the server lowers whole-second cooldowns on each character's one-second beat and sets them when a spell ends, a request that arrives while a spell is still running is dropped, the client starts its countdown when the cast report arrives, and the client stops sending casts for about a second after five unanswered requests. A damage meter's count from a Warrior/Warden kitty (17 Charged Chops and 16 other skills in 30 seconds with "Skill is ready: Charged Chop 0", 23 and 19 with a `/cast Charged Chop` macro line) fits the model only when Charged Chop starts no global cooldown and the other skills do: they fit in right after each chop, but one landing just after the server's beat pushes that chop back a second. In that model **Press early (s)** 0.75 gets 22 to 30 Charged Chops (30 when pressing about 10 times a second at 100 ms ping, about 25 at 250 ms ping, fewer when pressing slowly), and the other skills still fire 13 to 15 times instead of 14 to 17. Without Press early the row gets 15 to 21, and with only "Skill is ready" removed 17 to 24. With Press early on the attack rows below as well (their "Skill is ready" 0 removed), the other skills fire 15 to 19 times and Charged Chop keeps its count: at up to 100 ms ping and at least 7 presses a second about 30 Charged Chops and 18 or 19 other skills. The real server may differ, so count in game. Use a Warrior/Warden and a training dummy, and a damage meter that counts hits per skill.
 
@@ -386,8 +434,9 @@ The tests use throwaway game folders and local release folders; none of this has
 | UM42 | Update only Ultimate Mail Mod (its folder from the addon's own ZIP) in a kit whose hub is still 0.4.35. Restart the game. | The mail window and `/umm` open as they should: the addon needs no newer hub. |
 | UM43 | Move `CherrysKit\zBag` out of AddOns for a moment and restart the game. Open a mailbox. | The mail window opens, and `/umm` works. |
 | UM44 | On **Compose**, send 1 gold to a name that doesn't exist. Press the broom, write a mail to an alt with a text and no gold, and send it. | The first fails. The alt gets the second without any gold. |
+| UM45 | On **Mass send** mark a bound item and one that binds when equipped. If you can, do the same with the game in Spanish, French or Polish. | The bound one is red and left out. The other one can be sent. |
 
-## Busy save files and missed logouts (Global Bank 1.6.10, not yet released)
+## Busy save files and missed logouts (Global Bank 1.6.10)
 
 Restart the helper first, so it runs the new files.
 
@@ -398,7 +447,7 @@ Restart the helper first, so it runs the new files.
 | BS3 | With the helper running, log in a character, move an item, and log out while the Global Bank page is open on Bank. | The item shows in its new place within a few seconds, as before. |
 | BS4 | Switch with Next from a character that has the same name on another server to one that hasn't, log out, and run `show <second character>` in the helper. | The second character shows its own data. Neither character's other-server entry changes. |
 
-## Cascade the game windows (Global Bank 1.6.9, extension 1.4.0, not yet released)
+## Cascade the game windows (Global Bank 1.6.9, extension 1.4.0)
 
 Needs Python 3. Update the helper files and reload the extension (the page's sidebar says Version 1.4.0). Open the page's **Connection** panel; the options are under **Game windows**.
 
@@ -422,7 +471,7 @@ Needs Python 3. Update the helper files and reload the extension (the page's sid
 | WC15 | Put Chrome over the game windows and press the button in the popup. | The game windows come in front of Chrome, newest in front, and Chrome keeps the keyboard. Clicking Chrome brings it back over them. |
 | WC16 | Turn **Keep game windows on top** on and press the button, then click Chrome. | The game windows stay above Chrome. Turning it off and pressing again lets other programs cover them again. |
 
-## Snapshots after switching characters, automatic helper (Global Bank 1.6.8, extension 1.3.8, not yet released)
+## Snapshots after switching characters, automatic helper (Global Bank 1.6.8, extension 1.3.8)
 
 Reload the extension first; the page's sidebar says Version 1.3.8.
 
@@ -433,7 +482,7 @@ Reload the extension first; the page's sidebar says Version 1.3.8.
 | GS3 | Open the helper with **Start Global Bank helper.bat**, then turn **Run automatically while Chrome is open** on in the popup. | Within about 20 seconds the window says the helper moved to the background and how to get the terminal view back; the popup shows the helper running. |
 | GS4 | With the option on, end the background helper's PowerShell process in Task Manager and wait a minute. | The popup shows the helper running again. |
 
-## Character transfers on the Characters page (Global Bank 1.6.7, extension 1.3.7, not yet released)
+## Character transfers on the Characters page (Global Bank 1.6.7, extension 1.3.7)
 
 Not run on the real site yet: the reader was checked against a copy of the transfer page made from screenshots. Reload the extension first; the page's sidebar says Version 1.3.7.
 
@@ -449,7 +498,7 @@ Not run on the real site yet: the reader was checked against a copy of the trans
 | XF8 | Type `#xfer` in the Characters search. | Only characters with a planned transfer, or one waiting for its login, are listed. |
 | XF9 | Register a transfer for a character Global Bank has no save for (one not logged in since Global Bank was installed). | **Characters** gets a row for it with its name, server and plate; class, level, gold, bag, bank and the other fields stay blank. Its hover card and details say it is known from the transfer page only. After the maintenance it shows on its new server with **Log in to confirm transfer**. |
 
-## Characters by account, Gameforge names and renamed transfers (Global Bank 1.6.15, extension 1.4.5, not yet released)
+## Characters by account, Gameforge names and renamed transfers (Global Bank 1.6.15, extension 1.4.5)
 
 Reload the extension first; the page's sidebar says Version 1.4.5.
 
@@ -466,7 +515,7 @@ Reload the extension first; the page's sidebar says Version 1.4.5.
 | CT9 | For a moved character the page didn't match, right-click it, pick **Pick who it is on …** and choose the new one, or **Another name…** to type it before its first login. | Its row shows the new name with the old one beside it; once that name logs in on the new server, the transfer is Done. **Not renamed to …** in its right-click menu takes it back. |
 | CT10 | Open **Gold overview**. | The heading lists each server's gold, richest first, then **Total:** with all the gold and the full caps. Hovering a server shows its exact gold and how many characters it counts; a hidden server isn't listed. |
 
-## Sent mail grouped by send (Global Bank 1.6.14, extension 1.4.4, not yet released)
+## Sent mail grouped by send (Global Bank 1.6.14, extension 1.4.4)
 
 Reload the extension first; the page's sidebar says Version 1.4.4. Chrome must have run once since Windows started, so the game knows the time.
 
@@ -480,7 +529,7 @@ Reload the extension first; the page's sidebar says Version 1.4.4. Chrome must h
 | SM6 | Untick **Compact**, reload the page. | The flat list is back, one row per mail, and stays after the reload. |
 | SM7 | Send a mail, wait more than 30 seconds, send another. | Two lines. |
 
-## Transfer log page (Global Bank 1.6.12, extension 1.4.2, not yet released)
+## Transfer log page (Global Bank 1.6.12, extension 1.4.2)
 
 Reload the extension first; the page's sidebar says Version 1.4.2.
 
@@ -491,7 +540,7 @@ Reload the extension first; the page's sidebar says Version 1.4.2.
 | TL3 | Cancel a transfer on the site, or log in to confirm a moved one. | It leaves the Transfer log within a few seconds, and the menu count drops; the full log under Characters, Transfers still has it. |
 | TL4 | Under **Characters**, **Transfers**, look at a transfer whose maintenance has passed (due, moved or done). | It shows **Kept** instead of Forget, with a tooltip saying it can no longer be cleared. One that was matched by what it carries has **Not the same…** instead. Planned ones before their maintenance, cancelled ones and ones that didn't move still have Forget. |
 
-## Account names from the site (Global Bank 1.6.11, extension 1.4.1, not yet released)
+## Account names from the site (Global Bank 1.6.11, extension 1.4.1)
 
 Reload the extension first; the page's sidebar says Version 1.4.1.
 
@@ -504,7 +553,7 @@ Reload the extension first; the page's sidebar says Version 1.4.1.
 | SA5 | Right-click one of those characters and pick **Forget the site's account details**. | The RoM account goes back to *Name's account* (or your name for it), and the e-mail address no longer shows. Opening the site's pages again brings them back. |
 | SA6 | Log in on the site with another account and open the transfer page within 30 minutes of SA1. | If its fields show on the page, its characters get its own username and address. If they don't, and a character there is already kept for the first account, nothing is linked. |
 
-## Global Bank Addons page (not yet released)
+## Global Bank Addons page
 
 Not run on Windows yet: the tests check the page in Node and the bridge's offload and restore in PowerShell where it is installed. Use a game folder you can afford to change, with the game closed unless a row says otherwise.
 
@@ -532,16 +581,19 @@ Not run on Windows yet: the tests check the page in Node and the bridge's offloa
 | GS6 | Open the Stats page with high-durability (HD, durability above 100) gear saved, such as Demon of the Minotaurs on an HD item. | Each stat shows its own value (e.g. +393 Intelligence, not +471.6), the same as on an ordinary item or a mana stone, in the row and in the hover tooltip. |
 | AD9 | Unplug the network and press **Check for updates**. | One line says it couldn't read the release; the lists still work. |
 
-## zMail as the mailbox (zMail 1.4-ck1, hub Mailbox.txt, Global Bank mailbox record)
+## zMail as the mailbox (zMail 1.4-ck2, hub Mailbox.txt, Global Bank mailbox record)
 
 Not run in the game yet: the tests use a simulated client.
 
 | # | Do this | Expected |
 | --- | --- | --- |
-| ZM1 | Install zMail-1.4-ck1.zip into `Interface/AddOns` (it creates `zmail`), leave `CherrysKit/Mailbox.txt` on `"auto"` and log in. Open a mailbox. | zMail's window opens, Ultimate Mail Mod's doesn't. `/ck` shows Ultimate Mail Mod off with "zMail is your mailbox (Mailbox.txt)"; `/umm` says so in chat. |
+| ZM1 | Install zMail-1.4-ck2.zip into `Interface/AddOns` (it creates `zmail`), leave `CherrysKit/Mailbox.txt` on `"auto"` and log in. Open a mailbox. | zMail's window opens, Ultimate Mail Mod's doesn't. `/ck` shows Ultimate Mail Mod off with "zMail is your mailbox (Mailbox.txt)"; `/umm` says so in chat. |
 | ZM2 | With gold close to the 999,999,999 cap, have a few mails with gold and one with an item. Select all and take. | The item is taken, each gold mail gives the "can't take" line, and the gold mails stay unread with their days left unchanged (30, not 3). |
 | ZM3 | Set `Mailbox = "UMM"` with `zmail` still installed, Reload UI. Then move `zmail` out of AddOns and Reload UI again. | With both loaded, both react to the mailbox (zMail hides Ultimate Mail Mod's window when it opens; note what you see). That's why the setup moves `zmail` out when you pick Ultimate Mail Mod. After moving it out, only Ultimate Mail Mod runs. |
 | ZM4 | With zMail, open the mailbox, wait 3 seconds, log out, then check Global Bank's `GlobalBank_Char` in `SaveVariables.lua`. | It has a `P~mails~gold~itemMails~days~time` record matching the inbox. No mail was opened by Global Bank. |
+| ZM5 | With zMail and **Auto pay for C.O.D.** not ticked, have a C.O.D. mail and a mail with gold next to each other. Right-click the C.O.D. mail in the list, then hold the right button and drag from it to the other one. Then open the C.O.D. mail with a left click, tick **Accept C.O.D.** and click its item. | The right click pays nothing and says that you must pay the amount. The drag shows the C.O.D. mail in red and takes only the gold of the other. In the opened mail the price is paid and the item comes. |
+| ZM6 | Tick **Auto pay for C.O.D.** with a maximum of 10, then right-click a C.O.D. mail of 10 and one of 11. | The first is paid and taken, the second isn't. |
+| ZM7 | On zMail's send page, send 1,000 gold to a name that doesn't exist. After the error, close and reopen the mailbox and send an item without a C.O.D. price to another character of yours on the mass send page. | The item arrives without gold, and only the postage is gone. |
 
 ## 0.11.115 Guided setup and Cherry's Info
 
@@ -801,7 +853,7 @@ This runs in Chrome, not the game. It has run on real Chrome 155 with a test pro
 | G30 | Tick **Show its terminal window** (on the extension's page or its button) with the automatic helper on. | The helper restarts in a real PowerShell window titled "Cherrys Global Bank Helper". Untick it: the helper restarts without a window. |
 | G31 | While the helper runs, open Task Manager, then the Details tab, and add the **Command line** column. | The helper is a powershell.exe row whose command line names GlobalBank-Update.ps1; a shown terminal window carries the title Cherrys Global Bank Helper. |
 | G32 | With an older or other `Interface\loginxml` in place, run LogNextChar's `Install login screen.bat`, start the game, then run it again. | `Interface\offloaded_addons\loginxml` holds the old folder and the login screen shows LogNextChar. Saved logins still work. The second run says nothing changed and adds no copy. |
-| G33 | Log out of a name on one server, then the same name on another, and restart the helper. Open `/gb`, the page's **Characters** and **Gold overview**, and the character screen on each server. | Two rows, `Name (Server)`, each with its own gold, items and Gold overview tile. Each character screen shows only its own server's gold. |
+| G33 | Log out of a name on one server, then the same name on another, and restart the helper. Open `/gb`, the page's **Characters** and **Gold overview**, and the character screen on each server. | Two rows each time, with their own gold, items and Gold overview tile: on the page as `Name (Server)`, in **All servers** of `/gb` with the name alone under its server's heading, or with **No groups** and the server in front of the note. Each character screen shows only its own server's gold. |
 | G31 | Log out of a character with Arcane Transmutor charges and restart the game. Look at its row on the character screen, and at a character with none. | Under its gold it says `Charges:` and the same number as in game. The other says `Charges: 0`. A character not logged in since currencies were recorded has no such line. |
 | G34 | LogNextChar 1.3.3: press **Prev**, cancel the logout (or step away), then press **Next**. Repeat Next a few times, also right after the game starts. Then cancel a Next and log out by hand from the menu. | Chat says the logout was cancelled and the switch is off. Each Next lands on the character after the one you left and never stays on the character screen. The logout by hand leaves you on the character screen to pick. |
 | G35 | LogNextChar 1.4.0: run `Install login screen.bat` again and start the game. Look at the server screen. | Each server row has a small flag that isn't cut off or squashed, and its number of characters next to a little figure. **Enter** and **Cancel** sit side by side under the list, together as wide as it, with **Record server** under them. Nothing shows as a plain white or green box (a texture that didn't load). |

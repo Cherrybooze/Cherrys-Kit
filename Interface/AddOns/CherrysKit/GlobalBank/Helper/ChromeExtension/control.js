@@ -158,6 +158,7 @@
   }
   // Who is who on every page: the region, the server ticks, and one selection a click on any character changes
   const number = value => Number(value || 0).toLocaleString('en-US');
+  const counted = (count, word) => `${number(count)} ${word}${count === 1 ? '' : 's'}`;
   const escapeHtml = GBRoster.escapeHtml;
   const roster = GBRoster.create(chrome.storage.local);
   const accounts = GBAccounts.create(send, {
@@ -217,7 +218,7 @@
         heading = region;
         parts.push(`<span class="region-name">${escapeHtml(REGION_NAMES[region] || REGION_NAMES[''])}</span>`);
       }
-      const title = server.count ? `${number(server.count)} characters · ${number(server.gold)} gold` + (server.waiting ? ` without ${number(server.waiting)} in transfer` : '') + (server.stale ? ` · ${number(server.stale)} need a login on the current version` : '')
+      const title = server.count ? `${counted(server.count, 'character')} · ${number(server.gold)} gold` + (server.waiting ? ` without ${number(server.waiting)} in transfer` : '') + (server.stale ? ` · ${number(server.stale)} need a login on the current version` : '')
         : 'Nobody saved on this server yet';
       parts.push(`<label class="server-check${server.count ? '' : ' is-empty'}${server.on ? '' : ' is-off'}" title="${escapeHtml(title)}"><input type="checkbox" data-server="${escapeHtml(server.key)}"${server.on ? ' checked' : ''}> ${escapeHtml(server.name)} <span class="hint">${number(server.count)}</span></label>`);
     }
@@ -304,7 +305,7 @@
     const totals = GBBank.totals(here);
     const node = byId('status-data');
     node.textContent = !savedMade ? 'No data saved yet' : `Saved data · ${savedMade}`;
-    node.parentElement.title = `${number(totals.characters)} characters · ${number(totals.items)} items in ${number(totals.stacks)} stacks`
+    node.parentElement.title = `${counted(totals.characters, 'character')} · ${counted(totals.items, 'item')} in ${counted(totals.stacks, 'stack')}`
       + `${here.length < all.length ? `, without ${number(all.length - here.length)} in transfer` : ''}. Saved data doesn't need the helper running.`
       + (usingFolders ? ' Read from your chosen folders.' : '');
   }
@@ -805,8 +806,8 @@
     const details = make('dl', 'detail-list');
     const add = (label, value) => details.append(make('dt', '', label), make('dd', '', value));
     const bag = (character.bag || []).length, held = (character.bank || []).length;
-    add('Bag', character.notSaved ? 'Not recorded' : character.bagSlots ? `${number(bag)} of ${number(character.bagSlots)} slots used` : `${number(bag)} slots used`);
-    add('Bank', !known ? 'Bank not recorded: log in once with it' : character.bankSlots ? `${number(held)} of ${number(character.bankSlots)} slots used` : `${number(held)} slots used`);
+    add('Bag', character.notSaved ? 'Not recorded' : character.bagSlots ? `${number(bag)} of ${number(character.bagSlots)} slots used` : `${counted(bag, 'slot')} used`);
+    add('Bank', !known ? 'Bank not recorded: log in once with it' : character.bankSlots ? `${number(held)} of ${number(character.bankSlots)} slots used` : `${counted(held, 'slot')} used`);
     add('Last saved', character.saved || 'Not recorded');
     add('Login status', character.fromTransfer ? 'Known from the character transfer page only: log in with it once'
       : character.notSaved ? 'Nothing saved yet: log in once' : character.stale ? 'Needs a login on the current version' : 'Current');
@@ -1341,7 +1342,7 @@
         const where = server.builtIn && server.builtIn !== server.region ? ` · the game lists it in ${regionName(server.builtIn)}` : server.added ? ' · added by hand' : '';
         const choices = REGION_IDS.map(other => `<option value="${other}"${other === server.region ? ' selected' : ''}>${escapeHtml(regionName(other))}</option>`).join('');
         const remove = server.added && !server.count ? `<button type="button" data-drop="${escapeHtml(server.name)}">Remove</button>` : '';
-        return `<div class="server-row"><span><b>${escapeHtml(server.name)}</b> <span class="hint">${server.count ? `${number(server.count)} characters` : 'nobody saved yet'}${escapeHtml(where)}</span></span>`
+        return `<div class="server-row"><span><b>${escapeHtml(server.name)}</b> <span class="hint">${server.count ? counted(server.count, 'character') : 'nobody saved yet'}${escapeHtml(where)}</span></span>`
           + `<span class="server-row-tools"><select data-move="${escapeHtml(server.name)}" aria-label="Region of ${escapeHtml(server.name)}">${choices}</select>${remove}</span></div>`;
       }).join('');
       return `<div class="server-region"><h3>${escapeHtml(id ? regionName(id) : 'No region: shown in every region')}</h3>${rows || '<p class="hint">None.</p>'}</div>`;
@@ -1374,7 +1375,7 @@
     for (const server of [...servers.values()].sort((a, b) => Number(!a.key) - Number(!b.key) || b.count - a.count || a.name.localeCompare(b.name))) {
       const open = !!text || unknownOnly || !closedServers.has(server.key);
       const region = server.key ? regionName(GBRoster.regionOf(server.name, roster.view.extra, roster.view.dropped)) : 'shown in every region';
-      parts.push(`<details class="server-box" data-server-box="${escapeHtml(server.key)}"${open ? ' open' : ''}><summary><b>${escapeHtml(server.name)}</b> <span class="hint">${escapeHtml(region)} · ${number(server.count)} characters</span></summary><div class="server-accounts">`);
+      parts.push(`<details class="server-box" data-server-box="${escapeHtml(server.key)}"${open ? ' open' : ''}><summary><b>${escapeHtml(server.name)}</b> <span class="hint">${escapeHtml(region)} · ${counted(server.count, 'character')}</span></summary><div class="server-accounts">`);
       const groups = [...server.groups.entries()].map(([group, members]) => ({group, members, title: group ? roster.romTitle(members[0]) : ''}))
         .sort((a, b) => Number(!a.group) - Number(!b.group) || a.title.localeCompare(b.title));
       for (const {group, members, title} of groups) {
@@ -1486,7 +1487,7 @@
       return slot;
     }));
     byId('depot-status').textContent = depot
-      ? `${depot.items.length.toLocaleString('en-US')} items${depot.server ? ` on ${depot.server}` : ''}, read ${new Date(depot.read).toLocaleString()}.`
+      ? `${counted(depot.items.length, 'item')}${depot.server ? ` on ${depot.server}` : ''}, read ${new Date(depot.read).toLocaleString()}.`
       : 'Nothing read yet.';
   }
   byId('depot-search').addEventListener('input', renderDepot);

@@ -9,7 +9,7 @@ import unittest
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-SHELL = shutil.which("powershell")  # Windows PowerShell: this file is only for Windows
+SHELL = shutil.which("powershell") or shutil.which("pwsh")
 spec = importlib.util.spec_from_file_location("build_release", ROOT / "tools/build_release.py")
 build_release = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(build_release)
@@ -63,7 +63,7 @@ class PackagesTest(unittest.TestCase):
             self.assertIn(b"Pyrrhus", archive.read("CherrysKit/LogNextChar/LICENSE-Loginxml.txt"))
 
 
-@unittest.skipUnless(SHELL, "Windows PowerShell required")
+@unittest.skipUnless(SHELL, "PowerShell required")
 class InstallScreenTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -93,6 +93,7 @@ class InstallScreenTest(unittest.TestCase):
         result = subprocess.run([SHELL, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(script),
                                  "-Documents", str(self.documents)], capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return " ".join(result.stdout.split())
 
     def test_puts_the_login_screen_where_the_game_reads_it(self):
         self.install()
@@ -104,6 +105,22 @@ class InstallScreenTest(unittest.TestCase):
         self.install()
         text = (self.screen / "savedpath.lua").read_text()
         self.assertIn("Runes of Magic/SaveVariables.lua", text.replace("\\", "/"))
+
+    def test_says_when_the_game_cannot_read_that_path(self):
+        # The game opens files by their name in Windows' own code page: a Western one here, without the Polish \u0142
+        script = self.game / "Interface/AddOns/CherrysKit/LogNextChar/setup/Install.ps1"
+        code, default = script.read_bytes(), b"[Text.Encoding]::Default"
+        self.assertEqual(code.count(default), 1)
+        script.write_bytes(code.replace(default, b"[Text.Encoding]::GetEncoding(28591)"))
+        for folder, reads in (("\u00dcber", True), ("Pawe\u0142", False)):
+            with self.subTest(folder):
+                self.documents = Path(self.temp.name) / folder
+                self.documents.mkdir()
+                said = self.install()
+                self.assertEqual("Settings toggles will be read from:" in said, reads, said)
+                self.assertEqual("letters that the game can't read in a path" in said, not reads, said)
+                saved = (self.screen / "savedpath.lua").read_bytes()
+                self.assertEqual(b"/\xdcber/Runes of Magic/SaveVariables.lua" in saved, reads, saved)
 
     def test_keeps_a_players_own_files(self):
         self.install()

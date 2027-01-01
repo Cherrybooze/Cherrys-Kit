@@ -18,10 +18,9 @@ Made for alts. One click, and you are on the next character without touching the
 
 ## Recent changes
 
-- **1.4.2**: *Show the buttons* in `/lnc settings` hides and shows them; the click changed nothing before. **Log in if only one character** and **Log in the first character** work after every account or server change, not just once per game start. Run `Install login screen.bat` again after updating.
+- **1.4.2**: A closed server, as on a maintenance Thursday, says so when you pick it, and the login screen joins it as soon as it opens; before, nothing happened. The same server can be picked again after going back, a transferred character whose name is taken is asked again with the reason, and **Log in if only one character** works after every account or server change. In game, a press that slides off a button no longer logs you out, `/lnc` with a number nobody has keeps you in the game, moved buttons stay in view, and *Show the buttons* in `/lnc settings` works. Run `Install login screen.bat` again after updating.
 - **1.4.1**: Prev on top and Next under it, counting down like the character list, and a **Logout** button at their left for an ordinary logout (also `/lnc logout`).
 - **1.4.0**: The character screen numbers your characters, and Next and Prev show the number they log into, big under their name. **Edit character order** renumbers them with arrows. A modern login screen in the style of rom weakauras and Cherry's Bar, with gold beside a coin on the character screen, tidier character, server and settings panels, and new check boxes. **Modern look** in the settings panel switches back to the game's own look at once.
-- **1.3.4**: `Install login screen.bat` asks Windows for administrator rights and installs in that window, so a protected game folder can't refuse it.
 
 ## Features
 
@@ -30,7 +29,7 @@ Made for alts. One click, and you are on the next character without touching the
 - **Your own order**: **Edit character order** in the login screen's settings puts up and down arrows on the character screen to change the numbers, kept for each server. Next, Prev and `/lnc <number>` follow them.
 - **Hover to see who is next.** The tooltip names the character each button will pick.
 - **Greyed out when there is nobody to switch to**, on accounts with one character.
-- **Safe switching**: the mailbox and Ultimate Mail Mod's window close first. On the character screen, clicking a character or using the arrow keys cancels a switch, and one that can't finish within 15 seconds leaves the choice to you.
+- **Safe switching**: the mailbox and Ultimate Mail Mod's window close first. On the character screen, clicking a character or using the arrow keys cancels a switch, and one that isn't done 15 seconds after the character list came leaves the choice to you.
 - **Move them if you like**: unlock them in the settings window, then right-drag or Shift+drag.
 - **A row in the Cherry's Kit hub** (`/ck`), whose Settings button opens the settings window.
 - For macros, `ChangeChar(slot)` logs in the character in that slot, in the order the characters were created.
@@ -42,6 +41,7 @@ Made for alts. One click, and you are on the next character without touching the
 - `/lnc current`: log out and back in to the same character
 - `/lnc 3`: the character with number 3 on the character screen
 - `/lnc settings`: the settings window
+- `/lnc logout`: log out to the character screen without picking anyone
 - `/lnc show`, `/lnc hide`: show or hide the buttons
 - `/lnc lock`, `/lnc unlock`: stop or allow moving them
 - `/lnc reset`: put them back in their default spot
@@ -50,6 +50,7 @@ Made for alts. One click, and you are on the next character without touching the
 ## The login screen
 
 - **Gets past a stuck "obtaining server list"**, including for Steam and Gameforge launcher logins: the Retry button counts down and asks for the server list again by itself (click it to retry at once).
+- **Waits for a closed server**: pick it during maintenance, leave the message open, and you join as soon as it opens.
 - **Saved logins**, with account or character lists and notes for NoCheckVersion accounts.
 - **Fills in the secondary password.**
 - **A modern look**, or the game's own: flat dark panels, gold beside a coin, lists that fit what is in them and grouped settings. **Modern look** in the settings panel switches between them at once.

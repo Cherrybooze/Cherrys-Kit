@@ -377,6 +377,30 @@ M.paint = function(button, name)
 	end
 end
 
+local function numericCall(fn, ...)
+	if(type(fn) ~= "function") then return nil; end
+	local ok, value = pcall(fn, ...);
+	if(ok and type(value) == "number" and value == value and value > 0 and value < math.huge) then return value; end
+end
+
+-- The screen in UI units, and the UI scale
+local function screenSize()
+	local scale = numericCall(GetUIScale) or 1;
+	local width, height = numericCall(GetScreenWidth), numericCall(GetScreenHeight);
+	width = width and width / scale or numericCall(UIParent and UIParent.GetWidth, UIParent) or 1024;
+	height = height and height / scale or numericCall(UIParent and UIParent.GetHeight, UIParent) or 768;
+	return width, height, scale;
+end
+
+-- A place from a wider game window or a smaller UI scale can be off the screen: something that would be more than half
+-- out of sight goes to the edge. Its saved place stays.
+local function onScreen(at, size, screen)
+	if(at + size / 2 > screen) then
+		return math.max(0, screen - size);
+	end
+	return at;
+end
+
 -- Saved places: x/y for the mode button, tx/ty for the current mode readout
 local PLACES = {
 	-- Leave the default housing/furniture controls clear. Explicit saved
@@ -386,13 +410,15 @@ local PLACES = {
 };
 M.place = function()
 	local mode = M.setting();
+	local width, height = screenSize();
 	for name, spec in pairs(PLACES) do
 		local button = find(name);
 		if(button) then
 			button:ClearAllAnchors();
 			local x, y = tonumber(mode[spec[1]]), tonumber(mode[spec[2]]);
 			if(x and y) then
-				button:SetAnchor("TOPLEFT", "TOPLEFT", "UIParent", x, y);
+				button:SetAnchor("TOPLEFT", "TOPLEFT", "UIParent", onScreen(x, button:GetWidth(), width),
+					onScreen(y, button:GetHeight(), height));
 			elseif(find("MinimapViewFrame")) then
 				-- left of the minimap, a little below its middle
 				button:SetAnchor("RIGHT", "LEFT", "MinimapViewFrame", spec[3], spec[4]);
@@ -494,20 +520,10 @@ M.flyoutList = function()
 	return list;
 end
 
-local function numericCall(fn, ...)
-	if(type(fn) ~= "function") then return nil; end
-	local ok, value = pcall(fn, ...);
-	if(ok and type(value) == "number" and value == value and value > 0 and value < math.huge) then return value; end
-end
-
 -- GetPos is in screen pixels; popup anchors and dimensions are UI units.
 -- Keep the saved button/readout positions independent of popup placement.
 local function fitFlyout(flyout, anchor, count, footer)
-	local scale = numericCall(GetUIScale) or 1;
-	local width = numericCall(GetScreenWidth);
-	local height = numericCall(GetScreenHeight);
-	width = width and width / scale or numericCall(UIParent and UIParent.GetWidth, UIParent) or 1024;
-	height = height and height / scale or numericCall(UIParent and UIParent.GetHeight, UIParent) or 768;
+	local width, height, scale = screenSize();
 	local ok, x, y = try(anchor, "GetPos");
 	x, y = ok and tonumber(x) or 0, ok and tonumber(y) or 0;
 	x, y = (x or 0) / scale, (y or 0) / scale;

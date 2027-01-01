@@ -29,6 +29,13 @@ function pbInfo.Tooltip.Changed()
 	return changed;
 end;
 
+-- Cherry's Kit: the fixed position in pixels, on the screen in a window of any shape, after the interface's scale
+local BOX_WIDTH = 250; -- pbInfoTooltipBorder, which shows the place
+function pbInfo.Tooltip.FixedPlace()
+	local scale, x, y = GetUIScale(), unpack(pbInfoSettings["GameTooltipPosition"]);
+	return scale, CherrysQuests.OnScreen(x, BOX_WIDTH * scale), y;
+end;
+
 -- Cherry's Kit: puts the tooltip at its fixed position, if there is one. The game moves it, so this is done again and again.
 function pbInfo.Tooltip.Stick(mouseExists, level)
 	if (pbInfoSettings["STICKYTOOLTIP"] == true) then
@@ -39,7 +46,7 @@ function pbInfo.Tooltip.Stick(mouseExists, level)
 				GameTooltip:Hide();
 				GameTooltip["cursor"] = nil;
 			end;
-			local scale, x, y = GetUIScale(), unpack(pbInfoSettings["GameTooltipPosition"]);
+			local scale, x, y = pbInfo.Tooltip.FixedPlace();
 			GameTooltip:ClearAllAnchors();
 			GameTooltip:SetAnchor("TOPLEFT", "TOPLEFT", "UIParent", x / scale, y / scale);
 		end;
@@ -399,7 +406,7 @@ function pbInfo.Tooltip.Scripts.OnLoad()
 	else
 		pbInfoTooltipTimer:Show();
 	end;
-	local scale, x, y = GetUIScale(), unpack(pbInfoSettings["GameTooltipPosition"]);
+	local scale, x, y = pbInfo.Tooltip.FixedPlace();
 	pbInfoTooltipBorder:Hide();	
 	pbInfoTooltipBorder:ClearAllAnchors();
 	pbInfoTooltipBorder:SetAnchor("TOPLEFT", "TOPLEFT", "UIParent", x / scale, y / scale);

@@ -13,7 +13,9 @@ local M = UMMModern;
 M.Default("UMM_M_Q_SENDING", "Sending %d of %d to %s ...");
 M.Default("UMM_M_Q_TAKING", "Taking %s gold from %s's mail ...");
 M.Default("UMM_M_Q_DONE", "Done: %d of %d mails sent.");
+M.Default("UMM_M_Q_DONE1", "Done: the mail is sent.");
 M.Default("UMM_M_Q_STOPPED", "Stopped: %d of %d mails sent. What was not sent is still there.");
+M.Default("UMM_M_Q_STOPPED1", "Stopped: the mail was not sent.");
 M.Default("UMM_M_Q_NOGOLD", "Stopped: this character no longer has the gold for the next mail.");
 M.Default("UMM_M_Q_TAKEFAILED", "Stopped: %s gold did not arrive from %s's mail (gold limit, or the mail changed).");
 M.Default("UMM_M_Q_NOTFOUND", "Stopped: %s's mail with %s gold is no longer in the inbox.");
@@ -322,7 +324,7 @@ function Q:Finish(message)
   deleteEmptied(emptied);
   UMMTraceAdd("end", self.sent.." of "..self.mails.." mails, "..self.taken.." taken");
   local done = self.sent == self.mails and not message;
-  local text = message or string.format(done and UMM_M_Q_DONE or UMM_M_Q_STOPPED, self.sent, self.mails);
+  local text = message or UMMCount(self.mails, done and "UMM_M_Q_DONE" or "UMM_M_Q_STOPPED", self.sent, self.mails);
   UMMPrompt((done and "" or "|r|cff"..UMMColor.Yellow)..text);
   UMMBagManager:Invalidate();
   M.Progress(0, 0);

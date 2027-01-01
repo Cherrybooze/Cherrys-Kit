@@ -599,14 +599,14 @@ for _, st in ipairs(AAH.Stats.ORDER) do
 	if not Filters.Registered[com] then
 		Filters.Registered[com] = Filters.StatMin
 		Filters.StatComs[com] = st[1]
-		table.insert(Filters.StatKinds, { com = com, label = st[2] .. " at least", name = st[3],
+		table.insert(Filters.StatKinds, { com = com, label = st[2] .. " at least", short = st[2] .. " min", name = st[3],
 			hint = st[3] .. " at least this much, for example 30", value = true })
 	end
 	local maxCom = "max" .. com
 	if not Filters.Registered[maxCom] then
 		Filters.Registered[maxCom] = Filters.StatMax
 		Filters.StatComs[maxCom] = st[1]
-		table.insert(Filters.StatMaxKinds, { com = maxCom, label = st[2] .. " at most", name = st[3],
+		table.insert(Filters.StatMaxKinds, { com = maxCom, label = st[2] .. " at most", short = st[2] .. " max", name = st[3],
 			hint = st[3] .. " at most this much (items with some), for example 425", value = true })
 	end
 end
@@ -622,7 +622,8 @@ Filters.MENU_MAX = 30 -- RoM dropdowns hold at most 32 entries; the rest go unde
 
 Filters.KEYWORD = { label = "Keyword", hint = "Text in the item tooltip. ! in front = must NOT contain it. A $command works too.", value = true }
 
--- Short labels for the built-in filters, by function (their commands differ per language).
+-- Labels for the built-in filters, by function (their commands differ per language). `short` is what the closed
+-- menu says when it has no room for the whole label (about 60 units).
 Filters.Labels = {
 	[Filters.Zero]        = { label = "No stats" },
 	[Filters.One]         = { label = "1 stat", hint = "Optional: green, yellow or orange (only stats of that colour), !green = none green", value = true },
@@ -631,16 +632,16 @@ Filters.Labels = {
 	[Filters.Four]        = { label = "4 stats", hint = "Optional: green, yellow or orange", value = true },
 	[Filters.Five]        = { label = "5 stats", hint = "Optional: green, yellow or orange", value = true },
 	[Filters.Six]         = { label = "6 stats", hint = "Optional: green, yellow or orange", value = true },
-	[Filters.Green]       = { label = "Green stats", color = { 0.3, 1, 0.3 } },
-	[Filters.Yellow]      = { label = "Yellow stats", color = { 1, 1, 0.2 } },
-	[Filters.Orange]      = { label = "Orange stats", color = { 1, 0.55, 0.1 } },
-	[Filters.Tier]        = { label = "Tier at least", hint = "Lowest tier, for example 6", value = true },
-	[Filters.Plus]        = { label = "Plus at least", hint = "Lowest plus, for example 6", value = true },
-	[Filters.Dura]        = { label = "Durability at least", hint = "Lowest max durability (empty = 101)", value = true },
-	[Filters.EggLevel]    = { label = "Pet egg level", hint = "Lowest pet egg level, for example 30", value = true },
-	[Filters.EggAptitude] = { label = "Pet egg aptitude", hint = "Lowest pet egg aptitude, for example 80", value = true },
-	[Filters.Vendor]      = { label = "Vendor for profit", hint = "Optional: min profit/max minutes left, for example 100/600", value = true },
-	[Filters.Bargain]     = { label = "Below average price", hint = "Optional: % below average/max minutes left, for example 30/600", value = true },
+	[Filters.Green]       = { label = "Green stats", short = "Green", color = { 0.3, 1, 0.3 } },
+	[Filters.Yellow]      = { label = "Yellow stats", short = "Yellow", color = { 1, 1, 0.2 } },
+	[Filters.Orange]      = { label = "Orange stats", short = "Orange", color = { 1, 0.55, 0.1 } },
+	[Filters.Tier]        = { label = "Tier at least", short = "Tier min", hint = "Lowest tier, for example 6", value = true },
+	[Filters.Plus]        = { label = "Plus at least", short = "Plus min", hint = "Lowest plus, for example 6", value = true },
+	[Filters.Dura]        = { label = "Durability at least", short = "Dura min", hint = "Lowest max durability (empty = 101)", value = true },
+	[Filters.EggLevel]    = { label = "Pet egg level", short = "Egg level", hint = "Lowest pet egg level, for example 30", value = true },
+	[Filters.EggAptitude] = { label = "Pet egg aptitude", short = "Egg apt.", hint = "Lowest pet egg aptitude, for example 80", value = true },
+	[Filters.Vendor]      = { label = "Vendor for profit", short = "Vendor", hint = "Optional: min profit/max minutes left, for example 100/600", value = true },
+	[Filters.Bargain]     = { label = "Below average price", short = "Below avg.", hint = "Optional: % below average/max minutes left, for example 30/600", value = true },
 }
 
 -- The kinds from Filters.List (built-ins and filters other addons registered), built on use.
@@ -655,7 +656,7 @@ function Filters.Kinds()
 			local known = Filters.Labels[entry.func]
 			local kind = { com = string.lower(com), func = entry.func }
 			if known then
-				kind.label, kind.hint, kind.value, kind.color = known.label, known.hint, known.value, known.color
+				kind.label, kind.short, kind.hint, kind.value, kind.color = known.label, known.short, known.hint, known.value, known.color
 			else
 				kind.label = "$" .. com
 				kind.hint = entry.desc
@@ -711,7 +712,7 @@ end
 function Filters.SetKind(n, kind, text)
 	kind = kind or Filters.KEYWORD
 	Filters.Kind[n] = kind
-	AAH.Tools.SetDropDown(dropDown(n), nil, kind.label, kind.color or ((kind == Filters.KEYWORD) and { 1, 1, 1 }) or { 1, 0.82, 0 })
+	AAH.Tools.SetDropDown(dropDown(n), nil, kind.short or kind.label, kind.color or ((kind == Filters.KEYWORD) and { 1, 1, 1 }) or { 1, 0.82, 0 })
 	local box = valueBox(n)
 	box:SetText(text or "")
 	if kind.value then
@@ -873,6 +874,7 @@ end
 function Filters.DropDown_OnEnter(this, n)
 	GameTooltip:SetOwner(this, "ANCHOR_BOTTOMLEFT", 0, -50)
 	GameTooltip:SetText(AAHLocale.Messages.BROWSE_FILTER_TOOLTIP_HEADER .. n, 1, 1, 1)
+	GameTooltip:AddLine((Filters.Kind[n] or Filters.KEYWORD).label, 1, 0.82, 0)
 	GameTooltip:AddLine("Pick what to filter by, then type the value in the box next to it.", 0, 0.75, 0.95)
 	if n > 1 then
 		GameTooltip:AddLine(AAHLocale.Messages.BROWSE_FILTER_OR_TOOLTIP_TEXT, 0.7, 0.7, 0.7)

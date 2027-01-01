@@ -319,7 +319,7 @@ const GBBackups = (() => {
       byId('macro-rows').replaceChildren(...list.slice(0, MAX_ROWS).map(libraryRow),
         ...(list.length > MAX_ROWS ? [el('p', {className: 'hint', textContent: `And ${(list.length - MAX_ROWS).toLocaleString('en-US')} more. Narrow your search to see them.`})] : []),
         ...(!list.length ? [el('p', {className: 'hint', textContent: live ? 'No macro matches.' : overview.libraryError ? 'The library can’t be read right now.' : 'No macros yet. Write one with New macro, or log a character out once it has some.'})] : []));
-      say('macro-summary', `${live.toLocaleString('en-US')} macros in the library, from ${overview.characters.length.toLocaleString('en-US')} of your ${people(overview.characters.length + overview.noMacros.length)}. In game, press Import in the macro window (/emi) to use any of them. ${gameNote()}`);
+      say('macro-summary', `${live.toLocaleString('en-US')} ${live === 1 ? 'macro' : 'macros'} in the library, from ${overview.characters.length.toLocaleString('en-US')} of your ${people(overview.characters.length + overview.noMacros.length)}. In game, press Import in the macro window (/emi) to use any of them. ${gameNote()}`);
     }
 
     // One character's macro window, as the game draws it: seven across, eight down.

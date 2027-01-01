@@ -1765,6 +1765,11 @@ function GB.FormatGold(n)
   return text .. out
 end
 
+-- "1 character", "2 characters"
+function GB.Counted(n, noun)
+  return n .. " " .. noun .. (n == 1 and "" or "s")
+end
+
 -- The window (GlobalBankUI.lua) replaces these two.
 function GB.Changed()
 end
@@ -2317,7 +2322,7 @@ function GB.Refresh()
   GB.LoadDatabase()
   GB.helperState = GB.HelperState()
   if GB.helperState == "running" then
-    chat(GB.db.others .. " other characters read" .. (GB.db.away > 0 and (", " .. GB.db.away .. " in transfer left out") or "")
+    chat(GB.Counted(GB.db.others, "other character") .. " read" .. (GB.db.away > 0 and (", " .. GB.db.away .. " in transfer left out") or "")
       .. (GB.db.made and (" (updated " .. GB.db.made .. ")") or "") .. ".")
   else
     GB.WarnHelper(GB.helperState, true)

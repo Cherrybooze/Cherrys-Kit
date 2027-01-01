@@ -302,6 +302,7 @@ function me.sendMail(success)
     me.SetStatus(2, string.format("%d %s -> %s", count, GetReplaceSystemKeyword(name), me.data.lastRecipient))
 
     local subject = count > 1 and string.format(parent.GetLocaString("subject"), count, name) or name
+    SetSendMailMoney(0, 0) -- Cherry's Kit: the game keeps the gold or C.O.D. of a mail that failed and would add it to this one
     SendMail(me.data.lastRecipient, subject , parent.GetLocaString("zmailbrand"))
     return true
 end

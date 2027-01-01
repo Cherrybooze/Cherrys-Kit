@@ -1,0 +1,122 @@
+<Ui xmlns="http://www.runewaker.com/">
+	<!-- Stand-ins for the templates of the game's own interface that the kit's windows are made from, for tests/window_texts.py:
+	     the parts that the addons read or write, with sizes close to those in the game. Not the game's own file. -->
+	<FontString name="GameFontNormal" virtual="true"><FontHeight><AbsValue val="12"/></FontHeight></FontString>
+	<FontString name="GameFontHighlight" virtual="true"><FontHeight><AbsValue val="12"/></FontHeight></FontString>
+	<FontString name="GameFontLabelYellow" virtual="true"><FontHeight><AbsValue val="12"/></FontHeight></FontString>
+	<FontString name="GameFontYellow" virtual="true"><FontHeight><AbsValue val="12"/></FontHeight></FontString>
+	<FontString name="GameEditFont" virtual="true"><FontHeight><AbsValue val="12"/></FontHeight></FontString>
+	<FontString name="NumberFontNormal" virtual="true"><FontHeight><AbsValue val="12"/></FontHeight></FontString>
+	<FontString name="Font_Normal" virtual="true"><FontHeight><AbsValue val="12"/></FontHeight></FontString>
+	<FontString name="GameTooltipFont" virtual="true"><FontHeight><AbsValue val="12"/></FontHeight></FontString>
+	<FontString name="GameTitleFont" virtual="true"><FontHeight><AbsValue val="14"/></FontHeight></FontString>
+	<FontString name="Font_QuestTrack_Text" virtual="true"><FontHeight><AbsValue val="13"/></FontHeight></FontString>
+	<FontString name="GameFontHighlightSmall" virtual="true"><FontHeight><AbsValue val="10"/></FontHeight></FontString>
+	<Frame name="GameTooltipTemplate" virtual="true"><Size><AbsDimension x="100" y="100"/></Size></Frame>
+	<Button name="UIPanelButtonTemplate" virtual="true"><Size><AbsDimension x="80" y="24"/></Size></Button>
+	<Button name="UIPanelCloseButtonTemplate" virtual="true"><Size><AbsDimension x="20" y="20"/></Size></Button>
+	<Button name="UIPanelScrollUpButtonTemplate" virtual="true"><Size><AbsDimension x="16" y="16"/></Size></Button>
+	<Button name="UIPanelScrollDownButtonTemplate" virtual="true"><Size><AbsDimension x="16" y="16"/></Size></Button>
+	<Button name="UIMinusButtonTemplate" virtual="true"><Size><AbsDimension x="20" y="20"/></Size></Button>
+	<Button name="UIPlusButtonTemplate" virtual="true"><Size><AbsDimension x="20" y="20"/></Size></Button>
+	<Button name="MinimapButtonTemplate" virtual="true"><Size><AbsDimension x="32" y="32"/></Size></Button>
+	<Button name="UIPanelTopTabTemplate" virtual="true"><Size><AbsDimension x="100" y="24"/></Size></Button>
+	<Button name="UIPanelBottomTabTemplate" virtual="true"><Size><AbsDimension x="100" y="24"/></Size></Button>
+	<CheckButton name="UIPanelCheckButtonTemplate" virtual="true"><Size><AbsDimension x="20" y="20"/></Size></CheckButton>
+	<CheckButton name="UIPanelRadioButtonTemplate" virtual="true"><Size><AbsDimension x="20" y="20"/></Size></CheckButton>
+	<CheckButton name="CommonOptionsCheckButtonTemplate" virtual="true"><Size><AbsDimension x="20" y="20"/></Size>
+		<Layers><Layer level="ARTWORK">
+			<FontString name="$parentName"><Anchors><Anchor point="LEFT" relativePoint="RIGHT"/></Anchors><FontHeight><AbsValue val="12"/></FontHeight></FontString>
+		</Layer></Layers>
+	</CheckButton>
+	<EditBox name="UIPanelEditBoxTemplate" virtual="true"><Size><AbsDimension x="100" y="20"/></Size></EditBox>
+	<EditBox name="UIMultiEditBoxTemplate" virtual="true"><Size><AbsDimension x="200" y="100"/></Size></EditBox>
+	<Frame name="UIPanelBackdropFrame" virtual="true"><Size><AbsDimension x="100" y="100"/></Size></Frame>
+	<Frame name="CooldownFrameTemplate" virtual="true"><Size><AbsDimension x="32" y="32"/></Size></Frame>
+	<Button name="ItemButtonTemplate" virtual="true"><Size><AbsDimension x="32" y="32"/></Size>
+		<Layers><Layer level="ARTWORK">
+			<Texture name="$parentIcon"><Size><AbsDimension x="32" y="32"/></Size><Anchors><Anchor point="TOPLEFT"/></Anchors></Texture>
+			<FontString name="$parentCount"><Size><AbsDimension x="30" y="12"/></Size><Anchors><Anchor point="BOTTOMRIGHT"/></Anchors><FontHeight><AbsValue val="12"/></FontHeight></FontString>
+		</Layer></Layers>
+	</Button>
+	<Button name="HouseServantEquipItemButtonTemplate" virtual="true"><Size><AbsDimension x="32" y="32"/></Size>
+		<Layers><Layer level="ARTWORK">
+			<Texture name="$parentIcon"><Size><AbsDimension x="32" y="32"/></Size><Anchors><Anchor point="TOPLEFT"/></Anchors></Texture>
+			<FontString name="$parentCount"><Size><AbsDimension x="30" y="12"/></Size><Anchors><Anchor point="BOTTOMRIGHT"/></Anchors><FontHeight><AbsValue val="12"/></FontHeight></FontString>
+		</Layer></Layers>
+	</Button>
+	<CheckButton name="ActionButtonTemplate" virtual="true"><Size><AbsDimension x="32" y="32"/></Size>
+		<Layers><Layer level="ARTWORK">
+			<Texture name="$parentIcon"><Size><AbsDimension x="32" y="32"/></Size><Anchors><Anchor point="TOPLEFT"/></Anchors></Texture>
+			<FontString name="$parentCount"><Size><AbsDimension x="30" y="12"/></Size><Anchors><Anchor point="BOTTOMRIGHT"/></Anchors><FontHeight><AbsValue val="12"/></FontHeight></FontString>
+			<FontString name="$parentHotKey"><Size><AbsDimension x="30" y="12"/></Size><Anchors><Anchor point="TOPRIGHT"/></Anchors><FontHeight><AbsValue val="12"/></FontHeight></FontString>
+		</Layer></Layers>
+	</CheckButton>
+	<Frame name="UIDropDownMenuTemplate" virtual="true"><Size><AbsDimension x="165" y="26"/></Size>
+		<Layers><Layer level="ARTWORK">
+			<FontString name="$parentText"><Size><AbsDimension x="90" y="12"/></Size><Anchors><Anchor point="RIGHT"><Offset><AbsDimension x="-32" y="0"/></Offset></Anchor></Anchors><FontHeight><AbsValue val="12"/></FontHeight></FontString>
+		</Layer></Layers>
+		<Frames>
+			<Button name="$parentButton"><Size><AbsDimension x="24" y="24"/></Size><Anchors><Anchor point="RIGHT"/></Anchors></Button>
+		</Frames>
+	</Frame>
+	<Frame name="UICommonFrameTemplate" virtual="true"><Size><AbsDimension x="400" y="400"/></Size>
+		<Layers><Layer level="ARTWORK">
+			<FontString name="$parentTitle"><Size><AbsDimension x="200" y="20"/></Size><Anchors><Anchor point="TOP"/></Anchors><FontHeight><AbsValue val="12"/></FontHeight></FontString>
+			<Texture name="$parentTitleTex"><Size><AbsDimension x="10" y="10"/></Size><Anchors><Anchor point="TOPLEFT"/></Anchors></Texture>
+		</Layer></Layers>
+		<Frames>
+			<Button name="$parentClose"><Size><AbsDimension x="20" y="20"/></Size><Anchors><Anchor point="TOPRIGHT"/></Anchors></Button>
+		</Frames>
+	</Frame>
+	<Frame name="UIPanelFrameTemplate" virtual="true"><Size><AbsDimension x="400" y="400"/></Size>
+		<Layers><Layer level="ARTWORK">
+			<FontString name="$parentTitleText"><Size><AbsDimension x="200" y="20"/></Size><Anchors><Anchor point="TOP"/></Anchors><FontHeight><AbsValue val="12"/></FontHeight></FontString>
+		</Layer></Layers>
+		<Frames>
+			<Button name="$parentCloseButton"><Size><AbsDimension x="20" y="20"/></Size><Anchors><Anchor point="TOPRIGHT"/></Anchors></Button>
+		</Frames>
+	</Frame>
+	<Frame name="UIPanelTitleFrameTemplate" virtual="true"><Size><AbsDimension x="200" y="20"/></Size>
+		<Layers><Layer level="ARTWORK">
+			<FontString name="$parentText"><Size><AbsDimension x="200" y="20"/></Size><Anchors><Anchor point="CENTER"/></Anchors><FontHeight><AbsValue val="12"/></FontHeight></FontString>
+		</Layer></Layers>
+	</Frame>
+	<Slider name="UIPanelScrollBarTemplate" virtual="true"><Size><AbsDimension x="16" y="100"/></Size>
+		<Frames>
+			<Button name="$parentScrollUpButton"><Size><AbsDimension x="16" y="16"/></Size><Anchors><Anchor point="TOP"/></Anchors></Button>
+			<Button name="$parentScrollDownButton"><Size><AbsDimension x="16" y="16"/></Size><Anchors><Anchor point="BOTTOM"/></Anchors></Button>
+		</Frames>
+	</Slider>
+	<Slider name="UIPanelScrollBarHaveBackdropTemplate" virtual="true"><Size><AbsDimension x="16" y="100"/></Size>
+		<Frames>
+			<Button name="$parentScrollUpButton"><Size><AbsDimension x="16" y="16"/></Size><Anchors><Anchor point="TOP"/></Anchors></Button>
+			<Button name="$parentScrollDownButton"><Size><AbsDimension x="16" y="16"/></Size><Anchors><Anchor point="BOTTOM"/></Anchors></Button>
+		</Frames>
+	</Slider>
+	<Slider name="GCF_SliderTemp" virtual="true"><Size><AbsDimension x="150" y="16"/></Size>
+		<Layers><Layer level="ARTWORK">
+			<FontString name="$parentTitle"><Size><AbsDimension x="150" y="12"/></Size><Anchors><Anchor point="TOP"><Offset><AbsDimension x="0" y="-12"/></Offset></Anchor></Anchors><FontHeight><AbsValue val="12"/></FontHeight></FontString>
+			<FontString name="$parentText"><Size><AbsDimension x="150" y="12"/></Size><Anchors><Anchor point="BOTTOM"><Offset><AbsDimension x="0" y="12"/></Offset></Anchor></Anchors><FontHeight><AbsValue val="12"/></FontHeight></FontString>
+		</Layer></Layers>
+	</Slider>
+	<Frame name="MoneyFrameTemplate" virtual="true"><Size><AbsDimension x="150" y="20"/></Size>
+		<Frames>
+			<Button name="$parentGold"><Size><AbsDimension x="100" y="16"/></Size><Anchors><Anchor point="LEFT"/></Anchors></Button>
+			<Button name="$parentAccount"><Size><AbsDimension x="60" y="16"/></Size><Anchors><Anchor point="RIGHT"/></Anchors></Button>
+		</Frames>
+	</Frame>
+	<Frame name="MoneyEditBoxTemplate" virtual="true"><Size><AbsDimension x="150" y="20"/></Size>
+		<Frames>
+			<EditBox name="$parentGold"><Size><AbsDimension x="100" y="16"/></Size><Anchors><Anchor point="LEFT"/></Anchors></EditBox>
+		</Frames>
+	</Frame>
+	<Frame name="MoneyModeFrameTemplate" virtual="true"><Size><AbsDimension x="100" y="20"/></Size>
+		<Frames>
+			<Button name="$parentButton1"><Size><AbsDimension x="20" y="20"/></Size><Anchors><Anchor point="LEFT"/></Anchors></Button>
+			<Button name="$parentButton2"><Size><AbsDimension x="20" y="20"/></Size><Anchors><Anchor point="LEFT"/></Anchors></Button>
+			<Button name="$parentButton3"><Size><AbsDimension x="20" y="20"/></Size><Anchors><Anchor point="LEFT"/></Anchors></Button>
+			<Button name="$parentButton4"><Size><AbsDimension x="20" y="20"/></Size><Anchors><Anchor point="LEFT"/></Anchors></Button>
+		</Frames>
+	</Frame>
+</Ui>

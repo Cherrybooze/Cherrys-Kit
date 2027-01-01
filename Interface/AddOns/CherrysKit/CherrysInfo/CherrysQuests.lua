@@ -388,7 +388,18 @@ end
 -- Events
 ---------------------------------------------------------------------------
 
-Q.EVENTS = { "VARIABLES_LOADED", "LOADING_END", "RESET_QUESTTRACK", "RESET_QUESTBOOK", "ADDNEW_QUESTBOOK",
+-- The x in pixels to show something `width` pixels wide at. The screen is always 768 pixels high and as wide as the game
+-- window's shape makes it, so a place from a wide window can be beyond the edge of a narrower one: with less than `need`
+-- (half the width by default) in sight it goes to the edge. The saved place stays.
+function Q.OnScreen(x, width, need)
+  local screen = type(GetScreenWidth) == "function" and tonumber(GetScreenWidth()) or 1024
+  if x + (need or width / 2) > screen then
+    return math.max(0, screen - width)
+  end
+  return x
+end
+
+Q.EVENTS = { "VARIABLES_LOADED", "LOADING_END", "SCREEN_RESIZE", "RESET_QUESTTRACK", "RESET_QUESTBOOK", "ADDNEW_QUESTBOOK",
   "QUEST_COMPLETE", "PLAYER_LEVEL_UP" }
 
 Q.elapsed, Q.pollElapsed = 0, 0
@@ -405,6 +416,13 @@ function Q.OnEvent(event)
     return
   end
   if not Q.IsOn() or not Q.ready then
+    return
+  end
+  if event == "SCREEN_RESIZE" then
+    Q.Tracker.Position()
+    if Q.AllBuffs then
+      Q.AllBuffs.Position()
+    end
     return
   end
   if event == "RESET_QUESTBOOK" or event == "ADDNEW_QUESTBOOK" or event == "QUEST_COMPLETE" then

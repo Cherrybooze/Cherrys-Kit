@@ -34,6 +34,8 @@ rom weakauras brings the idea of WoW's WeakAuras to Runes of Magic: build "auras
 - The name filter of a *last cast* check works in the preview as you type it, not only after a save.
 - An aura without a colour of its own is no longer coloured again on every frame.
 - A new font or text size shows at once, also on a text that stays the same, such as a name.
+- The two small buttons that scroll the editor show their arrows, and the card of *High durability repair* on the **Choose a template** page shows its whole text.
+- A long aura name is no longer cut in the middle of a letter such as *ä* or *é*, which left a broken character at its end.
 - The icon picker's **Game icons** start with the game's first one; until now that one was missing and the last square showed the default icon. Cherry's Info's icon lists leave memory when you close the picker.
 
 ## Updated in 0.9.34

@@ -315,6 +315,12 @@ function me.OnShow()
     me.NewMail = false
 end
 
+-- Cherry's Kit: a C.O.D. mail is paid without asking only up to the maximum of "Auto pay for C.O.D.", and never while
+-- that is off. Before, its price was only looked at while it was on, so a right click in the list paid any price.
+function me.codRefused(data)
+    local conf = parent.getInboxConfig()
+    return data.cod and data.money > (conf.enableTakeCOD and conf.autoTakeCODMax or 0)
+end
 function me.checkSelect( typ, index, noCOD )
     local data = me.data[index]
     local max = noCOD and 0 or (parent.getInboxConfig().enableTakeCOD and (parent.getInboxConfig().autoTakeCODMax or 0)) or 0
@@ -605,7 +611,7 @@ function me.ListUpdate(reset)
                     frame:SetBackdropTileColor(0,1,1)
                 end
             elseif data.temporarySelected then
-                if data.cod and data.money > (parent.getInboxConfig().autoTakeCODMax or 0) and parent.getInboxConfig().enableTakeCOD then
+                if me.codRefused(data) then
                     frame:SetBackdropTileColor(1,0.4,0.4)
                 else
                     frame:SetBackdropTileColor(1,0.5,1)
@@ -862,7 +868,8 @@ function me.ListOnClick(this, key)
     local id = this:GetID()
     local data = me.data[id]
     if key == "RBUTTON" then
-        if data.cod and data.money > (parent.getInboxConfig().autoTakeCODMax or 0) and parent.getInboxConfig().enableTakeCOD then
+        if me.codRefused(data) then
+            SendWarningMsg(parent.GetLocaString("acceptcod"))
             return
         end
         data.selected = true
@@ -903,7 +910,7 @@ function me.ListOnMouseUp(this, key)
     for i, v in pairs(me.data) do
         if v.temporarySelected then
             v.temporarySelected = false
-            if not (v.cod and v.money >= (parent.getInboxConfig().autoTakeCODMax or 0) and parent.getInboxConfig().enableTakeCOD) or alt then
+            if not me.codRefused(v) or alt then
                 v.selected = true
             end
         elseif not shift then

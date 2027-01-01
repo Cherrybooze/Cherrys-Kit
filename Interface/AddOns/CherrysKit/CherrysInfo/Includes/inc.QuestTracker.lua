@@ -297,6 +297,7 @@ function pbInfo.QuestTracker.Scripts.OnLoad(this)
 		this:Hide();
 	else
 		local scale, x, y = GetUIScale(), unpack(pbInfoSettings["QuestTrackerPosition"]);
+		x = CherrysQuests.OnScreen(x, pbInfoQuestTracker:GetWidth() * scale);
 		
 		this:ClearAllAnchors();
 		this:SetAnchor("TOPLEFT", "TOPLEFT", "UIParent", x / scale, y / scale);

@@ -219,6 +219,7 @@ class AllBuffsTests(unittest.TestCase):
         self.frames(0.2)
         self.assertEqual(self.eval("CInfoBuff1.w"), 24)
         self.assertEqual(self.eval("CInfoBuff17.anchor[5]"), 24 + 12 + 4)
+        self.assertEqual(self.eval("CInfoBuffs.w"), 16 * (24 + 4))
         self.lua.execute('CherrysQuests.Command("buffs")')
         text = " ".join(str(m) for m in self.lua.globals().messages.values())
         self.assertIn("holds 42 effects on you: 31 buffs, 10 debuffs and 1 hidden", text)

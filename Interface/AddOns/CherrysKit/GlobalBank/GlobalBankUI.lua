@@ -483,7 +483,11 @@ local function drawList()
       local group, note = _G[rowName .. "Group"], _G[rowName .. "Note"]
       if type(entry) == "table" then
         local fold = GB.search ~= "" and "" or (GB.collapsed[entry.id] and "[+] " or "[-] ")
-        local label = fold .. entry.label .. (allServers and (" - " .. entry.server) or "") .. " (" .. entry.n .. ")"
+        local label = entry.label
+        if allServers then -- no room for both words and the server's name
+          label = string.gsub(label, "'s account$", "") .. " - " .. entry.server
+        end
+        label = fold .. label .. " (" .. entry.n .. ")"
         if group then
           group:SetText(GOLD .. label .. "|r")
         end
@@ -498,11 +502,12 @@ local function drawList()
         setShown(_G[rowName .. "Back"], false)
       elseif entry then
         local c = GB.chars[entry]
-        local shownName = allServers and entry or c.name
+        -- Of two with one name, the heading says the server, and without headings the note's place does
+        local server = allServers and not grouped and entry ~= c.name and GREY .. "(" .. GB.ServerOf(c) .. ")|r " or ""
         if group then
           group:SetText("")
         end
-        _G[rowName .. "Name"]:SetText((grouped and "  " or "") .. (c.live and GREEN or "") .. shownName)
+        _G[rowName .. "Name"]:SetText((grouped and "  " or "") .. (c.live and GREEN or "") .. c.name)
         _G[rowName .. "Level"]:SetText((c.lvl or 0) > 0 and tostring(c.lvl) or "")
         _G[rowName .. "Gold"]:SetText(GB.FormatGold(c.money))
         if GB.search ~= "" and (GB.found[entry] or 0) > 0 then
@@ -511,7 +516,7 @@ local function drawList()
           _G[rowName .. "Items"]:SetText(GB.Filled(c) .. (GB.Count(c, "bank") and "" or "*"))
         end
         if note then
-          note:SetText(GB.Note(entry))
+          note:SetText(server .. GB.Note(entry))
         end
         setShown(_G[rowName .. "Head"], false)
         setShown(_G[rowName .. "Back"], entry == GB.selected)
@@ -590,7 +595,7 @@ local function drawDetail()
   elseif searching then
     text = GB.cellMatches .. " matching " .. (GB.cellMatches == 1 and "stack" or "stacks") .. " here, lit up"
   elseif GB.tab == "bank" then
-    text = filledBank .. " filled bank slots"
+    text = GB.Counted(filledBank, "filled bank slot")
   else
     text = filledBag .. " filled of " .. (c.bagMax > 0 and c.bagMax or "?") .. " bag slots"
   end
@@ -608,9 +613,9 @@ local function drawStatus()
       status = status .. GOLD .. ", " .. (all.found - here.found) .. " more on other servers|r"
     end
   else
-    status = where .. ": " .. here.n .. " characters, " .. GB.FormatGold(here.gold) .. " gold"
+    status = where .. ": " .. GB.Counted(here.n, "character") .. ", " .. GB.FormatGold(here.gold) .. " gold"
     if here ~= all then
-      status = status .. GREY .. "   (all servers: " .. all.n .. " characters, " .. GB.FormatGold(all.gold) .. " gold)|r"
+      status = status .. GREY .. "   (all servers: " .. GB.Counted(all.n, "character") .. ", " .. GB.FormatGold(all.gold) .. " gold)|r"
     end
   end
   if GB.db.away > 0 then
@@ -768,7 +773,7 @@ function GB.ShowServerTip(owner, i)
   GB.TipsOnTop()
   GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM", 0, 0)
   GameTooltip:SetText(server == "" and "All servers" or server, 1, 1, 1)
-  GameTooltip:AddLine(info.n .. " characters, " .. GB.FormatGold(info.gold) .. " gold", 1, 0.82, 0)
+  GameTooltip:AddLine(GB.Counted(info.n, "character") .. ", " .. GB.FormatGold(info.gold) .. " gold", 1, 0.82, 0)
   if GB.search ~= "" then
     GameTooltip:AddLine(info.found .. " match \"" .. GB.search .. "\"", 0.4, 1, 0.4)
   end

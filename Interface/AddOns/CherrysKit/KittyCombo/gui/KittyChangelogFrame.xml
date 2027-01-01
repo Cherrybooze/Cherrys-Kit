@@ -17,6 +17,11 @@
 						<Anchor point="BOTTOMRIGHT" />
 					</Anchors>
 				</Texture>
+				<!-- Version -->
+				<FontString name="KittyChangelogFrame_VersionLabel" inherits="GameTitleFont" justifyH="LEFT" text="VersionLabel">
+					<Size><AbsDimension x="400" y="14" /></Size>
+					<FontHeight><AbsValue val="14" /></FontHeight>
+				</FontString>
 				<!-- Title -->
 				<FontString name="KittyChangelogFrame_TitleLabel" inherits="GameFontNormal" justifyH="LEFT" text="Changelog">
 					<Size><AbsDimension x="520" y="30" /></Size>

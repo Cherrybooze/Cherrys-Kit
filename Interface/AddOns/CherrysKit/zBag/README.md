@@ -36,13 +36,17 @@ zBag 5.07 by adisadicul, updated for Cherry's Kit.
 
 **Text sizes show at once.** Slot numbers follow a new font size with the click, and so do stack counts and the letters on the buttons when you resize the window. They used to be drawn one step behind, and after each login the slot numbers had the wrong size until something changed them.
 
+**Bags stay on the screen in a game window of another shape.** The game's screen is as wide as its window's shape makes it. In a narrower window than before, such as 4:3 after 16:9, bags that you had moved, the money box, *All bags* and the one-bag window could be out of sight. What was in the right half keeps its distance to the right edge now, so bags side by side stay side by side, and whatever would still be more than half out of sight goes to the edge, straight after you resize the game too. In the wide window everything is back in its place. *All bags* first opens left of the backpack where there is no room to its right.
+
+**Nothing sticks out of the settings.** The word *Auto* behind the bank's pages in `/zb` ran over the edge of the window, and in the quick sell settings the German and Polish names of the *Always/Never Sell Config* button were longer than the button.
+
 **The searches find *Ä*, *Ö*, *Ü* and *É*.** Typed in small letters, as in *öl*, a name that starts with one of these wasn't found, in the bags or in the bank.
 
 **`/zb` opens the settings**, as this page says; it did nothing before. All three settings windows show the version.
 
 **Polish, Russian and Traditional Chinese.** The Polish and Chinese texts didn't load at all because of misplaced quotation marks, and the Russian ones missed two stat lines of the game's tooltips. All eight languages load with all their texts.
 
-All of this ran only in a simulated client so far. The in-game checks are SD3 to SD5 and Z8 to Z19 in [TESTING.md](https://github.com/Cherrybooze/Cherrys-Kit/blob/main/docs/TESTING.md).
+All of this ran only in a simulated client so far. The in-game checks are SD3 to SD5, Z8 to Z19, TX4 and SH1 to SH3 in [TESTING.md](https://github.com/Cherrybooze/Cherrys-Kit/blob/main/docs/TESTING.md).
 
 ## Updated in 5.07-ck22
 

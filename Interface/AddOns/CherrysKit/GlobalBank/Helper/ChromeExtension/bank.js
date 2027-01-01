@@ -141,7 +141,7 @@ const GBBank = (() => {
     if (minutes < 60) return `${minutes} min`;
     const hours = Math.floor(minutes / 60);
     if (hours < 24) return `${hours} h ${minutes % 60} min`;
-    return `${Math.floor(hours / 24)} days ${hours % 24} h`;
+    return `${counted(Math.floor(hours / 24), 'day')} ${hours % 24} h`;
   }
   // Characters, stacks and items in all, for the page's status line, with what they wear
   function totals(characters) {
@@ -922,15 +922,15 @@ const GBBank = (() => {
     const card = (label, icon, value, unknown, help, primary) => `<div class="currency-card${primary ? ' is-primary' : ''}"><div class="currency-label"><span class="ico" data-card-icon="${icon}"></span>${escapeHtml(label)}</div>`
       + `<div class="currency-value${unknown ? ' is-unknown' : ''}">${escapeHtml(value)}</div><div class="currency-help">${escapeHtml(help)}</div></div>`;
     const parts = [card('Total character gold', 'coin', formatNumber(gold), false,
-      `${formatNumber(characters.length)} characters in view · ${formatNumber(caps)} at the ${formatNumber(FULL_CAP)} cap`, true)];
+      `${counted(characters.length, 'character')} in view · ${formatNumber(caps)} at the ${formatNumber(FULL_CAP)} cap`, true)];
     const shop = accountCurrencies(characters);
     for (const money of shop) {
       parts.push(card(money.name, money.key === 'account' ? 'diamond' : 'wallet', money.recorded ? formatNumber(money.total) : 'Not recorded', !money.recorded,
         money.perAccount ? (money.recorded ? `${formatNumber(money.accounts)} RoM accounts, as last saved` : 'No character on a known RoM account has saved this yet')
-          : (money.recorded ? `${formatNumber(money.characters)} characters, as last saved` : 'No character has saved this yet')));
+          : (money.recorded ? `${counted(money.characters, 'character')}, as last saved` : 'No character has saved this yet')));
     }
     const loose = shop[0]?.loose || 0;
-    parts.push(`<p class="currency-note">Diamonds and Rubies belong to an account, so each RoM account counts once. Daily Tokens are each character's own.${loose ? ` ${formatNumber(loose)} characters aren't on a known RoM account yet, so theirs aren't counted.` : ''}</p>`);
+    parts.push(`<p class="currency-note">Diamonds and Rubies belong to an account, so each RoM account counts once. Daily Tokens are each character's own.${loose ? ` ${loose === 1 ? "1 character isn't" : `${formatNumber(loose)} characters aren't`} on a known RoM account yet, so theirs aren't counted.` : ''}</p>`);
     node.innerHTML = parts.join('');
     for (const icon of node.querySelectorAll('[data-card-icon]')) icon.innerHTML = window.GB_ICONS?.[icon.dataset.cardIcon] || '';
   }
@@ -967,7 +967,7 @@ const GBBank = (() => {
     const total = document.createElement('tr');
     total.className = 'currency-total';
     // The totals follow the search: all characters, or only the ones that match it.
-    total.innerHTML = `<td colspan="2">${rows.length === table.rows.length ? 'All' : 'Matching'} ${escapeHtml(formatNumber(rows.length))} characters</td>${table.columns.map(column => `<td class="num">${column.shop ? 'per account' : escapeHtml(formatNumber(rows.reduce((sum, row) => sum + (row.amounts[column.key] || 0), 0)))}</td>`).join('')}`;
+    total.innerHTML = `<td colspan="2">${rows.length === table.rows.length ? 'All' : 'Matching'} ${escapeHtml(counted(rows.length, 'character'))}</td>${table.columns.map(column => `<td class="num">${column.shop ? 'per account' : escapeHtml(formatNumber(rows.reduce((sum, row) => sum + (row.amounts[column.key] || 0), 0)))}</td>`).join('')}`;
     root.querySelector('tbody').prepend(total);
     if (typeof window !== 'undefined') for (const icon of root.querySelectorAll('[data-cell-icon]')) icon.innerHTML = window.GB_ICONS?.[icon.dataset.cellIcon] || '';
   }
@@ -1408,7 +1408,7 @@ const GBBank = (() => {
           line.append(` ${row.parts.join(' · ')}`);
           nodes.push(line);
         }
-        if (who.length > MAX_HOLDERS) nodes.push(make('span', 'bank-tip-type', `and ${formatNumber(who.length - MAX_HOLDERS)} more characters`));
+        if (who.length > MAX_HOLDERS) nodes.push(make('span', 'bank-tip-type', `and ${counted(who.length - MAX_HOLDERS, 'more character')}`));
       }
       if (/^\d+$/.test(String(cell.id || ''))) nodes.push(make('span', 'bank-tip-hint', `Item ${cell.id}${cell.bound ? ' · bound' : ''}${servers.size > 1 ? ` · on ${formatNumber(servers.size)} servers` : ''}`));
       nodes.push(make('span', 'bank-tip-hint', 'Click for where it is. Right-click: favourite, always stack, exclude, select who holds it, or copy a login'));
@@ -1595,7 +1595,7 @@ const GBBank = (() => {
       el('bank-sum-gold').title = `${formatNumber(gold)} gold`;
       el('bank-sum-characters').textContent = formatNumber(shown.length);
       el('bank-shown').textContent = formatNumber(state.cells.length);
-      el('bank-total').textContent = `${formatNumber(state.cells.reduce((sum, cell) => sum + cell.total, 0))} items in these`;
+      el('bank-total').textContent = `${counted(state.cells.reduce((sum, cell) => sum + cell.total, 0), 'item')} in these`;
       el('bank-reset-filters').hidden = !filtersActive();
       renderScope(shown.length);
       // Separate warnings, which can overlap. Both take a login in game, which Update now can't do.
@@ -1666,7 +1666,7 @@ const GBBank = (() => {
       const box = el('bank-scope');
       if (!hasDom) return;
       if (!scoped()) {
-        box.textContent = `All ${formatNumber(count)} characters in view`;
+        box.textContent = count === 1 ? '1 character in view' : `All ${formatNumber(count)} characters in view`;
         return;
       }
       const reset = make('button');
@@ -1902,7 +1902,7 @@ const GBBank = (() => {
           make('span', 'owner-meta', [row.server && !row.name.endsWith(`(${row.server})`) ? row.server : row.server ? '' : NO_SERVER, row.parts.join(' · ')].filter(Boolean).join(' · ')));
         owners.append(card);
       }
-      if (who.length > 200) owners.append(make('span', 'hint', `and ${formatNumber(who.length - 200)} more characters`));
+      if (who.length > 200) owners.append(make('span', 'hint', `and ${counted(who.length - 200, 'more character')}`));
       nodes.push(owners);
       const copies = instanceLines(cell);
       if (copies.length) {

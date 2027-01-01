@@ -697,11 +697,12 @@ function EMI.DrawImport()
   end
   CEMI_MacroImportGroupButtonDropdownText:SetText(import.groups[import.group] or "All groups")
   local selected = import.selected
-  CEMI_MacroImportFramePreview:SetText(selected and shownText(selected.text) or "")
-  if not import.loaded then
-    CEMI_MacroImportFrameStatus:SetText("No macros yet: open Global Bank's page in Chrome, or start its helper.")
-  else
+  if import.loaded then
+    CEMI_MacroImportFramePreview:SetText(selected and shownText(selected.text) or "")
     CEMI_MacroImportFrameStatus:SetText(#import.shown .. " of " .. #import.macros .. " macros")
+  else -- the status line has no room for what to do about it
+    CEMI_MacroImportFramePreview:SetText("Open Global Bank's page in Chrome, or start its helper, then press Refresh.")
+    CEMI_MacroImportFrameStatus:SetText("No macros yet")
   end
   EMI.DrawImportTarget()
 end
@@ -802,7 +803,7 @@ end
 function EMI.ImportInto(slot, macro)
   EditMacro(slot, macro.name, macro.icon, macro.text)
   EMI.UpdateMacros()
-  CEMI_MacroImportFrameStatus:SetText("Imported " .. shownText(macroLabel(macro)) .. " into macro " .. slot)
+  CEMI_MacroImportFrameStatus:SetText("Imported into macro " .. slot)
 end
 
 StaticPopupDialogs["CEMI_MACRO_IMPORT_CONFIRM"] = {

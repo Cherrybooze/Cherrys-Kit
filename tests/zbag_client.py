@@ -411,7 +411,7 @@ class Client:
         g.COMMA = words["COMMA"]
         self.lua.execute(CLIENT)
         load = self.lua.eval("function(read) loadfile = function(path) local text = read(path) "
-                             "if not text then return nil, 'no file ' .. path end return loadstring(text, path) end "
+                             "if not text then return nil, 'cannot open ' .. path end return loadstring(text, path) end "
                              "dofile = function(path) return assert(loadfile(path))() end end")
         load(self._read)
         self.lua.execute('CherrysKit_Paths = {zBag = "%s"}' % PATH)

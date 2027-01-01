@@ -15,6 +15,17 @@ CherrysKit = {
 """
 
 
+XML = os.path.join(ROOT, "AddOns", "LogNextChar", "LogNextChar.xml")
+NS = "{http://www.runewaker.com/}"
+
+
+def script(lua, button, name, key="LBUTTON"):
+    """Runs a button's handler the way its layout writes it"""
+    template = next(f for f in ET.parse(XML).getroot() if f.get("name") == "LogNextCharButtonTemplate")
+    code = template.find(f"{NS}Scripts/{NS}{name}").text
+    lua.execute(f'local this, key = {button}, "{key}"; {code}')
+
+
 def press(lua, button, key="LBUTTON", move=None):
     lua.execute(f'LogNextChar.OnMouseDown("{key}")')
     if move:
@@ -29,13 +40,21 @@ class LoginScreenHalfTest(unittest.TestCase):
         lua.execute('LogNextChar.OnEvent("VARIABLES_LOADED")')
         self.assertTrue(lua.eval("CherrysLoginxml_Settings.character_sort"))
 
+    def test_they_are_kept_with_the_addon_off_in_the_hub(self):
+        # The login screen runs all the same, so its settings count
+        lua = in_game(HUB + "hub_enabled = false; CherrysLoginxml_Live = {values = {character_sort = true}}")
+        run_file(lua, "AddOns/LogNextChar/LoginScreen.lua")
+        before = len(lua_list(lua.eval("chat")))
+        lua.execute('CherrysLoginxml_Settings = {character_sort = false, old = 1}; LogNextChar.OnEvent("VARIABLES_LOADED")')
+        self.assertEqual(lua.eval("tostring(CherrysLoginxml_Settings.character_sort) .. CherrysLoginxml_Settings.old"), "true1")
+        self.assertEqual(len(lua_list(lua.eval("chat"))), before)  # and not a word about a missing login screen
+
 
 class LayoutTest(unittest.TestCase):
     def test_prev_above_next_and_logout_at_their_left(self):
         # Prev on top counts down like the character list; Logout hangs at the left, halfway down
-        path = os.path.join(ROOT, "AddOns", "LogNextChar", "LogNextChar.xml")
-        ns = "{http://www.runewaker.com/}"
-        bar = next(f for f in ET.parse(path).getroot() if f.get("name") == "LogNextCharBar")
+        ns = NS
+        bar = next(f for f in ET.parse(XML).getroot() if f.get("name") == "LogNextCharBar")
         buttons = {b.get("name"): b.find(f"{ns}Anchors/{ns}Anchor").get("point") for b in bar.find(f"{ns}Frames")}
         self.assertEqual(buttons, {"$parentPrev": "TOPRIGHT", "$parentNext": "BOTTOMRIGHT", "$parentLogout": "LEFT"})
         size = bar.find(f"{ns}Size/{ns}AbsDimension")
@@ -46,9 +65,8 @@ class LayoutTest(unittest.TestCase):
 
     def test_slot_number_drawn_behind_the_name(self):
         # Within a layer the client draws in the order listed, so the number comes before the name
-        path = os.path.join(ROOT, "AddOns", "LogNextChar", "LogNextChar.xml")
-        ns = "{http://www.runewaker.com/}"
-        template = next(f for f in ET.parse(path).getroot() if f.get("name") == "LogNextCharButtonTemplate")
+        ns = NS
+        template = next(f for f in ET.parse(XML).getroot() if f.get("name") == "LogNextCharButtonTemplate")
         overlay = next(layer for layer in template.iter(f"{ns}Layer") if layer.get("level") == "OVERLAY")
         texts = [s.get("name") for s in overlay.findall(f"{ns}FontString")]
         self.assertEqual(texts, ["$parentNumber", "$parentLetters"])
@@ -154,6 +172,36 @@ class DefaultSpotTest(unittest.TestCase):
         self.assertEqual((point, relative_to), ("TOPLEFT", "UIParent"))
         self.assertEqual((x, y), (0.5 * (1920 - 74), 0.5 * (1080 - 74)))
 
+    def test_they_hold_on_to_the_nearest_corner(self):
+        lua = in_game()
+        for x, y, corner in [(0.2, 0.3, "TOPLEFT"), (0.9, 0.3, "TOPRIGHT"), (0.2, 0.75, "BOTTOMLEFT"), (1, 1, "BOTTOMRIGHT")]:
+            with self.subTest(corner=corner):
+                lua.execute(f'LogNextChar.Set("position", {{x = {x}, y = {y}}}); LogNextChar.Place()')
+                point, off_x, off_y, relative_to, relative_point = self.anchor(lua)
+                self.assertEqual((point, relative_point, relative_to), (corner, corner, "UIParent"))
+                # The same spot on the screen, whichever corner it is counted from
+                self.assertAlmostEqual(off_x + (1920 - 74 if "RIGHT" in corner else 0), x * (1920 - 74))
+                self.assertAlmostEqual(off_y + (1080 - 74 if "BOTTOM" in corner else 0), y * (1080 - 74))
+
+    def test_a_new_screen_shape_places_them_again(self):
+        lua = in_game()
+        events = lua.eval("""(function() local list = {}
+          LogNextCharBar.RegisterEvent = function(_, name) table.insert(list, name) end
+          LogNextChar.OnLoad(LogNextCharBar); return table.concat(list, " ") end)()""")
+        self.assertIn("SCREEN_RESIZE", events.split())
+        lua.execute('LogNextChar.Set("position", {x = 0.75, y = 0.2}); LogNextChar.Place()')
+        self.assertAlmostEqual(self.anchor(lua)[1], -0.25 * (1920 - 74))
+        # A narrower window
+        lua.execute('function GetScreenWidth() return 1024 end; LogNextChar.OnEvent("SCREEN_RESIZE")')
+        self.assertAlmostEqual(self.anchor(lua)[1], -0.25 * (1024 - 74))
+        # A new UI scale sends nothing: the next loading screen sets it right
+        lua.execute('function GetUIScale() return 0.5 end; LogNextChar.OnEvent("LOADING_END")')
+        self.assertAlmostEqual(self.anchor(lua)[1], -0.25 * (2048 - 74))
+        # Not out of the hand of somebody who is moving them
+        lua.execute('LogNextChar.SetLocked(false); LogNextChar.OnMouseDown("RBUTTON"); LogNextCharBar.anchor = nil')
+        lua.execute('LogNextChar.OnEvent("SCREEN_RESIZE"); LogNextChar.OnEvent("LOADING_END")')
+        self.assertIsNone(lua.eval("LogNextCharBar.anchor"))
+
     def test_probe_reports_without_switching(self):
         lua = in_game()
         lua.execute('SlashCmdList.LOGNEXTCHAR(nil, "probe")')
@@ -246,6 +294,21 @@ class ButtonTest(unittest.TestCase):
         self.assertEqual((lua.eval("LOGCHAR_FLAG"), lua.eval("LOGCHAR_MODE"), lua.eval("logouts")), (1, "next", 1))
         press(lua, "LogNextCharBarPrev")
         self.assertEqual(lua.eval("LOGCHAR_MODE"), "prev")
+
+    def test_a_press_that_slides_off_the_button_does_nothing(self):
+        # The client sends the release to the button that was pressed, wherever the mouse is by then
+        lua = in_game()
+        for button, done in [("LogNextCharBarNext", 1), ("LogNextCharBarLogout", 2)]:
+            script(lua, button, "OnEnter")
+            script(lua, button, "OnMouseDown")
+            script(lua, button, "OnLeave")
+            script(lua, button, "OnMouseUp")
+            self.assertEqual(lua.eval("logouts"), done - 1, button)
+            # Back on it before letting go counts
+            script(lua, button, "OnMouseDown")
+            script(lua, button, "OnEnter")
+            script(lua, button, "OnMouseUp")
+            self.assertEqual(lua.eval("logouts"), done, button)
 
     def test_logout_button_only_logs_out(self):
         lua = in_game('LOGCHAR_ROSTER = {"A", "B"}; CHARACTER_SELECT = {selectedIndex = 1}')
@@ -389,6 +452,21 @@ class CommandTest(unittest.TestCase):
         self.assertEqual((lua.eval("LOGCHAR_MODE"), lua.eval("LOGCHAR_TARGET")), ("index", 4))
         lua.execute("ChangeChar(2)")  # older login addons' call: the game's slot
         self.assertEqual((lua.eval("LOGCHAR_MODE"), lua.eval("LOGCHAR_TARGET")), ("slot", 2))
+
+    def test_a_number_nobody_has_is_said_before_logging_out(self):
+        lua = in_game()
+        for number in ("0", "-1", "2.5"):
+            lua.execute(f'SlashCmdList.LOGNEXTCHAR(nil, "{number}"); ChangeChar({number})')
+            self.assertEqual(lua_list(lua.eval("chat"))[-1], f"|cff33ff99LogNextChar:|r There is no character number {number}.")
+        lua.execute('LOGCHAR_ROSTER = {"Aa", "Bb", "Cc"}; SlashCmdList.LOGNEXTCHAR(nil, "4")')
+        self.assertEqual(lua_list(lua.eval("chat"))[-1], "|cff33ff99LogNextChar:|r There is no character number 4 here: it goes up to 3.")
+        lua.execute('ChangeChar("4")')
+        self.assertEqual((lua.eval("logouts"), lua.eval("LOGCHAR_FLAG")), (0, None))
+        # The last one has a number, and a list that is empty says nothing about it
+        lua.execute('SlashCmdList.LOGNEXTCHAR(nil, "3")')
+        self.assertEqual((lua.eval("logouts"), lua.eval("LOGCHAR_TARGET")), (1, 3))
+        lua.execute('LOGCHAR_ROSTER = {}; SlashCmdList.LOGNEXTCHAR(nil, "7")')
+        self.assertEqual((lua.eval("logouts"), lua.eval("LOGCHAR_TARGET")), (2, 7))
 
     def test_button_commands(self):
         lua = in_game()

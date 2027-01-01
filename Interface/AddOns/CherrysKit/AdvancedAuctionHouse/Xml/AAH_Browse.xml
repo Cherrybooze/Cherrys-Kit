@@ -1733,6 +1733,9 @@
 				<Layers>
 					<Layer>
 						<FontString name="AAH_BrowseProgressLabel" inherits="GameFontHighlight" text="">
+							<Size>
+								<AbsDimension x="620" y="66"/>
+							</Size>
 							<Anchors>
 								<Anchor point="CENTER">
 									<Offset>

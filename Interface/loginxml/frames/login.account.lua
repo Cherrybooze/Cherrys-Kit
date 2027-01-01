@@ -10,6 +10,7 @@ function me.onLoad(this)
   data = type(data) == 'table' and data or {}
   local col_settings = login.config.account_columns
   me.columns = type(col_settings) == 'number' and math.floor(col_settings) or 3
+  me.columns = math.max(1, math.min(me.max / 2, me.columns)) -- two lists in each
   data.accounts = data.accounts or {}
   for account, value in pairs(data.accounts) do
     if type(account) == 'string' then
@@ -224,15 +225,17 @@ function me.pageOnEnter(frame, index, col_index, row, col)
   tt:ClearAllAnchors()
   tt:SetAnchor('TOPRIGHT', 'TOPLEFT', row, 0, 0)
   local colPerPage = me.columns * 2
-  local id = colPerPage * (index - 1) + 1
-  string.format('Page %d: [%d-%d]', index, id, id + colPerPage)
-  tt:SetText('Page: ' .. index)
-  for i = id, id + colPerPage do
+  local last = colPerPage * index
+  local titles = {}
+  for i = last - colPerPage + 1, last do
     local data = me.accountData[i]
     if type(data) == 'table' and data._title then
-      tt:AddLine(string.format('=== %s ===', i))
-      tt:AddLine(data._title)
+      table.insert(titles, string.format('%s (%s)', tostring(data._title), i))
     end
+  end
+  tt:SetText('Page: ' .. index)
+  if #titles > 0 then
+    tt:AddLine(table.concat(titles, '\n')) -- in one: a tooltip has room for ten
   end
 end
 function me.pageOnLeave()
@@ -307,12 +310,14 @@ function me.accountOnEnter(frame, index, col_index, row, col)
   end
   if entry.chars then
     tt:AddSeparator()
+    local lines = {}
     for srv, chars in pairs(entry.chars) do
-      tt:AddLine(srv)
+      table.insert(lines, srv)
       for _, char in pairs(chars) do
-        tt:AddLine('-> ' .. tostring(char))
+        table.insert(lines, '-> ' .. tostring(char))
       end
     end
+    tt:AddLine(table.concat(lines, '\n'))
   end
 end
 function me.accountOnLeave()

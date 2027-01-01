@@ -141,7 +141,6 @@ class SnapshotUITests(unittest.TestCase):
         renderer=source[source.index('function Browse.List_UpdateItems()'):source.index('-- Click a row:')]
         self.lua.execute('''
           local methods=getmetatable(widget()).__index
-          methods.GetTextWidth=function(self)return #(self.text or "")*6 end
           methods.GetName=function(self)return self.name end
           methods.UnlockHighlight=function(self)self.locked=false end;methods.LockHighlight=function(self)self.locked=true end
           function getglobal(name)

@@ -34,6 +34,12 @@ A "kitty" is a list of commands (skills, items, macros) in priority order. Each 
 
 **Editor and macros.** Minus on a kitty's last row, or on a row's last condition, leaves an empty row, so there is always a plus button to go on with. The kitty macro also works for kitty names that end in **]**, and a new one always gets one of the game's icons. Settings saved by an older version get the defaults of settings added since, and a tick box no longer shows ticked for a setting that was never saved. Cutting the blanks around a macro line or name no longer damages Japanese letters. A Scout whose autoshot isn't on the action bar no longer loses the press on a client that can't put it there.
 
+**Texts that fit.** In the condition editor, long effect names such as *Authoritative Deterrence*, and *remaining*, *duration* and *perSecond* of a WeakAura state, were cut off in their menus; the menus are wider now. The button for a row's conditions says **Conditions (2)**, because *Setup Condition(2)* stuck out of it. A long kitty or command name at the top of the condition editor ends in "..." and no longer pushes the command's icon out of the window. The What's new window shows the version on a line of its own, so that its titles are whole.
+
+**The mode button stays on the screen.** In a narrower game window than before, or after a bigger UI scale, the mode button and the "Mode:" readout could be beyond the edge. They go to the edge now, straight after you resize the game and at the next login after a new scale. Their own place is kept for when there is room again.
+
+**Share codes** with a *func* condition are refused like other unknown conditions. Such a condition only works from Lua code: the code was imported, and the condition editor then stopped with an error.
+
 **Left out:** the checks for the first author's own characters, which played a growl on hits over 1,000 damage and chose other ranged skills for a Rogue with one of those names.
 
 ## Updated in 1.7.21

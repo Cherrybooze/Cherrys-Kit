@@ -650,6 +650,8 @@ function me.bag.sendMail(success)
     end
     if me.lastItem[2].cod > 0 then
         SetSendMailCOD(me.lastItem[2].cod, 0)
+    else -- Cherry's Kit: the game keeps the gold or C.O.D. of a mail that failed and would add it to this one
+        SetSendMailMoney(0, 0)
     end
     local _, _, name, count, _, _ = parent.bag.GetItem(me.lastItem[1])
     local data = parent.bag.GetData(me.lastItem[1])

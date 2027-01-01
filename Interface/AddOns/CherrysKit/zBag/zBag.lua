@@ -509,19 +509,9 @@ function zBag_OnEvent(this,event,arg1,arg2)
 			zBag_VAR["bx"] = 1;
 			zBag_VAR["by"] = 1;
 		end
-		if (zBag_VAR["bx"] and zBag_VAR["by"])then
-			zBagBackground:ClearAllAnchors();
-			local scale = GetUIScale();
-			zBagBackground:SetAnchor("TOPLEFT","TOPLEFT","zBag",zBag_VAR["bx"]/scale,zBag_VAR["by"]/scale);
-		end
 		if (not zBag_VAR["bbx"] and not zBag_VAR["bby"]) then
 			zBag_VAR["bbx"] = 1;
 			zBag_VAR["bby"] = 1;
-		end
-		if (zBag_VAR["bbx"] and zBag_VAR["bby"])then
-			zBagBBackground:ClearAllAnchors();
-			local scale = GetUIScale();
-			zBagBBackground:SetAnchor("TOPLEFT","TOPLEFT","zBagB",zBag_VAR["bbx"]/scale,zBag_VAR["bby"]/scale);
 		end
 		if (zBag_VAR["rowitems"]) then 
 			ZBAG_ROW_ITEMS=zBag_VAR["rowitems"];
@@ -532,6 +522,7 @@ function zBag_OnEvent(this,event,arg1,arg2)
 		-- Register the shared and per-character settings stores.
 		zBagKit.SaveSettings();
 		zBag_Resize(this);
+		zBagKit.PlaceWindows(); -- Cherry's Kit: once their size is known, and on the screen in a window of any shape
 		if (this:IsVisible()) then
 			zBag_Update();
 		end

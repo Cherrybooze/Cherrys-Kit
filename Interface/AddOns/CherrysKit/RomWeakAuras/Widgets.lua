@@ -252,8 +252,10 @@ function W.LayoutSkin(obj,w,h)
   end
   if s.mask~=mask then W.SetTexture(s.edge,mask); W.SetTexture(s.fill,mask); s.mask=mask end
   W.SetSize(s.edge,w,h); W.SetSize(s.fill,math.max(1,w-2),math.max(1,h-2))
-  W.SetSize(s.label,math.max(1,w-(s.iconName and 30 or 10)),h-2)
-  W.SetPoint(s.label,"LEFT",obj,"LEFT",s.iconName and 27 or 5,0)
+  -- A label narrower than its first letter shows nothing, so a small button keeps only 1 on each side.
+  local side=s.iconName and 27 or w<30 and 1 or 5
+  W.SetSize(s.label,math.max(1,w-side-(s.iconName and 3 or side)),h-2)
+  W.SetPoint(s.label,"LEFT",obj,"LEFT",side,0)
 end
 function W.Skin(obj,style,icon,square)
   local s=W.skins[obj]

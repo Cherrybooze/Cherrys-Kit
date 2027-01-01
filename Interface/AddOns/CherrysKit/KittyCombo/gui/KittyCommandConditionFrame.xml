@@ -173,7 +173,7 @@
 							local buffList1, buffList2, buffList3 = getBuffList(true);
 							local debuffList1, debuffList2, debuffList3 = getBuffList(false);
 
-							local dropDown = Kitty.DropDown(this, 120);
+							local dropDown = Kitty.DropDown(this, 145);
 							dropDown:setListData(
 								function(this, button, value, text, previousValue, previousText)
 									Kitty.CommandConditionFrame.updateData(this:GetParent());
@@ -196,7 +196,7 @@
 
 			<!-- Edit box (value) -->
 			<EditBox name="$parentConditionValueEditBox" inherits="UIPanelEditBoxTemplate" numeric="false" letters="48" historyLines="0" autoFocus="false" multiLine="false">
-				<Size><AbsDimension x="140" y="20" /></Size>
+				<Size><AbsDimension x="165" y="20" /></Size>
 				<Anchors>
 					<Anchor point="LEFT" relativeTo="$parentEffectTypeDropDownMenu" relativePoint="RIGHT">
 						<Offset><AbsDimension x="5" y="0" /></Offset>
@@ -366,7 +366,7 @@
 					<OnLoad>
 						<![CDATA[
 						Kitty.protectFunction(function()
-							local dropDown = Kitty.DropDown(this, 80);
+							local dropDown = Kitty.DropDown(this, 85);
 							local row = this:GetParent();
 							dropDown:setListData(
 								function(this, button, value, text, previousValue, previousText)
@@ -402,7 +402,7 @@
 					<OnLoad>
 						<![CDATA[
 						Kitty.protectFunction(function()
-							local dropDown = Kitty.DropDown(this, 110);
+							local dropDown = Kitty.DropDown(this, 145);
 							dropDown:setListData(
 								function(this, button, value, text, previousValue, previousText)
 									Kitty.CommandConditionFrame.onModePicked(this:GetParent(), text);
@@ -435,7 +435,7 @@
 					<OnLoad>
 						<![CDATA[
 						Kitty.protectFunction(function()
-							local dropDown = Kitty.DropDown(this, 120);
+							local dropDown = Kitty.DropDown(this, 145);
 							dropDown:setListData(
 								function(this, button, value, text, previousValue, previousText)
 									Kitty.CommandConditionFrame.updateData(this:GetParent());
@@ -529,7 +529,7 @@
 					<OnLoad>
 						<![CDATA[
 						Kitty.protectFunction(function()
-							local dropDown = Kitty.DropDown(this, 80);
+							local dropDown = Kitty.DropDown(this, 105);
 							dropDown:setListData(
 								function(this, button, value, text, previousValue, previousText)
 									Kitty.CommandConditionFrame.updateData(this:GetParent());
@@ -562,7 +562,7 @@
 					<OnLoad>
 						<![CDATA[
 						Kitty.protectFunction(function()
-							local dropDown = Kitty.DropDown(this, 55);
+							local dropDown = Kitty.DropDown(this, 70);
 							dropDown:setListData(
 								function(this, button, value, text, previousValue, previousText)
 									Kitty.CommandConditionFrame.updateData(this:GetParent());
