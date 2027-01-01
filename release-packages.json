@@ -189,7 +189,7 @@
     {
       "folder": "UltimateMailMod",
       "title": "Ultimate Mail Mod",
-      "version": "7.0.1-ck19",
+      "version": "7.0.1-ck20",
       "command": "/umm",
       "alternative_to": "zMail",
       "description_file": "09-ultimate-mail-mod.md",

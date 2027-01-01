@@ -1531,6 +1531,75 @@ class ComposeTests(ModernWindowFixture, unittest.TestCase):
         self.assertEqual(list(tip(self.g.UMMModernComposePreset1).values()),
                          ["Click: adds 100,000 to the gold box. Right click: takes it off again."])
 
+    def sums_shown(self):
+        return [self.label(f"UMMModernComposeSum{k}") for k in range(1, 9) if self.shown(f"UMMModernComposeSum{k}")]
+
+    def test_plus_keeps_an_amount_as_a_tab_of_its_own_mail_and_its_minus_takes_it_off(self):
+        self.lua.execute('ummSetMoney(100000000)')
+        self.open()
+        self.page("compose")
+        money = self.g.UMMModernComposeMoney
+        body = lambda: self.g.UMMModernComposeBody.height
+        full = body()
+        self.type("UMMModernComposeTo", "Alt1")
+        self.click("UMMModernComposeAddSum")
+        self.assertEqual(self.status(), "Enter an amount first, then + keeps it as its own mail.")
+        self.assertEqual(self.sums_shown(), [])
+        self.type("UMMModernComposeMoney", "1000000")
+        self.click("UMMModernComposeAddSum")
+        self.assertEqual((money.text, self.sums_shown()), ("", ["1,000,000"]))
+        self.assertEqual(self.g.ummFocused(), "UMMModernComposeMoney", "ready for the next amount")
+        self.assertEqual(body(), full - 24, "the row of tabs takes its room from the text")
+        self.assertEqual(self.g.UMMModernComposeSubject.text, "Money: 1,000,000")
+        self.type("UMMModernComposeMoney", "2000000")
+        self.click("UMMModernComposeAddSum")
+        self.click("UMMModernComposePreset1")
+        self.click("UMMModernComposeAddSum")
+        self.type("UMMModernComposeMoney", "500")
+        self.step()
+        self.assertEqual(self.sums_shown(), ["1,000,000", "2,000,000", "100,000"])
+        # the tabs stand in one row under the gold box, the presets under them
+        _, tab_y = self.g.UMMModernComposeSum1.GetPos(self.g.UMMModernComposeSum1)
+        _, box_y = money.GetPos(money)
+        _, preset_y = self.g.UMMModernComposePreset1.GetPos(self.g.UMMModernComposePreset1)
+        self.assertLess(box_y, tab_y)
+        self.assertLess(tab_y, preset_y)
+        tip = self.g.UMMModernComposeSum2.ummTip
+        self.assertEqual(list(tip(self.g.UMMModernComposeSum2).values()),
+                         ["2,000,000 gold in a mail of its own. Click: takes this sum off again."])
+        # the - of a tab takes that sum off
+        self.click("UMMModernComposeSum2")
+        self.assertEqual(self.sums_shown(), ["1,000,000", "100,000"])
+        self.assertEqual(self.steps(), ["1. | Gold | 1,000,000", "2. | Gold | 100,000", "3. | Gold | 500"])
+        self.click("UMMModernComposeSend")
+        self.click("UMMModernReviewGo")
+        self.until("not UMMQueue:Busy()")
+        self.assertEqual(self.delivered("recipient", "money"), [("Alt1", 1_000_000), ("Alt1", 100_000), ("Alt1", 500)])
+        self.assertEqual((money.text, self.sums_shown()), ("", []))
+        self.assertEqual(body(), full, "no tabs, no row")
+
+    def test_a_sum_of_its_own_keeps_the_text_out_of_its_mail_only_when_there_is_more(self):
+        self.lua.execute('ummSetMoney(100000000)')
+        self.open()
+        self.page("compose")
+        self.type("UMMModernComposeTo", "Alt1")
+        self.type("UMMModernComposeSubject", "Rent")
+        self.type("UMMModernComposeBody", "For the house")
+        self.type("UMMModernComposeMoney", "2000000")
+        self.click("UMMModernComposeAddSum")
+        self.type("UMMModernComposeMoney", "300")
+        self.step()
+        self.assertEqual(self.steps(), ["1. | Gold + the text | 2,000,000", "2. | Gold | 300"])
+        # C.O.D. makes the box a price: the + has nothing to keep, the sums stay gold
+        self.click("UMMModernComposeCOD")
+        self.assertFalse(self.enabled("UMMModernComposeAddSum"))
+        self.assertEqual(self.sums_shown(), ["2,000,000"])
+        self.click("UMMModernComposeCOD")
+        self.assertTrue(self.enabled("UMMModernComposeAddSum"))
+        # Clear empties the sums with the rest
+        self.click("UMMModernComposeReset")
+        self.assertEqual(self.sums_shown(), [])
+
     def test_with_cod_ticked_the_presets_make_the_price(self):
         self.open()
         self.page("compose")
@@ -3233,9 +3302,29 @@ class LayoutTests(ModernWindowFixture, unittest.TestCase):
         self.assertEqual(self.click_on("UMMModernComposeCOD"), "UMMModernComposeCOD")
         self.assertEqual(self.g.ummFocused(), "UMMModernComposeMoney")
 
-    def test_the_name_list_stays_inside_the_window_for_every_box(self):
+    def test_the_name_list_opens_left_of_the_window_beside_every_box(self):
         self.open()
         left, top, right, bottom = self.window_rect()
+        boxes = [("compose", "UMMModernComposeTo"), ("mass", "UMMModernMassTo")]
+        boxes += [("gold", f"UMMModernGoldLine{i}To") for i in range(1, 31)]
+        for page, name in boxes:
+            if self.g.UMMModern.page != page:
+                self.page(page)
+            self.assertEqual(self.click_on(name), name)
+            self.assertTrue(self.shown("UMMModernPicker"), name)
+            x, y, r, b = self.list_rect()
+            self.assertAlmostEqual(r, left - 4 * self.scale(), msg=f"{name}: right beside the window")
+            self.assertTrue(0 <= x and 0 <= y and b <= 1080, f"{name}: on the screen {(x, y, r, b)}")
+            bx, by = self.g[name].GetPos(self.g[name])
+            _, bh = self.g[name].GetRealSize(self.g[name])
+            self.assertTrue(y <= by and by + bh <= b, f"the list stands level with {name}")
+            self.assertEqual(self.click_on(name), name, "nothing of the page is covered")
+
+    def test_at_the_screens_left_edge_the_name_list_stays_inside_the_window(self):
+        self.open()
+        self.drag_title(-1000, 0)
+        left, top, right, bottom = self.window_rect()
+        self.assertEqual(left, 0)
         boxes = [("compose", "UMMModernComposeTo"), ("mass", "UMMModernMassTo")]
         boxes += [("gold", f"UMMModernGoldLine{i}To") for i in range(1, 31)]
         for page, name in boxes:

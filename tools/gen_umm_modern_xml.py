@@ -30,6 +30,7 @@ INBOX_ROWS = 14
 READER_ITEMS = 5
 COMPOSE_SLOTS = 10
 COMPOSE_PRESETS = 10
+COMPOSE_SUMS = 8
 GOLD_LINES = 30
 MASS_MARKED_ROWS = 14
 MASS_PRICES = 14
@@ -186,6 +187,8 @@ def window():
         # C.O.D., the box for gold to the name in To (up to 99,999,999,999) or the C.O.D. price, the
         # button that empties it, the way to the presets' amounts, and the presets
         button("UMMModernComposeCOD"), gold("UMMModernComposeMoney", 14), button("UMMModernComposeClear"),
+        # the + that keeps the amount as a sum of its own (its own mail), and those sums as tabs
+        button("UMMModernComposeAddSum"), *buttons("UMMModernComposeSum", COMPOSE_SUMS),
         button("UMMModernComposePresets"), *buttons("UMMModernComposePreset", COMPOSE_PRESETS),
         button("UMMModernComposeReset"), button("UMMModernComposeSend"),
     ])

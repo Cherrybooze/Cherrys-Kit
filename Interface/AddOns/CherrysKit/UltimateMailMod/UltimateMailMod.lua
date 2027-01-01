@@ -42,7 +42,7 @@ UMM_VERSION = {
   Minor     = 0,
   Revision  = 2,
   Build     = 20211118,	-- 2787
-  ummRev    = '026-ck19';	-- Cherry's Kit 2026-12-25
+  ummRev    = '027-ck20';	-- Cherry's Kit 2027-01-01
 }
 
 -- ##### Local Variables #####
