@@ -32,6 +32,8 @@ Kitty.Changelog.getPages = function()
 				"- Blanks around a name are cut without breaking Japanese text.",
 				"- Long effect names and \"perSecond\" fit in a condition's menus.",
 				"  The button for a row's conditions says \"Conditions (2)\".",
+				"- In a narrower game window the mode button and the \"Mode:\"",
+				"  readout stay on the screen.",
 				"- Left out: checks for the first author's own characters.",
 			}, "\n"),
 		},

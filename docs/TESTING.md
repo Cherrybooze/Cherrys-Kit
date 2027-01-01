@@ -286,6 +286,21 @@ The game draws a text in the font it had when the text was set. The simulated cl
 | TX5 | Without Global Bank's helper, open `/emi import`. Start the helper, press **Refresh** and import a macro. | The line at the bottom says *No macros yet* and the box above what to do. After the import it says *Imported into macro* and the number. |
 | TX6 | Open a mailbox with Ultimate Mail Mod's classic window and look at the marking buttons of its mass send page. | Every name is inside its button, such as *Rec. Armor*. |
 
+## What you moved, in a game window of another shape (zBag 5.07-ck23, Cherry's Grid 1.1.7, KittyCombo 1.7.22, Cherry's Info 1.0.5, not yet released)
+
+The client's screen is always 768 pixels high and as wide as its window's shape makes it: 1365 in a 16:9 window, 1024 in a 4:3 one. Something from the right side of a wide window has to move in a narrower one. The rule: what would be more than half out of sight goes to the edge, anything else stays as you left it, and the saved place doesn't change. `tests/test_screen_shape.py` runs these addons with their windows' real sizes on a simulated client, drags them with its mouse and changes the shape of the screen.
+
+Put things in place in a wide window first, such as 1920 x 1080. Then pick a resolution like 1024 x 768 or pull the game's window narrower, and at the end make it wide again.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| SH1 | In `/zb` pick *One bag (Cherry's)*. Drag three bags side by side to the right edge, one to the left side, and the money box near the right edge. Change the shape of the window. | In the narrow window the three are still side by side at the right edge and the money box is as far from it as before. The bag on the left hasn't moved. All are back in the wide window. |
+| SH2 | Pick *One bag (classic zBag)* and tick *Use one bank*. Drag the bag to the left edge and the bank to the right edge. Change the shape, Reload UI and open both again. | Both are whole on the screen, also right after the login. In the wide window they are where you left them. |
+| SH3 | Press *Reset bag positions*, open the game's own backpack at the right edge and type `/zb all`. | *All bags* opens left of the backpack when there is no room to its right. |
+| SH4 | Type `/grid test` and drag the frames to the right edge by their tab. Change the shape of the window. | All frames are in sight at the right edge of the narrow window, and at their old place in the wide one. |
+| SH5 | In KittyCombo's options tick *Show the mode button* and *Show current mode*. Move both into the lower right corner with a right-drag and change the shape. Then set a bigger UI scale and log in again. | Both are on the screen each time, and clicking them opens the mode pictures. |
+| SH6 | In `/cinfo` tick *Show all client buffs and debuffs*, *Use saved custom cast bar position* and *Fixed (sticky) tooltip position*. Move the quest list, the buffs (Shift+drag), the cast bar and the tooltip box to the right edge. Change the shape, cast something and hover a monster. | All four are in sight at the right edge, the first buffs too, and back at their places in the wide window. |
+
 ## Show all client buffs and debuffs (Cherry's Info 1.0.4, not yet released)
 
 `tests/test_cherrys_info_all_buffs.py` runs AllBuffs.lua, the options window and the XML pool with a simulated client whose effect list works like the client source (sprite/rolesprite.cpp): reading, rows, timers, one read per burst of events, no garbage while running, cancel, move and the counts of `/cinfo buffs`. The game's own buff frame names (PlayerBuffFrame, PlayerBuffButtonN, PlayerDebuffButtonN) are assumed from the kit's other code; `/cinfo buffs` reports what the client really has.

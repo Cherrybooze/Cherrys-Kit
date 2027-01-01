@@ -35,6 +35,7 @@ Kitty.onLoad = function(this)
 		"COMBATMETER_DAMAGE", "CHAT_MSG_COMBAT", "CASTING_START", "EXTRA_ACTIONBAR_SHOW",
 		"WARNING_MESSAGE", "ACTIONBAR_SLOT_CHANGED", "MACROFRAME_UPDATE",
 		"CHAT_MSG_GUILD", "CHAT_MSG_PARTY", "UPDATE_MOUSEOVER_UNIT", "PLAYER_SKILLED_CHANGED",
+		"SCREEN_RESIZE",
 	};
 	Kitty.registeredEvents = events;
 	for _, event in ipairs(events) do
@@ -344,6 +345,12 @@ Kitty.onEvent = function(this, event, arg1, arg2, arg3, arg4)
 		if(Kitty.slotManager ~= nil) then
 			Kitty.slotManager:onUpdate(arg1);
 		end
+	end
+
+	----------------------------------------------------------------------------
+	-- The game's window has another shape: keep the mode button on the screen
+	if(event == "SCREEN_RESIZE") then
+		Kitty.ModeUI.place();
 	end
 
 	----------------------------------------------------------------------------

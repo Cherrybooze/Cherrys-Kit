@@ -159,6 +159,13 @@ function T.Setup()
   T.Refresh(true)
 end
 
+-- The list's scale, and its width in the interface's units
+local function measures()
+  local S = Q.S()
+  local s = math.max(0.5, math.min(2.5, tonumber(S.scale) or 1))
+  return s, math.floor((tonumber(S.width) or 240) * s + 0.5)
+end
+
 function T.Position()
   local S = Q.S()
   local f = CQ_Tracker
@@ -166,8 +173,8 @@ function T.Position()
     return
   end
   if S.x and S.y then
-    local us = uiScale()
-    place(f, "UIParent", (tonumber(S.x) or 0) / us, (tonumber(S.y) or 0) / us)
+    local us, _, width = uiScale(), measures()
+    place(f, "UIParent", Q.OnScreen(tonumber(S.x) or 0, width * us) / us, (tonumber(S.y) or 0) / us)
   else
     Q.Try(f, "ClearAllAnchors")
     Q.Try(f, "SetAnchor", "TOPRIGHT", "TOPRIGHT", "UIParent", -40, 230)
@@ -194,6 +201,7 @@ end
 function T.StyleChanged()
   T.style = T.style + 1
   T.Refresh(true)
+  T.Position() -- for its new width
 end
 
 -- Reads the tracked quests and redraws when something changed (or force is set).
@@ -267,8 +275,7 @@ function T.Draw(list)
     T.rows = {}
     return
   end
-  local s = math.max(0.5, math.min(2.5, tonumber(S.scale) or 1))
-  local W = math.floor((tonumber(S.width) or 240) * s + 0.5)
+  local s, W = measures()
   local titlePx = math.floor((tonumber(S.titleSize) or 13) * s + 0.5)
   local textPx = math.floor((tonumber(S.textSize) or 11) * s + 0.5)
   local pad = math.floor(6 * s + 0.5)

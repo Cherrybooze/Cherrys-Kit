@@ -355,7 +355,7 @@ G.allDirty = true
 G.ANIMATE_EVERY = 0.05
 
 G.EVENTS = {
-  "VARIABLES_LOADED", "LOADING_END", "PARTY_MEMBER_CHANGED", "PARTY_LEADER_CHANGED",
+  "VARIABLES_LOADED", "LOADING_END", "SCREEN_RESIZE", "PARTY_MEMBER_CHANGED", "PARTY_LEADER_CHANGED",
   "UNIT_HEALTH", "UNIT_MANA", "UNIT_SKILL", "UNIT_BUFF_CHANGED", "UNIT_CLASS_CHANGED",
   "UNIT_TARGET_CHANGED", "RAID_TARGET_CHANGED", "UNIT_PET_CHANGED", "EXCHANGECLASS_SUCCESS",
 }
@@ -420,6 +420,8 @@ function G.OnEvent(event, arg1)
     if G.Mouse then
       G.Mouse.Apply()
     end
+  elseif event == "SCREEN_RESIZE" and G.Layout.width then
+    G.Layout.Position(G.Layout.width, G.Layout.height)
   end
 end
 

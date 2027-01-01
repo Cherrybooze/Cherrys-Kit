@@ -49,6 +49,7 @@ class TooltipReadTests(unittest.TestCase):
             PlayerDB={Players={Realm={}}},RealmName="Realm",Locale={Tooltip={HP="HP",LVL="Level",TARGET="Target"}},
             Original=function(_,fn) return fn end,MarkOurs=function() end}
           pbInfoSettings={MODIFYTOOLTIP=true,STICKYTOOLTIP=true,GameTooltipPosition={100,200},SHOWMOUSEOVERTARGET=true}
+          CherrysQuests={OnScreen=function(x) return x end}
           lines={}
           GameTooltip={ClearAllAnchors=function() end,SetAnchor=function() end,Hide=function() end,
             ClearLines=function() lines={} end,SetText=function(_,text) title=text end,

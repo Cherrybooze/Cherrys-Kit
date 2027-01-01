@@ -189,6 +189,8 @@ function K.OnEvent(event)
     K.BagsChanged()
   elseif event == "BAG_UPDATE_COOLDOWN" then
     K.cooldownsDirty = true
+  elseif event == "SCREEN_RESIZE" and K.storageInitialized then
+    K.ScreenChanged()
   end
 end
 
@@ -304,10 +306,19 @@ local function positions()
   return v["allpos"]
 end
 
+-- pos: x, y and how wide the screen was, all in pixels (K.OnScreen). In a window of another shape, what was in the right
+-- half keeps its distance to the right edge, so bags side by side stay side by side. Places saved before 5.07-ck23 have
+-- no width: they get today's once they fit.
 local function placeAt(frame, pos)
   local scale = GetUIScale and GetUIScale() or 1
+  local x, width, screen = pos[1], frame:GetWidth() * scale, K.ScreenWidth()
+  if not pos[3] and x + width <= screen then
+    pos[3] = screen
+  elseif pos[3] and x + width / 2 > pos[3] / 2 then
+    x = x + screen - pos[3]
+  end
   frame:ClearAllAnchors()
-  frame:SetAnchor("TOPLEFT", "TOPLEFT", "UIParent", pos[1] / scale, pos[2] / scale)
+  frame:SetAnchor("TOPLEFT", "TOPLEFT", "UIParent", K.OnScreen(x, width) / scale, pos[2] / scale)
 end
 
 K.PAGE_X, K.PAGE_Y = {}, {}
@@ -328,7 +339,13 @@ function K.ApplyAllPositions()
   else
     zBagKitAllChrome:ClearAllAnchors()
     if BagFrame and BagFrame:IsVisible() then
-      zBagKitAllChrome:SetAnchor("TOPLEFT", "TOPRIGHT", BagFrame, 4, 0)
+      -- right of the backpack, or left of it without room there
+      local scale, left = GetUIScale and GetUIScale() or 1, BagFrame:GetPos()
+      local width, x = zBagKitAllChrome:GetWidth(), BagFrame:GetWidth() + 4
+      if left + (x + width) * scale > K.ScreenWidth() then
+        x = math.max(-left / scale, -4 - width)
+      end
+      zBagKitAllChrome:SetAnchor("TOPLEFT", "TOPLEFT", BagFrame, x, 0)
     else
       zBagKitAllChrome:SetAnchor("CENTER", "CENTER", "UIParent", 0, 0)
     end
@@ -346,7 +363,7 @@ end
 local function framePos(frame)
   local ok, x, y = pcall(function() return frame:GetPos() end)
   if ok and x and y then
-    return { x, y }
+    return { x, y, K.ScreenWidth() }
   end
 end
 
@@ -443,15 +460,11 @@ function K.UpdateCherry()
   end
 end
 
-function K.OpenCherry()
-  K.cherryOpen = true
+local function placeCherry()
   local pos = positions()
-  local locked = var()["cherrylock"] == 1
   for page = 1, 6 do
     local frame = _G["zBagKitCB" .. page]
     if frame then
-      setShown(_G["zBagKitCB" .. page .. "Grip"], not locked)
-      K.CherryLayout(page, pos["cols" .. page] or 6)
       if pos["cherry" .. page] then
         placeAt(frame, pos["cherry" .. page])
       else
@@ -459,6 +472,19 @@ function K.OpenCherry()
       end
     end
   end
+end
+
+function K.OpenCherry()
+  K.cherryOpen = true
+  local pos = positions()
+  local locked = var()["cherrylock"] == 1
+  for page = 1, 6 do
+    if _G["zBagKitCB" .. page] then
+      setShown(_G["zBagKitCB" .. page .. "Grip"], not locked)
+      K.CherryLayout(page, pos["cols" .. page] or 6)
+    end
+  end
+  placeCherry()
   K.UpdateCherry()
 end
 
@@ -582,6 +608,18 @@ end
 function K.OnAllEvent(event)
   if event == "PLAYER_BAG_CHANGED" then
     K.BagsChanged()
+  end
+end
+
+-- The game's window has another shape: what is open moves back on the screen; the rest is placed when it opens.
+function K.ScreenChanged()
+  K.PlaceWindows()
+  K.ApplyMoney()
+  if K.cherryOpen then
+    placeCherry()
+  end
+  if zBagKitAll and zBagKitAll:IsVisible() then
+    K.ApplyAllPositions()
   end
 end
 

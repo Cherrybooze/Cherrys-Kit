@@ -78,6 +78,7 @@ pbInfo - Xml/CastingBar.xml
 				<Scripts>
 					<OnLoad>if (pbInfo.Off) then return end; 
 						this:RegisterEvent("VARIABLES_LOADED");
+						this:RegisterEvent("SCREEN_RESIZE");
 						this:RegisterEvent("CASTING_START");
 						this:RegisterEvent("CASTING_STOP");
 						this:RegisterEvent("CASTING_FAILED");
@@ -86,9 +87,10 @@ pbInfo - Xml/CastingBar.xml
 						pbInfo.CastingBar.TimeNeed = 0;
 					</OnLoad>
 					<OnEvent>if (pbInfo.Off) then return end; 
-						if (event == "VARIABLES_LOADED" and pbInfoSettings["CASTINGBARMOVEONLOAD"]) then
+						if ((event == "VARIABLES_LOADED" or event == "SCREEN_RESIZE") and pbInfoSettings["CASTINGBARMOVEONLOAD"]) then
 							local scale, x, y = GetUIScale(), unpack(pbInfoSettings["CastingBarPosition"]);
 							if (x > 0 and y > 0) then
+								x = CherrysQuests.OnScreen(x, CastingBarFrame:GetWidth() * scale);
 								CastingBarFrame:ClearAllAnchors();
 								CastingBarFrame:SetAnchor("TOPLEFT", "TOPLEFT", "UIParent", x / scale, y / scale);
 							end;

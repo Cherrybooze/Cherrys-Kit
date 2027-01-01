@@ -37,6 +37,7 @@ Cherry's Info brings together five addons that used to be separate downloads: **
 
 **Also fixed**
 
+- In a narrower game window than before, such as 4:3 after 16:9, the quest list, the buffs, the cast bar and the fixed tooltip stay on the screen. From the right side of a wide window they were beyond its edge; they go to the edge now, and back to their place in the wide window.
 - A right click in **Show all client buffs and debuffs** cancels the buff you clicked, also when another one ended a moment before, and the tooltip follows the icon under the mouse.
 - `/cq track` finds an NPC whichever way you write its capitals, and a **Tracking list slot** above 5 works.
 - The macro window shows the game's own icons from the first to the last one. **Delete** and **Import** name the macro they are about and act on that one, whatever you select in the meantime. The icon lists leave memory when the window closes.

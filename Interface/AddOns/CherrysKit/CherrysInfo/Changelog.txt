@@ -27,6 +27,10 @@ Cherry's Info
 - Npcs.lua: NpcTrack_SearchNpc wants the letter case of the name, so /cq track tries a second time with
   its longest word written as a name; a slot above NpcTrack_GetMax() raises that limit; the pin's
   colour is 0..1.
+- Saved places are pixels of a screen that is always 768 high and as wide as the window's shape makes it.
+  Q.OnScreen keeps the quest list, the buffs (all of them, since the first ones are at the right edge), the
+  cast bar, the fixed tooltip and pbInfo's older quest list in view in a narrower window. SCREEN_RESIZE
+  places the first three again. What is saved stays as it is.
 - Extended Macro Icons 3.1.2: the game's own icons count from 0, so the first one can be picked and the
   last cell isn't the default icon; the questions before deleting and importing name their macro and
   act on it; the icon lists are let go when the window closes; an updated file is used after Reload UI.

@@ -181,6 +181,39 @@ function K.Freeze(event)
   end
 end
 
+-- Places are kept in the client's pixels. The screen is always 768 of them high and as wide as the window's shape makes
+-- it, so a place from a wide window can be beyond the edge of a narrower one.
+function K.ScreenWidth()
+  return type(GetScreenWidth) == "function" and tonumber(GetScreenWidth()) or UIParent:GetWidth() * GetUIScale()
+end
+
+-- The x for a window `width` pixels wide: x itself, or with more than half of it out of sight the edge on that side.
+function K.OnScreen(x, width)
+  local screen = K.ScreenWidth()
+  if x + width / 2 > screen then
+    return math.max(0, screen - width)
+  elseif x + width / 2 < 0 then
+    return 0
+  end
+  return x
+end
+
+-- The one bag's and the one bank's windows go where they were left: from zBag, which hangs on the right edge of the
+-- screen, and from zBagB on the left one.
+local function placeWindow(window, home, x, y)
+  if x and y then
+    local scale, homeX = GetUIScale(), home:GetPos()
+    x = K.OnScreen(homeX + x, window:GetWidth() * scale) - homeX
+    window:ClearAllAnchors()
+    window:SetAnchor("TOPLEFT", "TOPLEFT", home, x / scale, y / scale)
+  end
+end
+
+function K.PlaceWindows()
+  placeWindow(zBagBackground, zBag, zBag_VAR["bx"], zBag_VAR["by"])
+  placeWindow(zBagBBackground, zBagB, zBag_VAR["bbx"], zBag_VAR["bby"])
+end
+
 -- Where the game's bag and bank windows were before the one bag moved them off screen.
 function K.RememberPos(frame, key)
   if not frame or (K.remembered and K.remembered[key]) then
@@ -202,7 +235,7 @@ local function putBack(frame, key, point, relativePoint, x, y)
   local pos = zBag_VAR[key]
   if type(pos) == "table" and pos[1] then
     local scale = GetUIScale and GetUIScale() or 1
-    frame:SetAnchor("TOPLEFT", "TOPLEFT", "UIParent", pos[1] / scale, pos[2] / scale)
+    frame:SetAnchor("TOPLEFT", "TOPLEFT", "UIParent", K.OnScreen(pos[1], frame:GetWidth() * scale) / scale, pos[2] / scale)
   else
     frame:SetAnchor(point, relativePoint, "UIParent", x, y)
   end

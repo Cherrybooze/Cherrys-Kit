@@ -21,6 +21,8 @@ Version **1.1.7** · Kit release **0.11.121** · [All addons / hub](../README.md
 
 **The frames stay where they are when you change "Grow from".** Picking another corner used to move them by their own width or height, sometimes off the screen. `/grid reset` and **Move to the middle of the screen** now put them in the middle, whichever corner they grow from.
 
+**They stay on the screen in a game window of another shape.** In a narrower window than before, such as 4:3 after 16:9, frames from the right side were beyond its edge. Frames that would be more than half out of sight go to the edge now, straight after you resize the game too, and back to their place in the wide window.
+
 **Options go where you see them.** With separate profiles for solo, party and raid, the Debuffs and Buffs pages could still write into the profile you had before your group changed; they follow the one in use now, and an open window shows it. On the Clicks page, **All classes** shows and changes the bindings for all classes, and says so when this class has its own on that button. **Create** takes a new profile's name without pressing Enter first.
 
 **Members.** The mana bar for augurs and druids comes and goes when a member swaps classes. A raid slot that gets another player no longer flashes red for damage, and with two pets of the same name only the one you target is marked. The HoT timers line makes no new tables. All of this has simulated-client coverage and still needs an in-game check.

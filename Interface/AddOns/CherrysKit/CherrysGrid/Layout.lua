@@ -70,7 +70,9 @@ function L.Compute(groups)
   return spots, W, H
 end
 
--- Puts the layout frame where the saved corner is (P.x / P.y are that corner in screen pixels).
+-- Puts the layout frame where the saved corner is (P.x / P.y are that corner in screen pixels). The screen is always 768
+-- of them high and as wide as the window's shape makes it: frames from a wide window that would be more than half out of
+-- sight in a narrower one go to its edge. P.x stays.
 function L.Position(W, H)
   local P = G.P
   local frame = CGrid_Layout
@@ -81,6 +83,10 @@ function L.Position(W, H)
   local c = CORNER[P.anchor] or CORNER.TOPLEFT
   local x = (tonumber(P.x) or 300) / us - c[1] * W
   local y = (tonumber(P.y) or 300) / us - c[2] * H
+  local screen = (GetScreenWidth and tonumber(GetScreenWidth()) or 1024) / us
+  if x + W / 2 > screen then
+    x = math.max(0, screen - W)
+  end
   G.Try(frame, "ClearAllAnchors")
   G.Try(frame, "SetAnchor", "TOPLEFT", "TOPLEFT", "UIParent", x, y)
 end
