@@ -479,36 +479,85 @@ const there = (page, ...keys) => { const all = listed(page, 'roster-view'); retu
 
 
 class MailTests(GhostCase):
+    prelude = GhostCase.prelude + r"""
+const sec = ms => Math.floor(ms / 1000);
+const mail = (read, inbox, sent) => ({read: sec(read), inbox, sent});
+const letter = (to, subject, gold, at, send = '') => ({at: sec(at), to, subject, gold, diamonds: 0, cod: 0, items: '', details: '', send});
+const cells = row => row.children.map(cell => text(cell));
+// Whose mailbox waits for what, from whom; and the Sent list: who a name leads to stands after it
+const waiting = page => page.document.querySelector('#mail-waiting tbody').children.map(cells).map(([who, from, subject]) => `${who} < ${from}: ${subject}`);
+const leads = (row, at) => `${text(row.children[at])} (${row.children[at].querySelector('[data-char]')?.dataset.char || ''})`;
+const sent = page => page.document.querySelector('#mail-sent tbody').children.map(row => `${leads(row, 1)} > ${leads(row, 2)}: ${text(row.children[3])}`);
+"""
+
     def test_what_it_sent_still_arrives(self):
         self.run_page(r"""
-  const sec = ms => Math.floor(ms / 1000);
-  const mail = (read, inbox, sent) => ({read: sec(read), inbox, sent});
-  const letter = (to, subject, gold, at) => ({at: sec(at), to, subject, gold, diamonds: 0, cod: 0, items: '', details: '', send: ''});
-  const zuzu = person('Zuzu', 'Gaia', 1, t0 - H, {mail: mail(t0 - 5 * H, [{from: 'Ann', subject: 'Left behind', gold: 70, diamonds: 0, cod: 0, items: 0, minutes: 20000}], [letter('Ann', 'Before it moved', 500, t0 - 2 * H)])});
-  const ann = person('Ann', 'Gaia', 2, t0 - 3 * H, {mail: mail(t0 - 4 * H, [], [])});
+  const zuzu = person('Zuzu', 'Gaia', 1, t0 - H, {roster: ['Ann', 'Zuzu'], mail: mail(t0 - 5 * H, [{from: 'Ann', subject: 'Left behind', gold: 70, diamonds: 0, cod: 0, items: 0, minutes: 20000}], [letter('Ann', 'Before it moved', 500, t0 - 2 * H)])});
+  let ann = person('Ann', 'Gaia', 2, t0 - 3 * H, {roster: ['Ann', 'Zuzu'], mail: mail(t0 - 4 * H, [], [])});
   const zizi = came(zuzu, 'Zizi', 'Kadmos', due + 5 * H, {mail: mail(due + 5 * H, [], [letter('Eve', 'From over there', 9, due + 5 * H)])});
   const eve = person('Eve', 'Kadmos', 3, t0 - 3 * H, {mail: mail(t0 - 4 * H, [], [])});
-  const plan = record('Zuzu', 'Gaia', 'Kadmos');
   show(zuzu, ann, eve);
-  const [browser, page] = await start([plan]);
+  const [browser, page] = await start([record('Zuzu', 'Gaia', 'Kadmos')]);
   await tab(page, 'mail');
-  const shown = () => text(page.id('tab-mail'));
-  assert.ok(shown().includes('Before it moved') && shown().includes('Left behind'), shown());
-  // Moved: the mailbox it left behind is gone, and the one it wrote to still has its letter
+  // Its own mailbox can still be emptied before it goes
+  assert.deepEqual(waiting(page), ['Zuzu < Ann: Left behind', 'Ann < Zuzu: Before it moved']);
+  assert.deepEqual(sent(page), ['Zuzu (gaia|zuzu) > Ann (gaia|ann): Before it moved']);
+  // Gone, as Ann's login screen said, and not seen on its new server yet: so is the mailbox it left, and its letter still waits
+  ann = {...ann, roster: ['Ann'], saved: saved(due + 3 * H)};
+  show(zuzu, ann, eve);
+  browser.now = due + 4 * H;
+  await cameBack(page);
+  assert.equal(kept(browser)[0][3], 'moved');
+  assert.deepEqual(waiting(page), ['Ann < Zuzu: Before it moved']);
+  assert.deepEqual(sent(page), ['Zuzu (kadmos|zuzu) > Ann (gaia|ann): Before it moved']);
+  // Back under another name: the letter of its old copy leads to who it is now
   browser.now = due + 6 * H;
   show(zuzu, ann, eve, zizi);
   await cameBack(page);
   assert.equal(kept(browser)[0][3], 'done');
-  for (const words of ['Before it moved', 'From over there']) assert.ok(shown().includes(words), words);
-  assert.ok(!shown().includes('Left behind'));
-  assert.equal(page.text('nav-count-mail'), '2');
+  const all = () => {
+    assert.deepEqual(waiting(page), ['Ann < Zuzu: Before it moved', 'Eve < Zizi: From over there']);
+    assert.deepEqual(sent(page), ['Zizi (kadmos|zizi) > Eve (kadmos|eve): From over there', 'Zuzu (kadmos|zizi) > Ann (gaia|ann): Before it moved']);
+    assert.equal(page.text('nav-count-mail'), '2');
+  };
+  all();
   // The same when the helper left its old copy out, with only its mail
   show(ann, eve, {...zizi, former: [{name: 'Zuzu', server: 'Gaia', at: sec(due + 4 * H)}]});
   folder.bank.gone = [{name: 'Zuzu', server: 'Gaia', mail: zuzu.mail}];
   await cameBack(page);
-  for (const words of ['Before it moved', 'From over there']) assert.ok(shown().includes(words), words);
-  assert.ok(!shown().includes('Left behind'));
-  assert.equal(page.text('nav-count-mail'), '2');
+  all();
+""")
+
+    def test_what_it_sent_from_both_servers_stays_apart(self):
+        self.run_page(r"""
+  // It kept its name. What it sent from its old server and from the new one are two lists, and both begin at the first
+  const ben = person('Ben', 'Gaia', 1, t0 - H, {mail: mail(t0 - 5 * H, [], [letter('Ann', 'One', 1, t0 - 3 * H), letter('Ann', 'Two', 2, t0 - 3 * H), letter('Ann', 'Last', 4, t0 - 2 * H)])});
+  const now = came(ben, 'Ben', 'Kadmos', due + 5 * H, {mail: mail(due + 5 * H, [], [letter('Eve', 'Red', 10, due + 4.5 * H), letter('Eve', 'Blue', 20, due + 4.5 * H)])});
+  show(ben, person('Ann', 'Gaia', 2, t0 - 3 * H), person('Eve', 'Kadmos', 3, t0 - 3 * H), now);
+  const [browser, page] = await start([record('Ben', 'Gaia', 'Kadmos')], {now: due + 6 * H, stored: {mailSentCompact: true}});
+  await cameBack(page);
+  assert.equal(kept(browser)[0][3], 'done');
+  await tab(page, 'mail');
+  assert.ok(page.id('mail-sent-compact').checked);
+  const table = () => sent(page).map(line => line.replace(/^ \(\)/, ''));
+  assert.deepEqual(table(), ['Ben (kadmos|ben) > Eve (kadmos|eve): ▸ 2 mails', 'Ben (kadmos|ben) > Ann (gaia|ann): Last', 'Ben (kadmos|ben) > Ann (gaia|ann): ▸ 2 mails']);
+  // Opening one send doesn't open the other list's second one
+  await page.click(page.id('mail-sent').querySelectorAll('.mail-send-toggle')[0]);
+  assert.deepEqual(table(), ['Ben (kadmos|ben) > Eve (kadmos|eve): ▾ 2 mails', ' > Eve (kadmos|eve): Blue', ' > Eve (kadmos|eve): Red', 'Ben (kadmos|ben) > Ann (gaia|ann): Last',
+    'Ben (kadmos|ben) > Ann (gaia|ann): ▸ 2 mails']);
+""")
+
+    def test_a_letter_counts_once(self):
+        self.run_page(r"""
+  const fs = require('node:fs'), vm = require('node:vm'), {FOLDER} = require(path.join(process.argv[1], 'page_dom.js')), gb = vm.createContext({console, Intl});
+  for (const [file, name] of [['roster.js', 'GBRoster'], ['mail.js', 'GBMail']]) vm.runInContext(fs.readFileSync(path.join(FOLDER, file), 'utf8') + `;this.${name} = ${name};`, gb);
+  const people = [person('Ann', 'Gaia', 2, t0, {mail: mail(t0 - 5 * H, [], [letter('ann', 'To herself', 7, t0 - H)])})];
+  gb.GBRoster.prepare(people, null, null);
+  const old = {name: 'Zuzu', server: 'Gaia', mail: mail(t0 - 5 * H, [], [letter('Ann', 'Once', 500, t0 - 2 * H)])};
+  // An old copy that both the helper and the page left out, and a name on the list it was sent to that is the sender's own
+  const box = gb.GBMail.mailboxes(people, sec(t0), [old, {...old}]).get('gaia|ann');
+  assert.deepEqual([box.count, box.gold], [1, 500]);
+  assert.deepEqual(plain(gb.GBMail.sentLog(people, 9, [old, {...old}]).map(item => item.subject)), ['To herself', 'Once']);
 """)
 
 
@@ -542,6 +591,12 @@ class FolderModeTests(GhostCase):
     return JSON.parse((await coming).json).characters.find(one => `${one.server}|${one.name}` === key).note;
   };
   assert.equal(await noteOf('Kadmos|Zizi'), 'healer');
+  // The same when a namesake on another server has logged in since: the copy in that save file has no time of its own
+  put('Zuzu', line('Zuzu', 'Kerub', 8) + notes('Zuzu~1~healer'), iso(at + 2 * H), line('Zuzu', 'Gaia', 1));
+  await cameBack(page);
+  assert.equal(await noteOf('Kadmos|Zizi'), 'healer');
+  put('Zuzu', line('Zuzu', 'Gaia', 1) + notes('Zuzu~1~healer'), iso(t0 - H));
+  await cameBack(page);
   // Another Ann, on another server, logs in after the maintenance. Ann's own copy rides along in that save file without a
   // time of its own, and that is no login on her old server
   put('Ann', line('Ann', 'Kerub', 9, `\`A~${sec(t0 - 40 * D)}~o`), iso(due + 7 * H), line('Ann', 'Gaia', 2, `\`A~${sec(t0 - 40 * D)}~o`));
