@@ -33,6 +33,8 @@ STRINGS = {
     "CHARACTER_SELECT_CREATE": "Create", "LOGIN_ACCOUNT_NAME": "Account", "LOGIN_ACCOUNT_PASSWORD": "Password",
     "LOGIN_ACCOUNT_LOGIN": "Log in", "LOGIN_PLAYER_NAME": "Name", "CHARACTER_CREATE_NAME_TIP": "A name",
     "LOGIN_HUMAN": "Human", "LOGIN_ELF": "Elf", "LOGIN_DWARF": "Dwarf", "LOGIN_MALE": "Male", "LOGIN_FEMALE": "Female",
+    "PASSWORD_INPUT_FAILED": "Wrong password: %d of 5", "CAPTCHA_EXPIRED": "Too late",
+    "LOGIN_RENAME_TEXT": "Choose a new name", "LOGIN_CONFIRM_PASSWORD": "Second password",
 }
 
 RUNTIME = r"""
@@ -257,6 +259,7 @@ function UI.update(elapsed)
 end
 function UI.click(o, key, double)
   local s = S[o]
+  if not s.enabled then return end
   if s.kind == 'CheckButton' then
     s.checked = not s.checked
   end
@@ -485,7 +488,7 @@ function M.IsChecked(o) return S[o].checked end
 function M.SetFocus(o) UI.focus = o end
 function M.ClearFocus(o) if UI.focus == o then UI.focus = nil end end
 function M.HighlightText() end
-function M.AddHistoryLine() end
+function M.AddHistoryLine(o, text) S[o].history = (S[o].history or '') .. text .. '\n' end
 function M.SetPasswordMode(o, on) S[o].password = on end
 
 function M.SetMinMaxValues(o, min, max)
@@ -527,6 +530,7 @@ function M.AddSeparator(o) end
 function M.SetOwner() end
 
 function M.SetFile(o, file) S[o].file = file end
+function M.Reload(o) S[o].reloads = (S[o].reloads or 0) + 1 end
 M.SetTexture = M.SetFile
 function M.SetTexCoord(o, l, r, t, b) S[o].coords = {l or 0, r or 1, t or 0, b or 1} end
 function M.SetAlphaMode(o, mode)
@@ -547,14 +551,52 @@ CLIENT = {
     {'Cherrybooze', 1, 102, 'Priest', 100, 'Druid', 'Obsidian Stronghold', nil, 7},
   },
   maxCharacters = 8,
-  servers = { -- location, name, isPVP, characters, load, maintenance
+  servers = { -- location, name, isPVP, characters, load, maintenance, and by name what keeps a player out:
+    -- closed (not there), limit (no new accounts), young (below its age)
     {'EU', 'Gaia', false, 2, 1, false}, {'DE', 'Aynara', false, 0, 1, false}, {'DE', 'Kadmos', false, 0, 2, false},
   },
+  last = 'Gaia', -- the server played last
+  selected = 0,
   zones = {{'Gaia 1', 1}, {'Gaia 2', 1}, {'Gaia 3', 2}, {'Gaia 4', 3}},
   classes = {'Warrior', 'Scout', 'Rogue', 'Mage', 'Priest', 'Knight', 'Warden', 'Druid', 'Warlock', 'Champion'},
   files = {}, -- extra files for loadfile, by lower-case path
   entered = {},
+  asked = {}, -- what this screen sent to a server, in order: {function, its values}
+  answer = {}, -- what such a function gives back at once, by its name
 }
+local function ask(name, ...)
+  table.insert(CLIENT.asked, {name, ...})
+  return CLIENT.answer[name]
+end
+local function server(name)
+  for _, s in ipairs(CLIENT.servers) do
+    if s[2] == name then return s end
+  end
+end
+-- A list from the login server (CAccountLogin::SetServerList): with "Record server" on the client joins the last one
+-- by itself, and then the list doesn't open
+function CLIENT.list()
+  if CLIENT.realmRecord and CLIENT.server == '' then ChangeServerList(CLIENT.last or '') end
+  UI.event('SERVER_LIST_UPDATE')
+  if CLIENT.server == '' and not CLIENT.listed then
+    UI.event('CLOSE_LOGIN_DIALOG')
+    UI.event('OPEN_SERVER_LIST')
+  end
+  CLIENT.listed = true
+end
+-- The server picked lets the player in, and its characters arrive
+function CLIENT.arrive()
+  UI.event('CLOSE_LOGIN_DIALOG')
+  UI.event('SET_LOGIN_SCREEN', 'charselect')
+  CLIENT.selected = 0
+  UI.event('UPDATE_CHARACTER_SELECT_LIST')
+  SelectCharacter(CLIENT.selected)
+end
+-- ... or doesn't
+function CLIENT.refuse(reason)
+  CLIENT.server = ''
+  UI.event('OPEN_LOGIN_DIALOG', 'OKAY', reason)
+end
 function GetVersion() return CLIENT.version end
 function GetAccountName() return CLIENT.account end
 function GetServerName() return CLIENT.server end
@@ -568,17 +610,46 @@ end
 function GetNumCharacters() return #CLIENT.characters end
 function GetCharacterInfo(i) local c = CLIENT.characters[i] if c then return unpack(c, 1, 9) end end
 function GetMaxCharacterCreate() return CLIENT.maxCharacters end
-function SelectCharacter(i) UI.event('UPDATE_SELECTED_CHARACTER', i) end
-function EnterWorld(channel) table.insert(CLIENT.entered, channel) end
+function SelectCharacter(i)
+  i = math.min(math.max(1, i), #CLIENT.characters)
+  if CLIENT.selected ~= i then
+    CLIENT.selected = i
+    UI.event('UPDATE_SELECTED_CHARACTER', i)
+  end
+end
+function EnterWorld(channel)
+  if type(channel) ~= 'number' then
+    error("bad argument #1 to 'EnterWorld' (number expected, got " .. type(channel) .. ')', 2)
+  end
+  table.insert(CLIENT.entered, channel)
+end
+function CancelEnterWorld() ask('CancelEnterWorld') end
 function GetNumParalleZones() return #CLIENT.zones end
 function GetParalleZonesInfo(i) local z = CLIENT.zones[i] return z[1], z[2] end
 function GetNumServerList() return #CLIENT.servers end
 function GetServerListInfo(i)
   local s = CLIENT.servers[i]
-  return s[1], s[2], s[3], s[4], s[5], s[6], false, '', false, false, false, false
+  return s[1], s[2], s[3], s[4], s[5], s[6], not (s[6] or s.closed), '', false, false, s.limit == true, s.young == true
 end
 function GetCurrentServerList() return CLIENT.server end
-function ChangeServerList(name) CLIENT.server = name end
+-- As CAccountLogin::SetRealmName: it says nothing when it doesn't let the player in. CLIENT.age: the account's age is
+-- known (the list's own flag is set without it too).
+function ChangeServerList(name)
+  local s = server(name)
+  if s and ((s.young and CLIENT.age) or s[6] or s.closed or (s.limit and s[4] == 0)) then return end
+  if CLIENT.server == name then return end
+  CLIENT.server = name
+  ask('ChangeServerList', name)
+  if s then UI.event('OPEN_LOGIN_DIALOG', 'WAITING_QUEUE', 'Connecting') end
+end
+function RefreshServerList() ask('RefreshServerList') end
+function CancelWaitingQueue() ask('CancelWaitingQueue') end
+function ConfirmPassword(text) ask('ConfirmPassword', text) end
+function ConfirmPassword2(text) ask('ConfirmPassword2', text) end
+function ConfirmCaptcha(text) ask('ConfirmCaptcha', text) end
+function SetSecondPassword(first, second) return ask('SetSecondPassword', first, second) or 0 end
+function SetCharacterName(name) return ask('SetCharacterName', name) or 0 end
+function GetPasswordErrorCount() return CLIENT.wrong or 1 end
 function GetSelectedRealmState() return CLIENT.realmRecord end
 function SetSelectedRealmState(on) CLIENT.realmRecord = on end
 function IsHideLoginUI() return false end
@@ -591,12 +662,15 @@ function SetCharacterSelectFacing() end
 function GetTickCount() return 1000 end
 function PlaySoundByPath() end
 function OpenCharacterSelect() end
-function CloseCharacterSelect() end
+function CloseCharacterSelect() CLIENT.selected = 0 end
 function SetCurrentScreen(name) CLIENT.screen = name end
 function AcceptUserAgreement() end
 function DisconnectFromServer() end
 function CloseServerList() end
-function DefaultServerLogin() end
+function DefaultServerLogin(account, password)
+  CLIENT.server, CLIENT.listed = '', false
+  ask('DefaultServerLogin', account, password)
+end
 function QuitGame() end
 function GetCharacterHairColor() return 1, 1, 1 end
 function GetCharacterRace() return 0 end
@@ -615,7 +689,7 @@ function GetCharacterCreateNumHairs() return 6 end
 function GetCharacterCreateNumFaces() return 6 end
 function GetCharacterCreateFigureInfo() return 0, 100, 50 end
 function GetCharacterCreateClassInfo() return 1, true, 2, true, 3, true, 4, true, 5, true, 6, true end
-function CreateCharacter() end
+function CreateCharacter(name) ask('CreateCharacter', name) end
 function CharacterCreate_SetLookAtFace() end
 function CloseCharacterCreateModel() end
 function LoginColorTextureFrame_SetColor() end -- logincolorpickerframe, left out
@@ -630,6 +704,10 @@ end
 
 def local(tag):
     return tag.split("}")[-1]
+
+
+_TREES = {}  # an XML file's tree, read once for all screens of a test run
+_RESOLVED = {}  # by what was left out: a node of those trees with its templates filled in
 
 
 class LoginUI:
@@ -652,7 +730,7 @@ class LoginUI:
         if before:
             self.lua.execute(before)
         self.templates = {}
-        self.fonts = {}
+        self.resolved = _RESOLVED.setdefault(self.skip, {})
         self.load()
 
     # ! ===================== files =====================
@@ -687,7 +765,9 @@ class LoginUI:
 
     # ! ===================== XML =====================
     def load_xml(self, path, entry):
-        root = ET.parse(path).getroot()
+        if path not in _TREES:
+            _TREES[path] = ET.parse(path).getroot()
+        root = _TREES[path]
         for node in root:
             if node.get("virtual", "").lower() == "true":
                 self.templates[node.get("name")] = node
@@ -703,9 +783,15 @@ class LoginUI:
                 self.ui.fire(obj, "OnLoad")
 
     def resolve(self, node):
+        """The node with its templates filled in, for reading only: the next screen gets the same one"""
         name = node.get("inherits")
         if not name or name not in self.templates:
             return node
+        if node not in self.resolved:
+            self.resolved[node] = self.fill_in(node, name)
+        return self.resolved[node]
+
+    def fill_in(self, node, name):
         template = self.resolve(self.templates[name])
         out = copy.deepcopy(template)
         attrs = dict(out.attrib)
@@ -872,6 +958,28 @@ class LoginUI:
     def visible(self, obj):
         return self.ui.visible(obj)
 
+    def run(self, code):
+        """Lua run as a part of the login screen; its value"""
+        return self.lua.execute(code)
+
+    def press(self, name, key):
+        """A key the way the client hands it to the focused box, or to a frame's own On<key>Pressed"""
+        self.ui.fire(self.g(name), key)
+
+    def asked(self):
+        """What the login screen sent since the last look: [function, its values...]"""
+        sent = [tuple(call.values()) for call in self.lua.globals().CLIENT.asked.values()]
+        self.lua.execute("CLIENT.asked = {} ")
+        return sent
+
+    def dialog(self):
+        """The open dialog's kind and text, or None"""
+        frame = self.g("LoginDialogFrame")
+        if not self.visible(frame):
+            return None
+        text = self.g("LoginDialog_text")
+        return frame.current, self.state(text).text if self.visible(text) else None
+
     def character_screen(self):
         self.event("SET_LOGIN_SCREEN", "charselect")
         self.event("UPDATE_CHARACTER_PARALLEZONE")
@@ -880,8 +988,9 @@ class LoginUI:
 
     def server_screen(self):
         self.event("SET_LOGIN_SCREEN", "login")
-        self.event("OPEN_SERVER_LIST")
         self.event("SERVER_LIST_UPDATE")
+        self.event("CLOSE_LOGIN_DIALOG")
+        self.event("OPEN_SERVER_LIST")
 
     def snapshot(self):
         """What is drawn: every shown object's look and place, by name"""

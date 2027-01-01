@@ -2,6 +2,13 @@ local me = {}
 -- local _,y = loadfile("interface/loginxml/frames/login.dialog.lua") lprint(y) 
 LoginDialogTypes = {}
 
+-- Back to the server list without the second password (or the picture's letters) that a server asked for. It asks
+-- once for each login to it, so picking the same server again has to log in to it anew: login.server.login
+local function toServers()
+  login.server.rejoin = true
+  login.GOTO('server', 'account')
+end
+
 -- login.dialog.show("PASSWORD_FAILED")
 LoginDialogTypes.PASSWORD_FAILED = {
   text = TEXT('LOGIN_PASSWORD_FAILED'), --
@@ -11,6 +18,7 @@ LoginDialogTypes.PASSWORD_FAILED = {
     QuitGame();
   end,
 }
+LoginDialogTypes.LOGIN_PASSWORD_FAILED = LoginDialogTypes.PASSWORD_FAILED -- as the client's event is named
 
 -- login.dialog.show("CREATE_CHARACTER")
 LoginDialogTypes.CREATE_CHARACTER = {
@@ -28,7 +36,7 @@ LoginDialogTypes.CREATE_CHARACTER_SUCCESS = {
   text = TEXT('CREATE_CHARACTER_SUCCESS'), --
   confirmText = TEXT('LOGIN_OKAY'), --
   onConfirm = function()
-    SetLoginScreen('charselect');
+    login.GOTO('charselect')
   end,
 }
 
@@ -97,7 +105,12 @@ LoginDialogTypes.SELECT_CHARACTER_ZONENOTEXIST = {
   confirmText = TEXT('LOGIN_OKAY'), --
   cancelText = TEXT('LOGIN_CANCEL'), --
   onConfirm = function()
-    EnterWorld(login.charselect.selected);
+    EnterWorld(login.charselect.channel);
+  end,
+  onCancel = function() -- else the next character entered would go to the first zone too
+    if CancelEnterWorld then
+      CancelEnterWorld();
+    end
   end,
 }
 
@@ -110,6 +123,7 @@ LoginDialogTypes.OPEN_ACTIVATE_WEB = {
     LinkActivateWeb();
   end,
 }
+LoginDialogTypes.LINK_ACTIVATE_WEB = LoginDialogTypes.OPEN_ACTIVATE_WEB -- as the client's event is named
 
 -- login.dialog.show("VALID_TIME_ERROR")
 LoginDialogTypes.VALID_TIME_ERROR = {
@@ -154,6 +168,16 @@ LoginDialogTypes.SERVER_ILLEGAL_AGE = {
   confirmText = TEXT('LOGIN_OKAY'),
 }
 
+-- login.dialog.show("SERVER_CLOSED"): login.server looks for it in every new server list while this is open
+LoginDialogTypes.SERVER_CLOSED = {
+  text = '%s is closed at the moment. You will join it as soon as it opens.', --
+  cancelText = TEXT('LOGIN_CANCEL'), --
+  onCancel = function()
+    login.server.stopWaiting()
+    login.setLoginData()
+  end,
+}
+
 -- login.dialog.show("CONFIRM_PASSWORD")
 LoginDialogTypes.CONFIRM_PASSWORD = {
   text = TEXT('LOGIN_CONFIRM_PASSWORD'), --
@@ -162,9 +186,8 @@ LoginDialogTypes.CONFIRM_PASSWORD = {
   onConfirm = function(edit)
     ConfirmPassword(edit);
   end, --
-  onCancel = function() --
-    login.GOTO('server', 'account')
-  end, passwordMode = 1, --
+  onCancel = toServers, --
+  passwordMode = 1, --
   hasEdit = 1, --
   locked = 1,
 }
@@ -209,9 +232,8 @@ LoginDialogTypes.CONFIRM_PASSWORD2 = {
   onConfirm = function(edit)
     ConfirmPassword2(edit);
   end, --
-  onCancel = function() --
-    login.GOTO('server', 'account')
-  end, passwordMode = 1, --
+  onCancel = toServers, --
+  passwordMode = 1, --
   hasEdit = 1, --
   locked = 1, --
 }
@@ -226,22 +248,25 @@ LoginDialogTypes.CONFIRM_PASSWORD_FAILED2 = {
   end,
 }
 
--- login.dialog.show("CONFIRM_CAPTCHA_FAILED")
-LoginDialogTypes.CONFIRM_CAPTCHA_FAILED = {
-  text = TEXT('PASSWORD_INPUT_FAILED'), --
-  replFN = GetPasswordErrorCount, --
+-- login.dialog.show("CONFIRM_CAPTCHA"): the letters in a picture that the game has just written to this file
+LoginDialogTypes.CONFIRM_CAPTCHA = {
+  text = 'Type the letters in the picture.', --
+  picture = 'Interface\\Login\\Captcha\\Captcha.bmp', --
   confirmText = TEXT('LOGIN_OKAY'), --
+  cancelText = TEXT('LOGIN_CANCEL'), --
+  onConfirm = function(edit)
+    ConfirmCaptcha(edit);
+  end, --
+  onCancel = toServers, --
+  hasEdit = 1, --
+  locked = 1,
 }
--- login.dialog.show("CONFIRM_CAPTCHA_TIME_EXPIRED")
-LoginDialogTypes.CONFIRM_CAPTCHA_TIME_EXPIRED = {
-  text = TEXT('CAPTCHA_EXPIRED'), --
-  confirmText = TEXT('LOGIN_OKAY'), --
-}
+
 -- login.dialog.show("CONFIRM_ENTER_WORLD")
 LoginDialogTypes.CONFIRM_ENTER_WORLD = {
   confirmText = TEXT('LOGIN_OKAY'), --
   onConfirm = function()
-    EnterWorld(CHARACTERSELECT_REGION_SELECTED); --
+    EnterWorld(login.charselect.channel);
   end,
 }
 
@@ -283,50 +308,63 @@ LoginDialogTypes.PASSWORD_SHOW = {
   locked = 1,
 }
 
--- login.dialog.show("LOGINRENAME_SHOW")
+-- What SetCharacterName can answer at once. 0: the name is on its way to the server.
+local RENAME_ERRORS = {
+  [-1] = 'CHARACTER_CREATE_NAME_TO_SHORT',
+  [-2] = 'CHARACTER_CREATE_NAME_TO_LONG',
+  [-3] = 'CHARACTER_CREATE_NAME_WRONGFUL',
+  [-4] = 'CHARACTER_CREATE_NAME_WRONGFUL',
+  [-10] = 'CHARACTER_NOT_EXIST',
+  [-11] = 'CHARACTER_RENAME_ERROR',
+}
+-- Why a name can't be had, then the box for a name again, with that name in it
+local function askNameAgain(text, name)
+  me.show('OKAY', nil, {text = text, onCancel = function()
+    me.show('LOGINRENAME_SHOW', nil, {edit1 = name})
+  end})
+end
+
+-- login.dialog.show("LOGINRENAME_SHOW"): a character whose name somebody on its new server has already
 LoginDialogTypes.LOGINRENAME_SHOW = {
   text = TEXT('LOGIN_RENAME_TEXT'), --
   confirmText = TEXT('LOGIN_OKAY'), --
-  confirmDisabled = false, cancelText = TEXT('LOGIN_CANCEL'), --
+  cancelText = TEXT('LOGIN_CANCEL'), --
   placeholder1 = TEXT('LOGIN_PLAYER_NAME'), --
-  onConfirm = function(edit1)
-    local result = SetCharacterName(edit1);
-    local text = nil
-    result = 0
-    if result == -1 then
-      text = TEXT('CHARACTER_CREATE_NAME_TO_SHORT')
-    elseif result == -2 then
-      text = TEXT('CHARACTER_CREATE_NAME_TO_LONG')
-    elseif result == -3 or result == -4 then
-      text = TEXT('CHARACTER_CREATE_NAME_WRONGFUL')
-    elseif result == -10 then
-      text = TEXT('CHARACTER_NOT_EXIST')
-    elseif result == -11 then
-      text = TEXT('CHARACTER_RENAME_ERROR')
-    else
-      me.show('LOGINRENAME_SHOW', nil, {confirmDisabled = true})
+  onConfirm = function(name)
+    if name == '' then
+      askNameAgain(TEXT('CHARACTER_CREATE_NAME_ERR'), name)
       return
     end
-    local function onCancel()
-      me.show('LOGINRENAME_SHOW')
+    local problem = RENAME_ERRORS[SetCharacterName(name)]
+    if problem then
+      askNameAgain(TEXT(problem), name)
+      return
     end
-    me.show('OKAY', nil, {text = text, onCancel = onCancel})
+    -- Without a Confirm to press until the server answers: LOGINRENAME_SUCCESS or LOGINRENAME_FAILED
+    me.asked = name
+    me.show('LOGINRENAME_SHOW', nil, {edit1 = name, confirmDisabled = true})
   end, --
   hasEdit = 1, --
   locked = 1,
 }
 
 function me.onAction(frame, confirm)
-  if (confirm and frame.data.confirmText) or (not confirm and frame.data.cancelText) or fn then
+  local data = frame.data
+  if not data or (confirm and data.confirmDisabled) then
+    return
+  end
+  if (confirm and data.confirmText) or (not confirm and data.cancelText) then
     LoginDialogFrame:Hide()
   end
-
-  local fn = frame.data[confirm and 'onConfirm' or 'onCancel']
-  if fn then
-    pcall(fn, LoginDialog_edit1:GetText(), LoginDialog_edit2:GetText())
-  end
+  -- Emptied before the handler runs: a dialog it opens may fill them in
+  local text1, text2 = LoginDialog_edit1:GetText(), LoginDialog_edit2:GetText()
   LoginDialog_edit1:SetText('')
   LoginDialog_edit2:SetText('')
+  local fn = data[confirm and 'onConfirm' or 'onCancel']
+  if fn then
+    pcall(fn, text1, text2)
+  end
+  me.showWaiting()
 end
 function me.registerEvents(this)
   -- this:RegisterEvent('LOADING_START');
@@ -363,13 +401,22 @@ function me.registerEvents(this)
   this:RegisterEvent('CONFIRM_PASSWORD_FAILED2');
 end
 function me.onEvent(event)
+  if me[event] then
+    return pcall(me[event], arg1, arg2, arg3, arg4)
+  end
   if LoginDialogTypes[event] then
     me.show(event)
     return true
   end
-  return pcall(me[event], arg1, arg2, arg3, arg4)
+  return false
 end
 function me.OPEN_LOGIN_DIALOG(which, text, data)
+  local name = me.refused
+  me.refused = nil
+  if name and which == 'OKAY' then
+    askNameAgain(text, name)
+    return
+  end
   me.show(which, nil, {text=text, repl=data})
 end
 function me.CLOSE_LOGIN_DIALOG()
@@ -383,9 +430,30 @@ end
 function me.LOGINRENAME_SUCCESS()
   me.hide('LOGINRENAME_SHOW')
 end
+-- The reason follows right away: OPEN_LOGIN_DIALOG with OKAY
 function me.LOGINRENAME_FAILED()
-  if me.hide('LOGINRENAME_SHOW') then
-    me.show('LOGINRENAME_SHOW')
+  me.refused = me.hide('LOGINRENAME_SHOW') and me.asked or nil
+end
+-- A wrong answer, or one that came too late, is followed right away by the next picture
+function me.CONFIRM_CAPTCHA_FAILED()
+  me.captchaNote = string.format(TEXT('PASSWORD_INPUT_FAILED'), GetPasswordErrorCount())
+end
+function me.CONFIRM_CAPTCHA_TIME_EXPIRED()
+  me.captchaNote = TEXT('CAPTCHA_EXPIRED')
+end
+function me.CONFIRM_CAPTCHA()
+  local note = me.captchaNote
+  me.captchaNote = nil
+  me.hide('CONFIRM_CAPTCHA') -- the picture before
+  me.show('CONFIRM_CAPTCHA', nil, note and {text = note .. '\n' .. LoginDialogTypes.CONFIRM_CAPTCHA.text})
+end
+function me.CONFIRM_CAPTCHA_OK()
+  me.hide('CONFIRM_CAPTCHA')
+end
+-- The connection is gone, and with it every question the server had asked
+function me.SET_LOGIN_SCREEN(which)
+  if which == 'login' and LoginDialogFrame.locked then
+    me.hide(nil, true)
   end
 end
 function me.UPDATE_LOGIN_DIALOG(arg1, arg2)
@@ -416,26 +484,37 @@ end
 function me.hide(which, force)
   if LoginDialogFrame:IsVisible() and (LoginDialogFrame.current == which or force) then
     LoginDialogFrame:Hide()
+    me.showWaiting()
     return true
   end
   return false
 end
+-- What the server said while a question of its own was open (locked), once that is answered
+function me.showWaiting()
+  local waiting = me.waiting
+  if waiting and not LoginDialogFrame:IsVisible() then
+    me.waiting = nil
+    me.show('OKAY', nil, waiting)
+  end
+end
 function me.show(which, data, overwrite)
+  -- A kind this screen doesn't know still has something to say
+  data = data or LoginDialogTypes[which] or (overwrite and overwrite.text and LoginDialogTypes.OKAY)
   if not data then
-    data = LoginDialogTypes[which]
+    return
   end
   local frame = LoginDialogFrame
   if not frame:IsVisible() then
     frame:Show()
   else
     if frame.locked then
+      if which == 'OKAY' then
+        me.waiting = overwrite
+      end
       return
     end
     LoginDialog_edit1:SetText('')
     LoginDialog_edit2:SetText('')
-  end
-  if data == nil then
-    return
   end
   if overwrite then
     local _data = data
@@ -456,6 +535,13 @@ function me.show(which, data, overwrite)
   local edit1 = LoginDialog_edit1
   local edit2 = LoginDialog_edit2
   local text = LoginDialog_text
+  if data.picture then
+    LoginDialog_picture:SetFile(data.picture)
+    LoginDialog_picture:Reload() -- the file has the same name every time
+    LoginDialog_picture:Show()
+  else
+    LoginDialog_picture:Hide()
+  end
   local _text = data.text
   if _text then
     if data.repl or data.replFN then
@@ -533,7 +619,8 @@ function me.adjustHeight()
   end
   local tHeight = text:IsVisible() and text:GetHeight() + 25 or 0
   local eHeight = edit1:IsVisible() and edit1:GetHeight() + 10 or 0
-  LoginDialog:SetHeight(bHeight + tHeight + eHeight)
+  local pHeight = LoginDialog_picture:IsVisible() and LoginDialog_picture:GetHeight() + 10 or 0
+  LoginDialog:SetHeight(bHeight + tHeight + pHeight + eHeight)
 end
 
 login.dialog = me;

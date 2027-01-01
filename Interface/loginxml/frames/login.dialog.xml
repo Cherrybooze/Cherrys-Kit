@@ -86,6 +86,19 @@
                 </Anchor>
               </Anchors>
             </FontString>
+            <!-- the letters some servers ask for (CONFIRM_CAPTCHA) -->
+            <Texture name="$parent_picture" hidden="true">
+              <Size>
+                <AbsDimension x="200" y="60"/>
+              </Size>
+              <Anchors>
+                <Anchor point="TOP" relativePoint="BOTTOM" relativeTo="$parent_text">
+                  <Offset>
+                    <AbsDimension x="0" y="10"/>
+                  </Offset>
+                </Anchor>
+              </Anchors>
+            </Texture>
           </Layer>
         </Layers>
         <Frames>

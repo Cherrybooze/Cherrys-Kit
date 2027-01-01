@@ -109,7 +109,6 @@ function me.GOTO(which, next, SLS)
     end
     return me.GOTO(me.history[2])
   end
-  if login[1]==which then return end;
   -- Leaving for the account or server screen: the next character list belongs to a new login,
   -- so "Log in if only one character" and "Log in the first character" may act on it again
   if (which == 'account' or which == 'server') and me.charselect and me.charselect._locks then
@@ -160,6 +159,7 @@ function me.getAutoServer()
   local isAuto = me.autologin.srv
   me.autologin.srv = nil
   me.autologin.srv_sel = nil
+  me.holdRecord(false)
   return res, isAuto
 end
 function me.getAutoChar()
@@ -176,6 +176,23 @@ function me.setLoginData(srv, char, srv_sel, char_sel)
     srv_sel = srv_sel, --
     chars = char_sel, --
   }
+  me.holdRecord((srv or srv_sel) ~= nil)
+end
+-- With "Record server" on, the client joins the last server as soon as a server list arrives, before this screen can
+-- say which one it wants. So that is off from a login to a certain server until the list is there.
+function me.holdRecord(hold)
+  if hold and GetSelectedRealmState() then
+    SetSelectedRealmState(false)
+    me.recorded = true
+  elseif not hold and me.recorded then
+    SetSelectedRealmState(true)
+    me.recorded = nil
+  end
+end
+function me.OPEN_LOGIN_DIALOG(which)
+  if which == 'OKAY' then -- the login failed
+    me.holdRecord(false)
+  end
 end
 
 -- ! ==============================================================
@@ -220,6 +237,16 @@ end
 function me.CONFIRM_PASSWORD()
   me.pw_helper.confirm = true
   me.EnterPW()
+end
+-- Some servers ask for the same password once more before a character enters. Filled in once by itself: five wrong
+-- ones lock the characters for an hour.
+function me.CONFIRM_PASSWORD2()
+  local pw, def = me.getSecPassword()
+  if me.pw_helper and not me.pw_helper.again and (pw or def) then
+    me.pw_helper.again = true
+    login.dialog.hide('CONFIRM_PASSWORD2')
+    LoginDialogTypes.CONFIRM_PASSWORD2.onConfirm(pw or def)
+  end
 end
 
 function me.addSecPW(account, secpw)

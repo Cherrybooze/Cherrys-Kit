@@ -41,9 +41,14 @@ function me.onShow()
     me.zoom(true)
 end
 
-function me.CHARACTER_CREATE_SUCCESS()
+-- gifts: what the new character gets, as item links, when there is something
+function me.CHARACTER_CREATE_SUCCESS(gifts)
     login.GOTO('charselect')
     me.CHARACTER_CREATE_FAILED()
+    if gifts then
+        local text = gifts:gsub('|H.-|h(.-)|h', '%1')
+        login.dialog.show('OKAY', nil, {text = text})
+    end
 end
 function me.CHARACTER_CREATE_FAILED() login.dialog.hide('CREATE_CHARACTER') end
 -- ! ==============================================================
@@ -271,7 +276,7 @@ function me.generateName()
     local max = login.config.charname_max
     if type(min) ~= "number" or min < 4 then min = 4 end
     if type(max) ~= "number" or max > 16 then max = 16 end
-    local length = math.random(min, max)
+    local length = math.random(math.min(min, max), max)
 
     local cons_1 = {
         "b", "c", "d", "f", "g", "h", "j", "k", "l", "m", "n", "p", "r", "s",
@@ -313,9 +318,7 @@ function me.generateName()
         end
     end
 
-    if name:len()>16 then
-        name = name:sub(1,16)
-    end
+    name = name:sub(1, max) -- the last syllable can be one too many
     -- Capitalise
     name = name:sub(1, 1):upper() .. name:sub(2, -1):lower()
 

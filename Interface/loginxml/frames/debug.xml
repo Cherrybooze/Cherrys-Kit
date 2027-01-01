@@ -26,7 +26,7 @@
         <Scripts>
           <OnEnterPressed>
             local text = this:GetText()
-            if not string.match(text, "^\s*$") then
+            if not string.match(text, "^%s*$") then
               this:AddHistoryLine(text)
             end
             LoginDebug.onCommand(this) -- campnext commands, else runs it as Lua

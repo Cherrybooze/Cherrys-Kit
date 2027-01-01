@@ -59,11 +59,13 @@
         </Anchors>
         <Scripts>
           <OnLoad>
-            this:SetChecked(GetSelectedRealmState())
             if LoginLook then
               LoginLook.check(this, 22)
             end
           </OnLoad>
+          <OnShow>
+            this:SetChecked(GetSelectedRealmState())
+          </OnShow>
           <OnClick>
 						SetSelectedRealmState(this:IsChecked());
           </OnClick>
@@ -93,6 +95,9 @@
       <OnKeyDown>
         login.server.onKeyDown(key)
       </OnKeyDown>
+      <OnUpdate>
+        login.server.onUpdate(elapsedTime)
+      </OnUpdate>
     </Scripts>
   </Frame>
 </Ui>
