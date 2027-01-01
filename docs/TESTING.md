@@ -1,8 +1,8 @@
-# In-game checks for kit 0.11.115
+# In-game checks
 
 The automated tests run production Lua 5.1 modules and XML handlers with simulated client APIs. They cover the reported logic failures; the native client's drawing, input, sound and event timing still need these checks.
 
-Install the Full ZIP into the game's Interface/AddOns folder, merge CherrysKit, and Reload UI. For individual updates, update the hub too: RWA 0.9.31 requires hub 0.4.14 or later; UMM 7.0.1-ck14 and later require **0.4.34** for the modern mail window (0.4.17 for its History files). Cherry's Info 1.0 requires hub **0.4.27**, and Addon LoadTimes 1.3.0 requires hub **0.4.22**. Cherry's Bar 1.1.7 requires hub **0.4.23**, and Cherry's Loginxml 1.2.2 and LogNextChar 1.2.2 require hub **0.4.25**. The Full ZIP includes hub **0.4.25**.
+Sections marked *not yet released* are for versions that come after kit **0.11.120**: take the addon folders from `main` for them. The other sections can be checked with the published release. Install the files into the game's `Interface/AddOns` folder with the game closed, and start it again. An addon that you update on its own needs the hub version named in its README.
 
 ## Rows for deleted kitties, seconds below 0, the last row (Cherry's KittyCombo 1.7.22, not yet released)
 
@@ -328,7 +328,7 @@ The game draws a text in the font it had when the text was set. The simulated cl
 | KO7 | Give a buff row **Imaginary cooldown (s)** `20` (a normal row, not override), and hit the dummy for a minute. | The buff fires about every 20 seconds while you keep pressing, and still only when its own cooldown and conditions allow it. |
 | KO8 | Export the kitty and import the code again. If you have a 1.7.19 install, import it there too. | The override row comes back as override with its conditions. KittyCombo 1.7.19 refuses the code and names the unsupported condition `imaginaryCooldown`. |
 
-## Press early on a kitty row (Cherry's KittyCombo 1.7.19, not yet released)
+## Press early on a kitty row (Cherry's KittyCombo 1.7.19)
 
 `tests/test_kitty_press_early.py` runs the kitty engine against a model of the game's cooldown timing, taken from the client and server source: the server lowers whole-second cooldowns on each character's one-second beat and sets them when a spell ends, a request that arrives while a spell is still running is dropped, the client starts its countdown when the cast report arrives, and the client stops sending casts for about a second after five unanswered requests. A damage meter's count from a Warrior/Warden kitty (17 Charged Chops and 16 other skills in 30 seconds with "Skill is ready: Charged Chop 0", 23 and 19 with a `/cast Charged Chop` macro line) fits the model only when Charged Chop starts no global cooldown and the other skills do: they fit in right after each chop, but one landing just after the server's beat pushes that chop back a second. In that model **Press early (s)** 0.75 gets 22 to 30 Charged Chops (30 when pressing about 10 times a second at 100 ms ping, about 25 at 250 ms ping, fewer when pressing slowly), and the other skills still fire 13 to 15 times instead of 14 to 17. Without Press early the row gets 15 to 21, and with only "Skill is ready" removed 17 to 24. With Press early on the attack rows below as well (their "Skill is ready" 0 removed), the other skills fire 15 to 19 times and Charged Chop keeps its count: at up to 100 ms ping and at least 7 presses a second about 30 Charged Chops and 18 or 19 other skills. The real server may differ, so count in game. Use a Warrior/Warden and a training dummy, and a damage meter that counts hits per skill.
 
@@ -420,7 +420,7 @@ The tests use throwaway game folders and local release folders; none of this has
 | UM43 | Move `CherrysKit\zBag` out of AddOns for a moment and restart the game. Open a mailbox. | The mail window opens, and `/umm` works. |
 | UM44 | On **Compose**, send 1 gold to a name that doesn't exist. Press the broom, write a mail to an alt with a text and no gold, and send it. | The first fails. The alt gets the second without any gold. |
 
-## Busy save files and missed logouts (Global Bank 1.6.10, not yet released)
+## Busy save files and missed logouts (Global Bank 1.6.10)
 
 Restart the helper first, so it runs the new files.
 
@@ -431,7 +431,7 @@ Restart the helper first, so it runs the new files.
 | BS3 | With the helper running, log in a character, move an item, and log out while the Global Bank page is open on Bank. | The item shows in its new place within a few seconds, as before. |
 | BS4 | Switch with Next from a character that has the same name on another server to one that hasn't, log out, and run `show <second character>` in the helper. | The second character shows its own data. Neither character's other-server entry changes. |
 
-## Cascade the game windows (Global Bank 1.6.9, extension 1.4.0, not yet released)
+## Cascade the game windows (Global Bank 1.6.9, extension 1.4.0)
 
 Needs Python 3. Update the helper files and reload the extension (the page's sidebar says Version 1.4.0). Open the page's **Connection** panel; the options are under **Game windows**.
 
@@ -455,7 +455,7 @@ Needs Python 3. Update the helper files and reload the extension (the page's sid
 | WC15 | Put Chrome over the game windows and press the button in the popup. | The game windows come in front of Chrome, newest in front, and Chrome keeps the keyboard. Clicking Chrome brings it back over them. |
 | WC16 | Turn **Keep game windows on top** on and press the button, then click Chrome. | The game windows stay above Chrome. Turning it off and pressing again lets other programs cover them again. |
 
-## Snapshots after switching characters, automatic helper (Global Bank 1.6.8, extension 1.3.8, not yet released)
+## Snapshots after switching characters, automatic helper (Global Bank 1.6.8, extension 1.3.8)
 
 Reload the extension first; the page's sidebar says Version 1.3.8.
 
@@ -466,7 +466,7 @@ Reload the extension first; the page's sidebar says Version 1.3.8.
 | GS3 | Open the helper with **Start Global Bank helper.bat**, then turn **Run automatically while Chrome is open** on in the popup. | Within about 20 seconds the window says the helper moved to the background and how to get the terminal view back; the popup shows the helper running. |
 | GS4 | With the option on, end the background helper's PowerShell process in Task Manager and wait a minute. | The popup shows the helper running again. |
 
-## Character transfers on the Characters page (Global Bank 1.6.7, extension 1.3.7, not yet released)
+## Character transfers on the Characters page (Global Bank 1.6.7, extension 1.3.7)
 
 Not run on the real site yet: the reader was checked against a copy of the transfer page made from screenshots. Reload the extension first; the page's sidebar says Version 1.3.7.
 
@@ -482,7 +482,7 @@ Not run on the real site yet: the reader was checked against a copy of the trans
 | XF8 | Type `#xfer` in the Characters search. | Only characters with a planned transfer, or one waiting for its login, are listed. |
 | XF9 | Register a transfer for a character Global Bank has no save for (one not logged in since Global Bank was installed). | **Characters** gets a row for it with its name, server and plate; class, level, gold, bag, bank and the other fields stay blank. Its hover card and details say it is known from the transfer page only. After the maintenance it shows on its new server with **Log in to confirm transfer**. |
 
-## Characters by account, Gameforge names and renamed transfers (Global Bank 1.6.15, extension 1.4.5, not yet released)
+## Characters by account, Gameforge names and renamed transfers (Global Bank 1.6.15, extension 1.4.5)
 
 Reload the extension first; the page's sidebar says Version 1.4.5.
 
@@ -499,7 +499,7 @@ Reload the extension first; the page's sidebar says Version 1.4.5.
 | CT9 | For a moved character the page didn't match, right-click it, pick **Pick who it is on …** and choose the new one, or **Another name…** to type it before its first login. | Its row shows the new name with the old one beside it; once that name logs in on the new server, the transfer is Done. **Not renamed to …** in its right-click menu takes it back. |
 | CT10 | Open **Gold overview**. | The heading lists each server's gold, richest first, then **Total:** with all the gold and the full caps. Hovering a server shows its exact gold and how many characters it counts; a hidden server isn't listed. |
 
-## Sent mail grouped by send (Global Bank 1.6.14, extension 1.4.4, not yet released)
+## Sent mail grouped by send (Global Bank 1.6.14, extension 1.4.4)
 
 Reload the extension first; the page's sidebar says Version 1.4.4. Chrome must have run once since Windows started, so the game knows the time.
 
@@ -513,7 +513,7 @@ Reload the extension first; the page's sidebar says Version 1.4.4. Chrome must h
 | SM6 | Untick **Compact**, reload the page. | The flat list is back, one row per mail, and stays after the reload. |
 | SM7 | Send a mail, wait more than 30 seconds, send another. | Two lines. |
 
-## Transfer log page (Global Bank 1.6.12, extension 1.4.2, not yet released)
+## Transfer log page (Global Bank 1.6.12, extension 1.4.2)
 
 Reload the extension first; the page's sidebar says Version 1.4.2.
 
@@ -524,7 +524,7 @@ Reload the extension first; the page's sidebar says Version 1.4.2.
 | TL3 | Cancel a transfer on the site, or log in to confirm a moved one. | It leaves the Transfer log within a few seconds, and the menu count drops; the full log under Characters, Transfers still has it. |
 | TL4 | Under **Characters**, **Transfers**, look at a transfer whose maintenance has passed (due, moved or done). | It shows **Kept** instead of Forget, with a tooltip saying it can no longer be cleared. One that was matched by what it carries has **Not the same…** instead. Planned ones before their maintenance, cancelled ones and ones that didn't move still have Forget. |
 
-## Account names from the site (Global Bank 1.6.11, extension 1.4.1, not yet released)
+## Account names from the site (Global Bank 1.6.11, extension 1.4.1)
 
 Reload the extension first; the page's sidebar says Version 1.4.1.
 
@@ -537,7 +537,7 @@ Reload the extension first; the page's sidebar says Version 1.4.1.
 | SA5 | Right-click one of those characters and pick **Forget the site's account details**. | The RoM account goes back to *Name's account* (or your name for it), and the e-mail address no longer shows. Opening the site's pages again brings them back. |
 | SA6 | Log in on the site with another account and open the transfer page within 30 minutes of SA1. | If its fields show on the page, its characters get its own username and address. If they don't, and a character there is already kept for the first account, nothing is linked. |
 
-## Global Bank Addons page (not yet released)
+## Global Bank Addons page
 
 Not run on Windows yet: the tests check the page in Node and the bridge's offload and restore in PowerShell where it is installed. Use a game folder you can afford to change, with the game closed unless a row says otherwise.
 
