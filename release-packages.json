@@ -78,7 +78,7 @@
     {
       "folder": "CherrysChat",
       "title": "Cherry's Chat",
-      "version": "0.11.6",
+      "version": "0.11.7",
       "command": "/cchat",
       "description_file": "04-cherrys-chat.md",
       "summary": "Selectable chat, copying, emoji and chat display settings.",
@@ -306,7 +306,7 @@
     {
       "folder": "CherrysInfo",
       "title": "Cherry's Info",
-      "version": "1.0.5",
+      "version": "1.0.6",
       "command": "/cinfo, /cq",
       "description_file": "16-cherrys-info.md",
       "summary": "Quest tracker with Ctrl+click NPCs, richer tooltips with IDs, target portrait HP%, chat filters and 10,500+ macro icons.",

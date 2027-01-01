@@ -1,6 +1,6 @@
 # Cherry's Info
 
-Version **1.0.5** · Kit release **0.11.121** · [All addons / hub](../README.md)
+Version **1.0.6** · Kit release **0.11.121** · [All addons / hub](../README.md)
 
 <!-- requirements: tools/curseforge_pages.py writes this -->
 
@@ -20,6 +20,10 @@ Version **1.0.5** · Kit release **0.11.121** · [All addons / hub](../README.md
 **Quests, tooltips, ID numbers, target health and macro icons in one addon, with one settings window (`/cinfo` and `/cq`).**
 
 Cherry's Info brings together five addons that used to be separate downloads: **Cherry's Quests**, **pbInfo**, **TooltipIds**, **PortraitHP** and **Extended Macro Icons**. They now share one folder (`CherrysKit/CherrysInfo/`), one switch in `/ck` and one window.
+
+## Updated in 1.0.6
+
+**Timestamps with Cherry's Chat.** Blank lines get no time, and Cherry's Chat can ask for the time and the chat filters of the lines it draws itself, so the time shows in front of each line and not as a column under the chat. This has simulated-client coverage and still needs an in-game check.
 
 ## Updated in 1.0.5
 

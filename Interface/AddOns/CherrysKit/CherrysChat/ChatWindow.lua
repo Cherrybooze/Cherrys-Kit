@@ -1888,6 +1888,9 @@ function Wn.FlushGameText()
   for i = 1, Wn.WINDOWS do
     local chat = C.Chat(i)
     local orig = chat and C.originals[chat]
+    -- Past Cherry's Info, whose timestamps would turn the blank lines into rows of times.
+    local _, inner = C.InnerFilter(chat, orig)
+    orig = inner or orig
     if orig and not (Wn.flushed and Wn.flushed[i]) then
       Wn.flushed = Wn.flushed or {}
       Wn.flushed[i] = true

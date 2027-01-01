@@ -1,5 +1,9 @@
 Cherry's Info
 
+1.0.6 (2027-01-01)
+- inc.ChatFrame.lua: pbInfo.ChatFrame.Filter returns a chat line with timestamp and filters applied (nil when
+  hidden), for Cherry's Chat's own window; AddMessage uses it. A blank line gets no timestamp.
+
 1.0.5 (2026-12-25)
 - inc.Chat.lua: a stray bracket kept the file, and so /mobinfo, from loading.
 - Tooltips: every BAG_ITEM_UPDATE drops the cached material counts (its argument is the body slot plus

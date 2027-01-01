@@ -34,7 +34,7 @@ function C.MarkOurs(wrapper)
   return wrapper
 end
 
-C.version = "0.11.6"
+C.version = "0.11.7"
 C.MAX_WINDOWS = 10
 C.MIN_FONT, C.MAX_FONT = 6, 40
 C.MIN_W, C.MIN_H = 120, 60
@@ -735,6 +735,24 @@ end
 
 C.hookFailed = {}
 
+-- Cherry's Info (pbInfo) wraps a chat frame's AddMessage on the frame's first chat event, so it can end up
+-- inside our wrapper. While Cherry's Chat draws the window the inner AddMessage never runs, and lines lost
+-- pbInfo's timestamps and filters (in game, 2027-01-01: the stamps of blank lines showed under ours).
+-- Returns pbInfo's filter and the AddMessage pbInfo wraps, when pbInfo sits right inside orig.
+function C.InnerFilter(f, orig)
+  local pb = type(pbInfo) == "table" and type(pbInfo.ChatFrame) == "table" and pbInfo.ChatFrame
+  if not pb or orig ~= pb.AddMessage or type(pb.Filter) ~= "function" then
+    return nil
+  end
+  local ok, inner = pcall(function()
+    return f.pbInfoChatFrame_OriginalAddMessage
+  end)
+  if not ok or type(inner) ~= "function" or C.ours[inner] then
+    return nil
+  end
+  return pb.Filter, inner
+end
+
 local function wrapAddMessage(i)
   local f = C.Chat(i)
   if not f or C.originals[f] then
@@ -748,9 +766,21 @@ local function wrapAddMessage(i)
     return
   end
   local wrapper = function(self, msg, ...)
+    local call = orig
     if type(msg) == "string" then
       if C.Crypt then
         msg = C.Crypt.Incoming(msg)
+      end
+      -- pbInfo's timestamp and filters first, so the log, the copy text and our window get them too.
+      local filter, inner = C.InnerFilter(self, orig)
+      if filter then
+        local good, out = pcall(filter, self, msg)
+        if good then
+          if type(out) ~= "string" then
+            return -- pbInfo hides this line
+          end
+          msg, call = out, inner
+        end
       end
       C.Log(i, msg, ...)
       if C.Win and C.Win.Owns(i) then
@@ -763,7 +793,7 @@ local function wrapAddMessage(i)
       local colored, result = pcall(C.ColourPlayerLinks, msg)
       if colored then msg = result end
     end
-    return orig(self, msg, ...)
+    return call(self, msg, ...)
   end
   C.MarkOurs(wrapper)
   local set = pcall(function()

@@ -20,10 +20,12 @@ function pbInfo.ChatFrame.TimeStamp()
 	return stamp;
 end;
 
-function pbInfo.ChatFrame.AddMessage(this, message, r, g, b)
+-- Cherry's Kit: what pbInfo does to a chat line, without printing it. Returns the line to print, or nil when a
+-- filter hides it. Cherry's Chat calls this for the lines it draws itself, which never reach the game's AddMessage.
+function pbInfo.ChatFrame.Filter(this, message)
 -- Info: maybe use AskPlayerInfo() for player information
 	if (pbInfoSettings["ENABLE"] == false) then
-		return this:pbInfoChatFrame_OriginalAddMessage(message, r, g, b);
+		return message;
 	end;
 	if (not pbIsEmpty(message) and type(message) ~= "nil") then
 		message = tostring(message);
@@ -79,14 +81,22 @@ function pbInfo.ChatFrame.AddMessage(this, message, r, g, b)
 				end;
 			end;
 		end;
+		-- Cherry's Kit: a blank line gets no time (Cherry's Chat pushes blank lines into the game's window).
 		if (pbInfoSettings["TIMESTAMP"]
-			and not pbIsEmpty(message)
+			and message:find("%S")
 			and not (pbInfoSettings["TIMESTAMPNOTINCOMBATLOG"]
 				and this:GetID() == 2
 			)
 		) then
 			message = (pbInfo.ChatFrame.TimeStamp() or "") .. message;
 		end;
+		return message;
+	end;
+end;
+
+function pbInfo.ChatFrame.AddMessage(this, message, r, g, b)
+	message = pbInfo.ChatFrame.Filter(this, message);
+	if (message ~= nil) then
 		this:pbInfoChatFrame_OriginalAddMessage(message, r, g, b);
 	end;
 end;
