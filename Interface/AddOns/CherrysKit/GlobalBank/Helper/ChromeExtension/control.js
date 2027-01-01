@@ -124,6 +124,7 @@
     byId('main').scrollTop = 0;
     history.replaceState(null, '', '#' + name);
     document.title = `${document.querySelector(`[data-tab="${name}"] .nav-text`)?.textContent || 'Bank'} · Global Bank`;
+    renderWaiting();
     drawOpenTab();
     if (terminal) terminal.visible(name === 'terminal');
   }
@@ -162,6 +163,7 @@
   const accounts = GBAccounts.create(send, {
     lockChanged: state => showAccountState(state),
     shows: character => roster.shows(character),
+    waits: character => roster.waits(character),
     visible: tab => currentTab === tab,
     isSelected: key => roster.isSelected(key),
     selectKeys: keys => selectKeys(keys),
@@ -200,6 +202,7 @@
     toastTimer = setTimeout(() => { node.hidden = true; }, 5000);
   }
   function renderViewBar() {
+    renderWaiting();
     const region = roster.view.region || 'eu';
     byId('view-region').value = region;
     const all = region === 'all';
@@ -214,7 +217,7 @@
         heading = region;
         parts.push(`<span class="region-name">${escapeHtml(REGION_NAMES[region] || REGION_NAMES[''])}</span>`);
       }
-      const title = server.count ? `${number(server.count)} characters · ${number(server.gold)} gold` + (server.stale ? ` · ${number(server.stale)} need a login on the current version` : '')
+      const title = server.count ? `${number(server.count)} characters · ${number(server.gold)} gold` + (server.waiting ? ` without ${number(server.waiting)} in transfer` : '') + (server.stale ? ` · ${number(server.stale)} need a login on the current version` : '')
         : 'Nobody saved on this server yet';
       parts.push(`<label class="server-check${server.count ? '' : ' is-empty'}${server.on ? '' : ' is-off'}" title="${escapeHtml(title)}"><input type="checkbox" data-server="${escapeHtml(server.key)}"${server.on ? ' checked' : ''}> ${escapeHtml(server.name)} <span class="hint">${number(server.count)}</span></label>`);
     }
@@ -226,6 +229,22 @@
     const unlisted = roster.serverTable().filter(server => !server.region && server.count).map(server => server.name);
     byId('region-unlisted').textContent = !unlisted.length ? 'Every server your characters are on is in a region.'
       : `No region lists ${unlisted.join(', ')}, so ${unlisted.length === 1 ? 'it shows' : 'they show'} in every region.`;
+  }
+  // On the pages that list items or gold: how many characters they leave out, because they wait for a transfer. The
+  // Transfer log has them.
+  const leavesOut = new Set(['bank', 'favourites', 'currencies', 'stats', 'heatmap']);
+  function renderWaiting() {
+    const count = leavesOut.has(currentTab) ? roster.waiting().length : 0;
+    byId('view-transfers').hidden = !count;
+    byId('view-transfers-text').textContent = `${number(count)} in transfer left out`;
+  }
+  byId('view-transfers').addEventListener('click', () => showTab('transferlog'));
+  // The Bank was told whom to show: a word about those it leaves out of them
+  function toastScope() {
+    const inScope = roster.inScopeShown(), here = inScope.filter(character => !roster.waits(character));
+    const count = here.length || inScope.length, left = inScope.length - count;
+    toast((count === 1 ? 'The Bank now shows this character\u2019s items.' : `The Bank now shows these ${number(count)} characters\u2019 items.`)
+      + (left ? ` ${number(left)} in transfer ${left === 1 ? 'is' : 'are'} left out.` : ''));
   }
   // The page's own settings, once they're read
   function renderSettings() {
@@ -264,8 +283,7 @@
   byId('selection-use').addEventListener('click', () => {
     roster.useSelection();
     showTab('bank');
-    const count = roster.inScopeShown().length;
-    toast(count === 1 ? 'The Bank now shows this character\u2019s items.' : `The Bank now shows these ${number(count)} characters\u2019 items.`);
+    toastScope();
   });
   byId('selection-clear').addEventListener('click', () => roster.clearSelection());
   byId('select-stale').addEventListener('click', () => roster.setSelection(roster.shown().filter(character => character.stale).map(character => character.key)));
@@ -278,12 +296,13 @@
   function renderSavedData() {
     const shown = roster.shown();
     byId('nav-count-characters').textContent = shown.length ? number(shown.length) : '';
-    byId('nav-count-bank').textContent = shown.length ? number(GBBank.totals(shown).stacks) : '';
-    const all = roster.characters();
-    const totals = GBBank.totals(all);
+    byId('nav-count-bank').textContent = shown.length ? number(GBBank.totals(roster.atHand()).stacks) : '';
+    const all = roster.characters(), here = all.filter(character => !roster.waits(character));
+    const totals = GBBank.totals(here);
     const node = byId('status-data');
     node.textContent = !savedMade ? 'No data saved yet' : `Saved data · ${savedMade}`;
-    node.parentElement.title = `${number(totals.characters)} characters · ${number(totals.items)} items in ${number(totals.stacks)} stacks. Saved data doesn't need the helper running.`
+    node.parentElement.title = `${number(totals.characters)} characters · ${number(totals.items)} items in ${number(totals.stacks)} stacks`
+      + `${here.length < all.length ? `, without ${number(all.length - here.length)} in transfer` : ''}. Saved data doesn't need the helper running.`
       + (usingFolders ? ' Read from your chosen folders.' : '');
   }
   // The local host if there is one, otherwise the folders the player chose
@@ -299,12 +318,14 @@
       return GBFolders.answer(message);
     }
   }
+  // Who sent mail from a server that a transfer moved it away from since: the helper left their old copies out, or this page did
+  const goneSenders = () => [...(bank ? bank.gone() : []), ...transfers.gone()];
   // Every mailbox now, worked out again for new data, and once a minute, since mail runs out with time
   let mailCache = null;
   function mailboxes() {
     const loaded = bank ? bank.loadedAt() : 0;
     if (!mailCache || mailCache.loaded !== loaded || Date.now() - mailCache.at > 60000) {
-      mailCache = {loaded, at: Date.now(), boxes: GBMail.mailboxes(roster.characters())};
+      mailCache = {loaded, at: Date.now(), boxes: GBMail.mailboxes(roster.characters(), Date.now() / 1000, goneSenders())};
     }
     return mailCache.boxes;
   }
@@ -501,8 +522,9 @@
   // own login screen, or its old one's; its Gameforge account from it or any character the same transfer page
   // offered; and, while it waits for the maintenance, what its mailbox still holds
   function transferWho(record) {
-    const servers = record.state === 'moved' || record.state === 'done' ? [record.to, record.from] : [record.from, record.to];
-    const own = servers.map(server => roster.byKey(GBRoster.keyOf(record.name, server))).filter(Boolean);
+    const places = [[record.name, record.from], [record.renamed || record.name, record.to]];
+    if (record.state === 'moved' || record.state === 'done') places.reverse();
+    const own = places.map(([name, server]) => roster.byKey(GBRoster.keyOf(name, server))).filter(Boolean);
     const mates = (record.account || []).map(key => roster.byKey(key)).filter(Boolean);
     const oldMates = mates.filter(character => GBRoster.serverKey(character.shownServer) === GBRoster.serverKey(record.from));
     const oldRom = oldMates.map(character => roster.romTitle(character)).find(Boolean);
@@ -522,6 +544,8 @@
   byId('xfer-day').addEventListener('change', saveMaintenance);
   byId('xfer-time').addEventListener('change', saveMaintenance);
   byId('transfers-rows').addEventListener('click', async event => {
+    const wrong = transfers.record(event.target.closest('[data-xfer-not]')?.dataset.xferNot);
+    if (wrong) { await disconnectTransfer(wrong); return; }
     const button = event.target.closest('[data-xfer-forget]');
     const record = button && transfers.record(button.dataset.xferForget);
     if (!record) return;
@@ -833,14 +857,14 @@
   Object.assign(views, {
     bank: () => bank.show(),
     favourites: () => bank.renderFavourites(),
-    currencies: () => GBBank.renderCurrencies(byId('currency-view'), roster.shown(), tableOptions('currency')),
+    currencies: () => GBBank.renderCurrencies(byId('currency-view'), roster.atHand(), tableOptions('currency')),
     characters: () => {
       renderRosterCounts();
       if (rosterFilter === 'excluded') drawExcluded();
       else if (rosterFilter === 'transfers') drawTransfers();
       else GBBank.renderRoster(byId('roster-view'), rosterShown(), tableOptions('roster'));
     },
-    stats: () => GBBank.renderStats(byId('tab-stats'), roster.shown(), {data: {entries: bank.shownEntries()}, all: bank.entries(), tooltip: byId('bank-tooltip'),
+    stats: () => GBBank.renderStats(byId('tab-stats'), roster.atHand(), {data: {entries: bank.shownEntries()}, all: bank.entries(), tooltip: byId('bank-tooltip'),
       classColor: GBAccounts.classColor, menu: accounts.openMenu, storage: chrome.storage.local}),
     heatmap: () => accounts.refresh('heatmap'),
     accounts: () => accounts.refresh('accounts'),
@@ -848,7 +872,8 @@
     mail: () => {
       renderMailCount();
       const icons = GBMail.render(byId('tab-mail'), roster.shown(), {search: byId('mail-search').value, sentSearch: byId('mail-sent-search').value,
-        compact: byId('mail-sent-compact').checked, open: openSends, gold: GBBank.formatCompact});
+        compact: byId('mail-sent-compact').checked, open: openSends, gold: GBBank.formatCompact,
+        gone: goneSenders().filter(one => roster.shows({shownServer: (one.origin || one).server}))});
       if (icons?.length && typeof GBIcons !== 'undefined') {
         const table = byId('mail-sent');
         GBIcons.load(icons, bankSend, (name, url) => {
@@ -1130,7 +1155,7 @@
       rows.push({label: `View these ${number(saved.length)} characters’ bank`, run: () => {
         roster.setScope(saved.map(member => member.key));
         showTab('bank');
-        toast(`The Bank now shows these ${number(saved.length)} characters’ items.`);
+        toastScope();
       }});
     }
     rows.push({label: `Copy the ${count} names, comma separated`, run: () => copyNames(picked, ', ')});
@@ -1161,26 +1186,49 @@
       const list = rom ? rom.characters.filter(member => !member.shownServer || member.manualServer) : [character];
       rows.push({label: character.manualServer ? 'Change the server you set…' : 'Set server…', run: () => setServerFor(list)});
     }
-    // A transfer can rename it: the page then follows it under its new name
+    // A transfer often renames it. The page finds out who it is now, and these say so by hand, or that it was wrong
     const record = character.transfer ? transfers.record(character.transfer.id) : null;
-    if (record && record.renamed) rows.push({label: `Not renamed to ${record.renamed}…`, run: () => unrenameTransfer(record)});
-    else if (record && (record.state === 'planned' || record.state === 'moved')) rows.push({label: 'Renamed in its transfer…', run: () => renameTransfer(record)});
+    if (record?.state === 'done') rows.push({label: `Isn’t ${record.name} from ${record.from}…`, run: () => disconnectTransfer(record)});
+    else if (record?.renamed) rows.push({label: `Not renamed to ${record.renamed}…`, run: () => disconnectTransfer(record)});
+    else if (record) rows.push({label: `Pick who it is on ${record.to}…`, run: () => connectTransfer(character, record)});
+    else if (transfers.canMove(character)) rows.push({label: 'Moved to another server…', run: () => connectTransfer(character, null)});
     if (!character.notSaved) rows.push({label: 'Stop tracking…', run: () => stopTracking(character)});
     return rows;
   }
-  // The name a transfer gave a character. The characters on its new server that saved since it was registered, and
-  // that no other transfer brought there, are the likely ones.
+  // Who a character is since a transfer: picked from those on its new server that saved since it was registered, the one that
+  // carries most of the same first. record: null for an old copy whose transfer nobody saw being registered: then it can
+  // be one on any other server that saved later.
+  async function connectTransfer(character, record) {
+    const was = record ? record.name : character.base, from = record ? record.from : character.shownServer;
+    const likely = transfers.likest(bank.raw(), character, record).slice(0, 200);
+    if (!likely.length && !record) { toast(`No character on another server has saved since ${was} did.`); return; }
+    let one = null;
+    if (likely.length) {
+      const typed = 'Another name…';
+      const labels = likely.map(one => `${one.name} · ${record ? '' : `${one.server} · `}${Math.round(one.like * 100)}% the same${one.fits ? '' : ' · other classes or levels'}`);
+      const picked = await ask({
+        title: record ? `Who ${was} is on ${record.to}` : `${was} moved to another server`,
+        hint: (record ? `The characters that saved on ${record.to} since the transfer was registered, the one that carries most of the same first. Its old copy then goes, and its account and note stay with it.`
+          : `The characters on other servers that saved later, the one that carries most of the same first. This old copy then goes, and its account and note stay with the one you pick. Should it be wrong, a login as ${was} on ${from} brings it back.`),
+        label: 'It is now', choices: record ? [...labels, typed] : labels, save: 'This one',
+      });
+      if (picked === null) return;
+      one = likely[labels.indexOf(picked)] || null;
+    }
+    if (!one) { await renameTransfer(record); return; }
+    try {
+      await transfers.connect(character, record, one);
+      toast(`${was} from ${from} is ${one.name} on ${one.server} now.`);
+    } catch (error) {
+      toast('Could not keep it: ' + String(error.message || error));
+    }
+  }
+  // The name a transfer gave a character that hasn't logged in there yet
   async function renameTransfer(record) {
-    const since = Date.parse(record.at) || 0;
-    const others = new Set(transfers.records().filter(other => other.id !== record.id).map(other => (other.renamed || other.name).toLowerCase()));
-    const likely = roster.characters().filter(character => !character.notSaved && GBTransfers.cleanServer(character.shownServer || '').toLowerCase() === GBTransfers.cleanServer(record.to).toLowerCase()
-      && GBTransfers.savedTime(character) > since && character.base.toLowerCase() !== record.name.toLowerCase() && !others.has(character.base.toLowerCase()))
-      .map(character => character.base);
     const text = await ask({
       title: `Renamed in its transfer: ${record.name}`,
-      hint: `Its name on ${record.to}. The page then shows it under that name with "was ${record.name}" beside it, and its login there confirms the transfer.`
-        + (likely.length ? ` Saved on ${record.to} since the transfer was registered: ${likely.slice(0, 6).join(', ')}${likely.length > 6 ? ` and ${number(likely.length - 6)} more` : ''}.` : ''),
-      label: `New name on ${record.to}`, value: likely.length === 1 ? likely[0] : '', placeholder: 'Its new name',
+      hint: `Its name on ${record.to}. The page then shows it under that name with "was ${record.name}" beside it, and its login there confirms the transfer.`,
+      label: `New name on ${record.to}`, placeholder: 'Its new name',
       check: text => (!/^[^\s()<>"'`\\|~;,:#&]{2,32}$/u.test(text) ? 'Type the character’s new name: 2 to 32 letters, no spaces.'
         : text.toLowerCase() === record.name.toLowerCase() ? 'That is its old name.' : ''),
     });
@@ -1192,12 +1240,17 @@
       toast('Could not keep the new name: ' + String(error.message || error));
     }
   }
-  async function unrenameTransfer(record) {
-    const yes = await ask({title: `Not renamed to ${record.renamed}?`, hint: `${record.name}'s transfer to ${record.to} then waits for ${record.name} to log in there again, and ${record.renamed} isn't taken for it again.`,
-      noField: true, save: 'Not renamed'});
+  // The two aren't the same character after all
+  async function disconnectTransfer(record) {
+    const now = record.renamed || record.name, arrived = record.state === 'done';
+    const yes = await ask({
+      title: arrived ? `${now} isn’t ${record.name} from ${record.from}?` : `Not renamed to ${now}?`,
+      hint: (arrived && record.found ? `${record.name} on ${record.from} shows again` : `${record.name}’s transfer to ${record.to} then waits for a login there again`) + `, and ${now} isn’t taken for it again.`,
+      noField: true, save: arrived ? 'Not the same' : 'Not renamed',
+    });
     if (yes === null) return;
     try {
-      await transfers.rename(record.id, '');
+      await transfers.disconnect(record.id);
     } catch (error) {
       toast('Could not change it: ' + String(error.message || error));
     }

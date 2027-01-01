@@ -168,20 +168,25 @@ const GBRoster = (() => {
   function shows(character, view) {
     return inRegion(character, view) && !view.serversOff.has(serverKey(character.shownServer));
   }
+  // A character whose transfer is planned, or that hasn't logged in since one. What it carries isn't at hand until it has,
+  // so the Bank, Favourites, Currencies, Stats and Gold overview leave it out. Characters, Servers and Mail list it.
+  const waits = character => !!character?.transfer && character.transfer.state !== 'done';
   // The ticks to offer: the region's own servers, even with nobody saved there yet, and every other server its
-  // characters are on, busiest first, with the unknown one last. Each says which region lists it.
+  // characters are on, busiest first, with the unknown one last. Each says which region lists it, how many of its
+  // characters wait for a transfer, and the gold of the others.
   function serverList(characters, view) {
     const found = new Map();
     const add = name => {
       const key = serverKey(name);
-      if (!found.has(key)) found.set(key, {key, name: cleanServer(name) || NO_SERVER, region: regionOf(name, view.extra, view.dropped), count: 0, gold: 0, stale: 0, on: !view.serversOff.has(key)});
+      if (!found.has(key)) found.set(key, {key, name: cleanServer(name) || NO_SERVER, region: regionOf(name, view.extra, view.dropped), count: 0, waiting: 0, gold: 0, stale: 0, on: !view.serversOff.has(key)});
       return found.get(key);
     };
     for (const character of characters) {
       if (!inRegion(character, view)) continue;
       const server = add(character.shownServer);
       server.count++;
-      server.gold += character.gold;
+      if (waits(character)) server.waiting++;
+      else server.gold += character.gold;
       if (character.stale) server.stale++;
     }
     const regions = !view.region || view.region === 'all' ? Object.keys(REGIONS) : [view.region];
@@ -510,6 +515,10 @@ const GBRoster = (() => {
       inRegion: character => inRegion(character, view),
       // Characters the page shows, in the region and on ticked servers
       shown: () => characters.filter(character => shows(character, view)),
+      // Those of them whose items and gold are at hand, and the others, which wait for a transfer
+      waits,
+      atHand: () => characters.filter(character => shows(character, view) && !waits(character)),
+      waiting: () => characters.filter(character => shows(character, view) && waits(character)),
       servers: () => serverList(characters, view),
       lists: () => regionLists(view),
       serverTable: () => serverTable(characters.concat(listedList), view),
@@ -854,6 +863,6 @@ const GBRoster = (() => {
     });
   }
 
-  return {SITE_STORE, siteAccountOf, NO_SERVER, FULL_CAP, REGIONS, STALE_NOTE, UNSAVED_NOTE, number, escapeHtml, cleanServer, serverKey, keyOf, prepare, regionOf, regionLists, inRegion, shows,
+  return {SITE_STORE, siteAccountOf, NO_SERVER, FULL_CAP, REGIONS, STALE_NOTE, UNSAVED_NOTE, number, escapeHtml, cleanServer, serverKey, keyOf, prepare, regionOf, regionLists, inRegion, shows, waits,
     serverList, serverTable, unlistedServers, guessRegion, groupBy, describe, accountLine, create, attach};
 })();

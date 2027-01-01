@@ -53,11 +53,16 @@ const GBTransfers = (() => {
     return Number.isFinite(ms) ? ms : 0;
   };
   // "2026-11-04 08:12", the PC's own time when the game saved: the helper writes the save file's time like that. Before
-  // Global Bank 1.6.16 it followed Windows' region, so a Finnish PC's saves can still say 08.12.
-  function savedTime(character) {
+  // Global Bank 1.6.16 it followed Windows' region, so a Finnish PC's saves can still say 08.12. For an undated character,
+  // whose copy lies in a save file that its namesake on another server wrote later, that is only the latest it can be.
+  function savedBy(character) {
     const found = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d)[:.](\d\d)/.exec(String(character?.saved || ''));
     return found ? new Date(+found[1], found[2] - 1, +found[3], +found[4], +found[5]).getTime() : 0;
   }
+  // When it was saved for certain, or 0
+  const savedTime = character => (character?.undated ? 0 : savedBy(character));
+  // Whether Global Bank first saw it on its server after that: a new character that took the name of one that left
+  const isNewThere = (character, at) => character.before !== true && (Number(character.since) || 0) * 1000 > at;
 
   // The clock. German wall-clock time for a moment, and the moment for a German wall-clock time.
   let zoneFormat = null;
@@ -246,7 +251,8 @@ const GBTransfers = (() => {
   // States: planned, cancelled, moved (gone from its old server: a login on the new one confirms it), done, stayed (still
   // on its old server after the maintenance).
   // renamed: the name it has on its new server, when the transfer renamed it; notRenamed: names you said it doesn't
-  // have there, so they aren't taken for it again.
+  // have there, so they aren't taken for it again. guess: who it is there was told by comparing, not by you or the game;
+  // found: nobody saw it being registered, so the site never listed it.
   function validRecord(record) {
     return !!record && typeof record.id === 'string' && /^[a-z0-9]{6,24}$/.test(record.id) && NAME.test(String(record.name)) && SERVER_NAME.test(String(record.from))
       && SERVER_NAME.test(String(record.to)) && STATES.has(record.state) && timeOf(record.at) > 0;
@@ -261,6 +267,7 @@ const GBTransfers = (() => {
         record.notRenamed = Array.isArray(record.notRenamed) ? record.notRenamed.filter(item => typeof item === 'string' && NAME.test(item)).map(lower).slice(-MAX_NOT_RENAMED) : [];
         if (!record.notRenamed.length) delete record.notRenamed;
       }
+      for (const mark of ['guess', 'found']) if (record[mark] !== true) delete record[mark];
     }
     return {v: 1, list};
   }
@@ -310,9 +317,13 @@ const GBTransfers = (() => {
         ended.push(record);
         record = null;
       }
+      const same = other => keyOf(other.name, other.from) === keyOf(item.name, item.from) && sameServer(other.to, item.to);
+      // It has arrived, so the page is only late; one that nobody saw being registered was taken for another one
+      const arrived = records.find(other => other.state === 'done' && same(other) && now - timeOf(other.done) < UNDO_CANCEL);
+      if (arrived && !arrived.found) continue;
+      if (arrived) unrename(arrived, now, `Planned on the transfer page, so it is still on ${item.from}`);
       // Listed again soon after it seemed to end, with no chance to register it in between: it never ended
-      const finished = records.find(other => (other.state === 'cancelled' || other.state === 'stayed') && keyOf(other.name, other.from) === keyOf(item.name, item.from)
-        && sameServer(other.to, item.to));
+      const finished = records.find(other => ['cancelled', 'stayed', 'moved'].includes(other.state) && !other.found && same(other));
       if (!record && finished && !timeOf(finished.offered) && now - timeOf(finished.ended) < UNDO_CANCEL && now - timeOf(finished.ended) >= 0) {
         record = finished;
         record.state = 'planned';
@@ -433,195 +444,599 @@ const GBTransfers = (() => {
     }
     return [a >>> 0, b >>> 0, text.length].map(part => part.toString(36)).join('-');
   }
-  // What the characters' saves show, as changes for the background to keep: [{id, state, at, text, name}].
+  // ---- Who is who ----
+  // The game moves no one below this level
+  const TRANSFER_LEVEL = 85;
+  // How much of what an old copy carried (0 to 1) the one on the new server has to have. Of a transfer the site listed: this much
+  // (kept), at least that weight of it without the classes (things), and not too little beside all that either has (both); or
+  // less (few) with enough that hardly anybody else of yours has (own). site, mate, name, fresh and near: what it counts that the
+  // site showed both on one RoM account, that its account's login screen lists it, that it has the same name, that Global Bank
+  // saw that name there for the first time, and that its name is nearly the same, which never decides alone. Others that come as
+  // near as that (lead) have to be told apart by what only one of the two has (apart: its weight, and how often that of the other).
+  // unseen: for characters nobody saw being registered for a transfer.
+  const LIKE = {kept: 0.6, things: 3, both: 0.3, few: 0.2, own: 3, site: 0.5, mate: 0.2, name: 0.3, fresh: 0.2, near: 0.09, lead: 0.1, apart: 3,
+    unseen: {look: 0.5, kept: 0.8, weight: 15, own: 3}};
+  // A thing says who somebody is as long as no more than this many have it
+  const RARE = 8;
+  // Who it was before its transfers, when the game knew it again by what it carries (Global Bank's F record), the newest first:
+  // [{name, server, key, at: milliseconds, 0 when the game couldn't tell}]
+  const formersOf = character => (Array.isArray(character.former) ? character.former.slice(0, 10) : [])
+    .map(was => ({name: String(was?.name ?? ''), server: cleanServer(was?.server), at: (Number(was?.at) || 0) * 1000}))
+    .filter(was => NAME.test(was.name) && SERVER_NAME.test(was.server)).map(was => ({...was, key: keyOf(was.name, was.server)}));
+  // The characters as they saved themselves, not as the page shows them: {character, name, server, key, saved: when, 0 when it
+  // isn't certain, by: the latest it can be, roster, since: when Global Bank first saw it on that server, 0 when it doesn't say,
+  // before: it was there before that already, known: the game says where it came from}
+  function savesOf(characters) {
+    const all = [], links = [], byName = new Map(), byKey = new Map(), byServer = new Map(), linksOf = new Map();
+    const put = (map, key, save) => { if (map.has(key)) map.get(key).push(save); else map.set(key, [save]); };
+    for (const character of characters || []) {
+      if (character.notSaved) continue;
+      const from = character.origin || character, formers = formersOf(character);
+      // The name it saved: a transfer's new name shown on its old copy is the page's
+      const name = String(character.origin?.name ?? character.base ?? character.name ?? '');
+      const server = cleanServer(from.server);
+      const save = {character, name, server, key: keyOf(name, server), saved: savedTime(character), by: savedBy(character), roster: new Set((from.roster || []).map(lower)),
+        since: (Number(character.since) || 0) * 1000, before: character.before === true, known: formers.length > 0};
+      all.push(save);
+      put(byName, lower(name), save);
+      put(byServer, lower(server), save);
+      if (!byKey.has(save.key)) byKey.set(save.key, save);
+      // Each of its transfers, as the game says: {was: who went, name, server, key: who that is there, at, saved}
+      let who = save;
+      for (const was of formers) {
+        const at = was.at || who.saved;
+        const link = {was, name: who.name, server: who.server, key: who.key, at, saved: who === save ? save.saved : at};
+        links.push(link);
+        put(linksOf, was.key, link);
+        who = {...was, saved: at};
+      }
+    }
+    return {
+      all, links, get: key => byKey.get(key) || null, on: server => byServer.get(lower(cleanServer(server))) || [], linksOf: key => linksOf.get(key) || [],
+      // The copy an old server has. One saved before servers were recorded is known by its daily reward's server, or by its name alone.
+      old(name, server) {
+        const found = byKey.get(keyOf(name, server));
+        if (found) return found;
+        const loose = (byName.get(lower(name)) || []).filter(save => !save.server);
+        const reward = save => cleanServer(save.character.dailyLogin?.server);
+        return loose.find(save => reward(save) && sameServer(reward(save), server)) || (loose.length === 1 && !reward(loose[0]) ? loose[0] : null);
+      },
+    };
+  }
+  // Each class and its level, and the highest of them
+  function levelsOf(character) {
+    const levels = new Map();
+    for (const item of character.classes || []) if (item?.name) levels.set(lower(item.name), Number(item.level) || 0);
+    if (!levels.size && character.class) levels.set(lower(character.class), Number(character.level) || 0);
+    return levels;
+  }
+  const topLevel = character => Math.max(Number(character.level) || 0, ...levelsOf(character).values());
+  // Nobody unlearns a class or loses a level
+  function hasGrown(old, character) {
+    const then = levelsOf(old), levels = levelsOf(character);
+    return !then.size || !levels.size || [...then].every(([name, level]) => (levels.get(name) || 0) >= level);
+  }
+  // A number that two characters hardly have by chance: more than a few, no round one, and no full stack
+  const odd = number => number > 5 && number % 5 !== 0 && number % 100 !== 99;
+  // What tells a character from others, as the game compares them too (GB.Recognise in GlobalBank.lua): each stack it holds,
+  // wherever that lies, what it wears, its points, its gold and its classes. Rubies don't move along, and diamonds belong
+  // to the account. add(fact, weight, telling: it says who it is when few others have it, isClass). Only amounts do: the same
+  // gear, runes and plus and all, can come out of the same package.
+  function eachFact(character, bank, add) {
+    const gold = Number(character.gold) || 0;
+    if (gold > 0) add(`G~${gold}`, 3, gold >= 1000 && odd(gold));
+    for (const place of bank ? ['bag', 'bank'] : ['bag']) {
+      for (const item of character[place] || []) {
+        const gear = item.gear, stats = (gear ? gear.stats : item.stats) || [], runes = gear?.runes || [];
+        add(`I~${item.count}~${item.id}~${gear ? `${gear.plus}~${gear.tier}~${gear.freeSlots}~` : ''}${stats.join(';')}~${runes.join(';')}`, 1, odd(item.count));
+      }
+    }
+    for (const item of character.equip || []) add(`E~${item.where}~${item.name}`, 1, false);
+    for (const money of character.currencies || []) if (money.key !== 'account' && money.key !== 'bonus') add(`M~${money.key}~${money.amount}`, 1, odd(money.amount));
+    for (const [name, level] of levelsOf(character)) add(`C~${name}~${level}`, 2, false, true);
+  }
+  // Compares saves with each other. What it works out is kept for as long as it is, one look at all of them: each fact has a
+  // number, and each save the numbers of its facts (ids), how often it has each of those (counts), and the same by number (has).
+  function comparer(all) {
+    const numbers = new Map(), weights = [], telling = [], classes = [], kept = [new Map(), new Map()];
+    const look = (save, bank = true) => {
+      const cache = kept[bank ? 1 : 0];
+      if (cache.has(save)) return cache.get(save);
+      const facts = new Map();
+      eachFact(save.character, bank, (fact, weight, tells, isClass = false) => {
+        let number = numbers.get(fact);
+        if (number === undefined) {
+          numbers.set(fact, number = numbers.size);
+          weights.push(weight);
+          telling.push(tells);
+          classes.push(isClass);
+        }
+        facts.set(number, (facts.get(number) || 0) + 1);
+      });
+      const ids = Int32Array.from(facts.keys()), counts = Int32Array.from(facts.values()), has = new Uint16Array(numbers.size);
+      let sum = 0, things = 0;
+      ids.forEach((number, at) => {
+        has[number] = counts[at];
+        sum += weights[number] * counts[at];
+        if (!classes[number]) things += weights[number] * counts[at];
+      });
+      const made = {ids, counts, has, sum, things};
+      cache.set(save, made);
+      return made;
+    };
+    // A bank that was never seen can't be compared
+    const seen = (...saves) => saves.every(save => save.character.bankSeen !== false);
+    // save -> save -> how much only the two have in common: the weight of each thing nobody else has, less the more others have it
+    let rare = null;
+    function pairs() {
+      if (rare) return rare;
+      const who = [];
+      for (const save of all) for (const number of look(save).ids) if (telling[number]) (who[number] = who[number] || []).push(save);
+      rare = new Map();
+      who.forEach((have, number) => {
+        if (have.length < 2 || have.length > RARE) return;
+        for (const one of have) {
+          if (!rare.has(one)) rare.set(one, new Map());
+          const mine = rare.get(one);
+          for (const other of have) if (other !== one) mine.set(other, (mine.get(other) || 0) + weights[number] / (have.length - 1));
+        }
+      });
+      return rare;
+    }
+    return {
+      // Whether it has enough to be told by, classes aside
+      enough: save => look(save).things >= LIKE.things,
+      // {kept: how much of what old has is there too, both: of what either has, weight, things: that without the classes}
+      alike(old, save) {
+        const bank = seen(old, save), mine = look(old, bank), theirs = look(save, bank);
+        let weight = 0, things = 0;
+        for (let at = 0; at < mine.ids.length; at++) {
+          // None of a fact that got its number after that save was looked at
+          const number = mine.ids[at], same = Math.min(mine.counts[at], theirs.has[number] || 0) * weights[number];
+          weight += same;
+          if (!classes[number]) things += same;
+        }
+        return {kept: mine.sum ? weight / mine.sum : 0, both: weight / Math.max(mine.sum, theirs.sum, 1), weight, things};
+      },
+      own: (old, save) => pairs().get(old)?.get(save) || 0,
+      pairs,
+      // Of two that could both be this one: whether the first has enough of it that the second hasn't, and hardly the reverse
+      apart(one, first, second) {
+        const bank = seen(one, first, second), mine = look(one, bank), a = look(first, bank).has, b = look(second, bank).has;
+        let more = 0, less = 0;
+        for (let at = 0; at < mine.ids.length; at++) {
+          const number = mine.ids[at], count = mine.counts[at];
+          const differ = (Math.min(count, a[number] || 0) - Math.min(count, b[number] || 0)) * weights[number];
+          if (differ > 0) more += differ;
+          else less -= differ;
+        }
+        return more >= LIKE.apart && less * LIKE.apart <= more;
+      },
+    };
+  }
+  // How much of two names is the same, 0 to 1: a taken name often only gets a letter more, or another one
+  function nameLikeness(one, other) {
+    const a = lower(one), b = lower(other), most = Math.max(a.length, b.length), least = Math.min(a.length, b.length);
+    if (a.includes(b) || b.includes(a)) return least / most;
+    let start = 0, end = 0;
+    while (start < least && a[start] === b[start]) start++;
+    while (end < least - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+    return (start + end) / most;
+  }
+  // Pairs by what they have on one side: 'record', 'old' or 'save'
+  const grouped = (pairs, side) => {
+    const groups = new Map();
+    for (const pair of pairs) if (groups.has(pair[side])) groups.get(pair[side]).push(pair); else groups.set(pair[side], [pair]);
+    return groups;
+  };
+  // The pair that comes before all others of its group, which have one old copy (by: 'old', what: 'save') or one save in common
+  // (the other way round); null when another is too near to tell
+  function foremost(group, by, what, compare) {
+    const best = group.reduce((a, b) => (b.total > a.total ? b : a));
+    return group.every(pair => pair === best || pair.total <= best.total - LIKE.lead || (best.old && pair.old && compare.apart(best[by], best[what], pair[what]))) ? best : null;
+  }
+  const percent = like => `${Math.round(like.kept * 100)}%`;
+  const isOver = record => record.state === 'cancelled' || record.state === 'stayed';
+  const rejects = (record, name) => (record.notRenamed || []).includes(lower(name));
+  // When it can have moved at the earliest: the maintenance it was due in, or sooner when it was seen to be gone sooner
+  const startOf = (record, maintenance) => Math.min(dueOf(record, maintenance), (record.state === 'moved' && timeOf(record.ended)) || Infinity);
+  // Its old copy, out of whoever has its name on its old server: not one that came there after it had left
+  const notNew = (character, record, maintenance) => (character && !isNewThere(character, Math.min(startOf(record, maintenance), timeOf(record.done) || Infinity)) ? character : null);
+  // Whether a save can be the one that this transfer brought to its server: 'new' when Global Bank first saw it there after the
+  // transfer was registered, 'maybe' when nothing says since when it is there, and '' when it can't. Names are one to a server,
+  // so a character that was there already keeps its name, and the one that comes gets another.
+  function arrival(record, old, save, start) {
+    const at = timeOf(record.at);
+    // One that the game knew again is another's, or this one's and needs no comparing
+    if (save.known || !sameServer(save.server, record.to) || !(save.saved > at) || !NAME.test(save.name) || rejects(record, save.name)) return '';
+    // It was there already: the site listed it with this one, or its old name still logged in on the old server
+    if ((record.account || []).includes(save.key) || (old && save.since && old.saved > save.since + MINUTE)) return '';
+    const level = topLevel(save.character);
+    if ((level && level < TRANSFER_LEVEL) || (old && !hasGrown(old.character, save.character))) return '';
+    if (save.since && !save.before) return save.since > at ? 'new' : '';
+    return save.saved > start && !(save.since && save.since <= start) ? 'maybe' : '';
+  }
+  // What the characters' saves show, as changes for the background to keep: [{id, state, at, text, name}], and for a transfer
+  // that nobody saw being registered {state: 'found', name, from, to, renamed, at, text}. guess: told by comparing, so the
+  // game's own word, or a login under its old name, comes before it.
   // characters: as the page loaded them, so each one's own server and login screen list. siteOf(key): what the site
   // showed for 'server|name', {user, email}, or null.
   function evidence(records, characters, {now = Date.now(), maintenance = null, siteOf = null} = {}) {
-    const byName = new Map();
-    const all = [];
-    for (const character of characters || []) {
-      // The name it saved: a transfer's new name shown on its old copy is the page's, not the save's
-      const own = character.origin?.name ?? character.base ?? character.name;
-      const name = lower(own);
-      const save = {
-        name: String(own),
-        server: cleanServer(character.origin ? character.origin.server : character.server),
-        roster: (character.origin ? character.origin.roster : character.roster) || [],
-        saved: savedTime(character),
-        character,
-      };
-      if (!byName.has(name)) byName.set(name, []);
-      byName.get(name).push(save);
-      all.push(save);
+    const saves = savesOf(characters), compare = comparer(saves.all), list = records || [];
+    const changes = [], open = [], byOld = new Map(), taken = new Set(), settled = new Set();
+    for (const record of list) {
+      const key = keyOf(record.name, record.from);
+      if (!byOld.has(key)) byOld.set(key, []);
+      byOld.get(key).push(record);
+      // Names that transfers already account for, on the server they went to
+      if (record.state === 'done' || (record.renamed && !isOver(record))) taken.add(keyOf(record.renamed || record.name, record.to));
     }
-    const lists = (save, name) => save.roster.some(other => lower(other) === name);
-    const changes = [];
-    const renames = renamedArrivals(records, all, byName, {siteOf});
-    for (const record of records || []) {
-      if (record.state === 'done') continue;
-      const since = timeOf(record.at);
-      const name = lower(record.name);
-      const saves = byName.get(name) || [];
-      // The name it has on its new server: the one the record keeps, or the one found for it just now
-      const found = renames.get(record.id);
-      const renamed = record.renamed || found?.name || '';
-      if (found) changes.push({id: record.id, state: 'renamed', name: found.name, at: found.at, text: found.text});
-      const arrivals = renamed ? byName.get(lower(renamed)) || [] : saves;
-      // Saved on its new server since it was registered: it moved, and has logged in there
-      const arrived = arrivals.find(save => sameServer(save.server, record.to) && save.saved > since && save.saved <= now + DAY);
-      if (arrived) {
-        changes.push({id: record.id, state: 'done', at: arrived.saved, text: `Logged in on ${record.to}${renamed ? ` as ${renamed}` : ''}: transfer confirmed`});
+    const recent = save => save.saved <= now + DAY;
+    // A transfer to that server that accounts for it, or one that you said it wasn't
+    const spoken = (name, from, to) => (byOld.get(keyOf(name, from)) || []).some(record => sameServer(record.to, to.server) && (!isOver(record) || rejects(record, to.name)));
+    // It arrived, as that save. why: what says that it has that name now
+    const arrivedAs = (record, save, why, guess = false) => {
+      const mark = guess ? {guess: true} : {}, renamed = lower(save.name) !== lower(record.renamed || record.name), at = save.at || save.saved;
+      const said = renamed ? [{id: record.id, state: 'renamed', name: save.name, at, text: why, ...mark}] : [];
+      said.push({id: record.id, state: 'done', at, text: record.state === 'done' ? why
+        : `Logged in on ${record.to}${lower(save.name) !== lower(record.name) ? ` as ${save.name}` : ''}: transfer confirmed`, ...mark});
+      // One that is over gets no new name: first it turns out to have happened after all
+      changes.push(...(isOver(record) ? said.reverse() : said));
+      taken.add(save.key);
+      settled.add(keyOf(record.name, record.from));
+    };
+    for (const record of list) {
+      const since = timeOf(record.at), name = lower(record.name), key = keyOf(record.name, record.from), over = isOver(record);
+      const there = saves.old(record.name, record.from), old = there && notNew(there.character, record, maintenance) ? there : null;
+      // The same character on its old server, as far as its level tells
+      const again = old && recent(old) && !(topLevel(old.character) && topLevel(old.character) < TRANSFER_LEVEL) ? old : null;
+      const known = saves.linksOf(key).find(link => sameServer(link.server, record.to) && link.at > since && recent(link) && !rejects(record, link.name));
+      const gameSays = known ? `The game knew it again on ${record.to} by what it carries: it is ${known.name} there` : '';
+      // It went to another server than the site said
+      const elsewhere = known ? null : saves.linksOf(key).find(link => !sameServer(link.server, record.to) && link.at > since && !spoken(record.name, record.from, link));
+      const where = elsewhere ? `It is on ${elsewhere.server}${lower(elsewhere.name) !== name ? ` as ${elsewhere.name}` : ''}, not on ${record.to}` : '';
+      if (record.state === 'done') {
+        if (known && record.guess) arrivedAs(record, known, gameSays);
+        else if (elsewhere && record.guess) changes.push({id: record.id, state: 'unrename', at: elsewhere.saved, text: where});
+        // Taken for one that it isn't: it logged in on its old server again
+        else if ((record.guess || record.found) && again && again.saved > timeOf(record.done) + MINUTE) changes.push({id: record.id, state: 'unrename', at: again.saved, text: `Logged in on ${record.from} again: they aren't the same character`});
         continue;
       }
-      if (record.state !== 'planned') continue;
-      // On its new server's login screen: a character there logged in after it was registered, and its list has it.
-      // Names are one to a server, so that is this one.
-      const listedThere = all.find(save => sameServer(save.server, record.to) && save.saved > since && save.saved <= now + DAY
-        && (lists(save, name) || (renamed && lists(save, lower(renamed)))));
-      if (listedThere) {
-        changes.push({id: record.id, state: 'moved', at: listedThere.saved, text: `${record.to}'s login screen lists it: ${listedThere.name} logged in there`});
+      // One that is over, and was registered again since
+      if (over && byOld.get(key).slice(0, byOld.get(key).indexOf(record)).some(other => !isOver(other) || sameServer(other.to, record.to))) continue;
+      // The name you gave it stands, once somebody has it there
+      const named = record.renamed ? saves.get(keyOf(record.renamed, record.to)) : null;
+      if (named && named.saved > since && recent(named) && !(known && record.guess)) {
+        arrivedAs(record, named, '', record.guess);
         continue;
       }
-      // The login screen of its old server, from its account's characters there that logged in after it was registered
-      const own = saves.find(save => sameServer(save.server, record.from));
-      const mates = new Set([...(own ? own.roster : []).map(lower),
-        ...record.account.filter(key => key.startsWith(`${lower(cleanServer(record.from))}|`)).map(key => key.slice(key.indexOf('|') + 1))]);
-      mates.delete(name);
-      const late = dueOf(record, maintenance) + AFTER_MAINTENANCE;
-      let gone = null, there = null;
-      for (const mate of mates) {
-        for (const save of byName.get(mate) || []) {
-          if (!sameServer(save.server, record.from) || !(save.saved > since) || !save.roster.length) continue;
+      if (known) {
+        arrivedAs(record, known, gameSays);
+        continue;
+      }
+      if (over) {
+        open.push({record, old, start: startOf(record, maintenance), due: false});
+        continue;
+      }
+      if (elsewhere) {
+        changes.push({id: record.id, state: 'stayed', at: elsewhere.saved, text: where});
+        continue;
+      }
+      const start = startOf(record, maintenance);
+      let moved = null;
+      if (record.state === 'planned') {
+        // The login screen of its old server, from its account's characters there that logged in after it was registered
+        const mates = new Set([...(old ? old.roster : []), ...(record.account || []).filter(key => key.startsWith(`${lower(cleanServer(record.from))}|`)).map(key => key.slice(key.indexOf('|') + 1))]);
+        mates.delete(name);
+        const late = dueOf(record, maintenance) + AFTER_MAINTENANCE;
+        let gone = null, still = null;
+        for (const mate of mates) {
+          const save = saves.get(keyOf(mate, record.from));
+          if (!save || !(save.saved > since) || !save.roster.size) continue;
           // That list no longer has it: gone
-          if (!lists(save, name)) gone = gone || save;
+          if (!save.roster.has(name)) gone = gone || save;
           // Still there, well after the maintenance it was due in: it didn't move
-          else if (save.saved > late && save.saved <= now + DAY) there = there || save;
+          else if (save.saved > late && recent(save)) still = still || save;
         }
-      }
-      if (gone) {
-        changes.push({id: record.id, state: 'moved', at: gone.saved, text: `${record.from}'s login screen no longer lists it: ${gone.name} logged in there`});
+        // It logged in on its old server itself, well after that maintenance
+        const stayed = again && again.saved > since && again.saved > late ? again : gone ? null : still;
+        if (stayed) {
+          changes.push({id: record.id, state: 'stayed', at: stayed.saved, text: stayed === again ? `Logged in on ${record.from} after the maintenance it was due in: it didn't move`
+            : `${record.from}'s login screen still lists it after the maintenance it was due in: ${stayed.name} logged in there`});
+          continue;
+        }
+        // Its new server's login screen: a character there logged in after that maintenance, and its list has it, though nobody
+        // by that name was there before
+        const there = saves.get(keyOf(record.name, record.to));
+        const free = !(there && !arrival(record, old, there, start)) && !(record.account || []).includes(keyOf(record.name, record.to));
+        const lister = saves.on(record.to).find(save => save.saved > Math.max(since, start) && recent(save) && ((free && save.roster.has(name)) || (record.renamed && save.roster.has(lower(record.renamed)))));
+        if (lister) moved = {id: record.id, state: 'moved', at: lister.saved, text: `${record.to}'s login screen lists it: ${lister.name} logged in there`};
+        else if (gone) moved = {id: record.id, state: 'moved', at: gone.saved, text: `${record.from}'s login screen no longer lists it: ${gone.name} logged in there`};
+      } else if (again && topLevel(again.character) && again.saved > Math.max(since, timeOf(record.ended)) + MINUTE) {
+        changes.push({id: record.id, state: 'stayed', at: again.saved, text: `Logged in on ${record.from} again: it didn't move`});
         continue;
       }
-      // It logged in on its old server itself, well after that maintenance
-      const stayed = own && own.saved > since && own.saved > late && own.saved <= now + DAY ? own : there;
-      if (stayed) changes.push({id: record.id, state: 'stayed', at: stayed.saved, text: stayed === own ? `Logged in on ${record.from} after the maintenance it was due in: it didn't move`
-        : `${record.from}'s login screen still lists it after the maintenance it was due in: ${stayed.name} logged in there`});
+      open.push({record, old, start, moved, due: !!moved || now >= start});
+    }
+    const found = arrivals(open, saves, {list, taken, siteOf, now, compare});
+    for (const {record, moved} of open) {
+      const hit = found.get(record.id);
+      if (hit) arrivedAs(record, hit.save, hit.text, true);
+      else if (moved) changes.push(moved);
+    }
+    // Transfers that nobody saw being registered
+    const foundOne = (name, from, to, at, text, guess) => {
+      if (NAME.test(name) && SERVER_NAME.test(from) && NAME.test(to.name) && SERVER_NAME.test(to.server)) {
+        changes.push({state: 'found', name, from, to: to.server, ...(lower(to.name) !== lower(name) ? {renamed: to.name} : {}), at, text, ...(guess ? {guess: true} : {})});
+      }
+    };
+    // The game knew these again, and nobody is there under the old name since
+    for (const link of saves.links) {
+      const {was} = link;
+      if (sameServer(was.server, link.server) || settled.has(was.key) || spoken(was.name, was.server, link)) continue;
+      const old = saves.old(was.name, was.server);
+      if (!old || old.saved <= link.at + MINUTE || isNewThere(old.character, link.at)) foundOne(was.name, was.server, link, link.at, `The game knew it again on ${link.server} by what it carries`);
+    }
+    const blocked = old => settled.has(old.key) || (byOld.get(old.key) || []).some(record => !isOver(record));
+    for (const {old, save, like} of oldCopies(saves, {taken, siteOf, compare, blocked, spoken})) {
+      foundOne(old.name, old.server, save, save.saved, `${save.name} on ${save.server} saved later and has ${percent(like)} of what it carried`, true);
     }
     return changes;
   }
-  // A transfer can rename a character: it then logs in on its new server under a name nothing knew. Such a character
-  // is taken for a moved one's new name only when nothing else fits, and only one to one: the transfer has that one
-  // candidate, and no other transfer has it. A candidate saved on the new server after the transfer was registered,
-  // wasn't one of its account's characters then, and isn't another transfer's. Then either the site showed it on the
-  // same RoM username as the old name, or, with nothing from the site, it has the old copy's class, level and gold.
-  // Returns Map(record id -> {name, at, text}).
-  function renamedArrivals(records, all, byName, {siteOf = null} = {}) {
-    const found = new Map();
-    const open = (records || []).filter(record => record.state === 'moved' && !record.renamed);
-    if (!open.length) return found;
-    // Names transfers already account for, on the server they went to
-    const taken = new Set((records || []).flatMap(record => [keyOf(record.name, record.to), record.renamed ? keyOf(record.renamed, record.to) : '']).filter(Boolean));
-    const site = key => (siteOf ? siteOf(key) : null);
-    const userOf = key => lower(site(key)?.user || '');
-    const wants = new Map();
-    for (const record of open) {
-      const since = timeOf(record.at);
-      const name = lower(record.name);
-      // Its old copy, as its old server last saved it
-      const old = (byName.get(name) || []).find(save => sameServer(save.server, record.from));
-      // Logged in on its new server under its own name: not renamed
-      if ((byName.get(name) || []).some(save => sameServer(save.server, record.to) && save.saved > since)) continue;
-      const user = userOf(keyOf(record.name, record.from));
-      const rejected = new Set(record.notRenamed || []);
-      const candidates = all.filter(save => {
-        const key = keyOf(save.name, record.to);
-        if (!sameServer(save.server, record.to) || !(save.saved > since) || lower(save.name) === name || taken.has(key) || rejected.has(lower(save.name))) return false;
-        if (record.account.includes(key)) return false;
-        const theirs = userOf(key);
-        if (user && theirs) return theirs === user;
-        // Without the site: the same class and level as the old copy, and its gold to the coin
-        const was = old?.character, now = save.character;
-        if (!was || !now || was.notSaved || now.notSaved) return false;
-        const level = Number(was.level) || 0;
-        return level > 0 && level === (Number(now.level) || 0) && lower(was.class) === lower(now.class) && (Number(was.gold) || 0) === (Number(now.gold) || 0);
-      });
-      if (candidates.length !== 1) continue;
-      const pick = candidates[0];
-      const key = keyOf(pick.name, record.to);
-      const bySite = !!(user && userOf(key));
-      wants.set(record.id, {key, name: pick.name, at: pick.saved, text: bySite ? `Saved on ${record.to} as ${pick.name}, on the same RoM account (${site(key).user}): renamed in the transfer`
-        : `Saved on ${record.to} as ${pick.name}, with its class, level and gold: renamed in the transfer`});
+  // Who is who on the new server, for the transfers in open ({record, old: its old copy, start, due: it may have moved}): one of
+  // those that are new there and that nobody else accounts for, by its name, by what the old copy carried, by the RoM username
+  // the site showed, and by its account's login screen. A taken name is changed in a transfer, so the name alone says little.
+  // Each is taken only when no other comes near, either way. Returns Map(record id -> {save, text}).
+  function arrivals(open, saves, {list, taken, siteOf = null, now, compare}) {
+    const found = new Map(), olds = new Map(open.map(({record, old}) => [record, old]));
+    const userOf = key => lower(siteOf?.(key)?.user || '');
+    const pairs = [];
+    for (const {record, old, start, due} of open) {
+      if (record.renamed) continue;
+      const mine = userOf(keyOf(record.name, record.from)), enough = !!old && compare.enough(old);
+      for (const save of saves.on(record.to)) {
+        const same = lower(save.name) === lower(record.name);
+        if (taken.has(save.key) || save.saved > now + DAY || (!due && !same)) continue;
+        const kind = arrival(record, old, save, start);
+        if (!kind) continue;
+        const theirs = userOf(save.key);
+        if (mine && theirs && mine !== theirs) continue;
+        const site = !!mine && mine === theirs, name = same ? LIKE.name + (kind === 'new' ? LIKE.fresh : 0) : 0;
+        const like = old ? compare.alike(old, save) : {kept: 0, both: 0, weight: 0, things: 0};
+        // One without anything to compare is known by its name, or by its account when it is new there. Others of yours can carry
+        // much the same, so one that may have been there before needs something that hardly anybody else has.
+        const own = enough ? compare.own(old, save) : 0;
+        const fits = !enough ? due && (same || (site && kind === 'new'))
+          : (like.kept >= LIKE.few && (site || own >= LIKE.own))
+            || (kind === 'new' && like.kept + name >= LIKE.kept && (same || (like.things >= LIKE.things && (like.both >= LIKE.both || own > 0))));
+        if (!fits) continue;
+        const near = same ? 0 : nameLikeness(save.name, record.name);
+        pairs.push({record, old, save, site, same, like, score: (like.kept + like.both) / 2 + (site ? LIKE.site : 0) + name + (near >= 0.6 ? near * LIKE.near : 0)});
+      }
     }
-    // One to one: a candidate two transfers want is neither's
-    const count = new Map();
-    for (const want of wants.values()) count.set(want.key, (count.get(want.key) || 0) + 1);
-    for (const [id, want] of wants) if (count.get(want.key) === 1) found.set(id, {name: want.name, at: want.at, text: want.text});
+    if (!pairs.length) return found;
+    const gone = new Set();
+    const take = (pair, text) => {
+      found.set(pair.record.id, {save: pair.save, text});
+      gone.add(pair.save);
+    };
+    const reason = ({record, save, site, same, like}) => (same ? `Saved on ${record.to} under its own name`
+      : site ? `Saved on ${record.to} as ${save.name}, on the same RoM account (${siteOf(save.key).user}): renamed in the transfer`
+        : `Saved on ${record.to} as ${save.name}, with ${percent(like)} of what it carried: renamed in the transfer`);
+    // On one RoM account: the site listed them together, or their old server's login screen did
+    const together = (a, b) => (a.account || []).some(key => (b.account || []).includes(key))
+      || (sameServer(a.from, b.from) && !!(olds.get(a)?.roster.has(lower(b.name)) || olds.get(b)?.roster.has(lower(a.name))));
+    // What its account's characters on the new server say about one there: those the site listed there before, and those of its
+    // transfers that arrived. 1: one login screen lists both, -1: its login screen has none of those that should be on it
+    const mates = record => {
+      const there = `${lower(cleanServer(record.to))}|`;
+      const before = (record.account || []).filter(key => key.startsWith(there)).map(key => key.slice(there.length)), since = [];
+      for (const other of list) {
+        if (other === record || !sameServer(other.to, record.to)) continue;
+        const save = found.get(other.id)?.save || (other.state === 'done' ? saves.get(keyOf(other.renamed || other.name, other.to)) : null);
+        if (save && together(record, other)) since.push(save);
+      }
+      return save => (before.some(name => save.roster.has(name)) || since.some(mate => mate.roster.has(lower(save.name)) || save.roster.has(lower(mate.name))) ? 1
+        : before.length && save.roster.size ? -1 : 0);
+    };
+    // The pairs still open, each with its account counted in
+    const left = () => {
+      const rest = pairs.filter(pair => !found.has(pair.record.id) && !gone.has(pair.save)), known = new Map();
+      for (const pair of rest) {
+        if (!known.has(pair.record)) known.set(pair.record, mates(pair.record));
+        pair.total = pair.score + known.get(pair.record)(pair.save) * LIKE.mate;
+      }
+      return rest;
+    };
+    const byName = (a, b) => (lower(a.name) < lower(b.name) ? -1 : lower(a.name) > lower(b.name) ? 1 : 0);
+    // Those of one account that carry much the same can't always be told apart, and needn't be: once as many have arrived as
+    // left, each gets the one most like it
+    const settleEqual = () => {
+      const now = left(), best = new Map();
+      for (const pair of now) for (const side of [pair.record, pair.save]) best.set(side, Math.max(best.get(side) ?? -Infinity, pair.total));
+      let near = now.filter(pair => pair.total > best.get(pair.record) - LIKE.lead && pair.total > best.get(pair.save) - LIKE.lead), any = false;
+      while (near.length) {
+        const gone = new Set([near[0].record]), here = new Set();
+        for (let size = 0; size !== gone.size + here.size;) {
+          size = gone.size + here.size;
+          for (const pair of near) if (gone.has(pair.record) || here.has(pair.save)) { gone.add(pair.record); here.add(pair.save); }
+        }
+        const mine = near.filter(pair => gone.has(pair.record)), used = new Set(), picks = [];
+        near = near.filter(pair => !gone.has(pair.record));
+        if (gone.size !== here.size || ![...gone].every(record => record === mine[0].record || together(record, mine[0].record))) continue;
+        for (const pair of mine.sort((a, b) => b.total - a.total || byName(a.record, b.record) || byName(a.save, b.save))) {
+          if (used.has(pair.record) || used.has(pair.save)) continue;
+          used.add(pair.record).add(pair.save);
+          picks.push(pair);
+        }
+        if (picks.length !== gone.size) continue;
+        const others = picks.length - 1;
+        for (const pair of picks) {
+          take(pair, others ? `Saved on ${pair.record.to} as ${pair.save.name}. ${others} more of its account moved with it and ${others === 1 ? 'carries' : 'carry'} much the same, so it can also be one of those` : reason(pair));
+        }
+        any = true;
+      }
+      return any;
+    };
+    for (let size = -1; size !== found.size || settleEqual();) {
+      size = found.size;
+      const now = left();
+      if (!now.length) break;
+      const bySave = grouped(now, 'save');
+      for (const group of grouped(now, 'record').values()) {
+        const best = foremost(group, 'old', 'save', compare);
+        if (best && !gone.has(best.save) && foremost(bySave.get(best.save), 'save', 'old', compare) === best) take(best, reason(best));
+      }
+    }
     return found;
   }
-  // Changes from the Global Bank page, checked again: what its characters' saves showed, a record forgotten, or the
-  // name a transfer gave it (renamed, with its name) and taking that back (unrename)
+  // Old copies that are in the data already, of characters that nobody saw moving: [{old, save, like}]. Only what leaves no
+  // doubt: one that saved later on another server has nearly all it carried, and things that hardly anybody else of yours has.
+  function oldCopies(saves, {taken, siteOf = null, compare, blocked, spoken}) {
+    const userOf = key => lower(siteOf?.(key)?.user || '');
+    const pairs = [], need = LIKE.unseen;
+    for (const [old, others] of compare.pairs()) {
+      if (!old.server || topLevel(old.character) < TRANSFER_LEVEL || blocked(old)) continue;
+      for (const [save, own] of others) {
+        if (own < 1 || save.known || !save.server || sameServer(save.server, old.server) || taken.has(save.key)) continue;
+        // It saved later. An undated copy is older than what its namesake saved at that time
+        if (save.saved < old.by || (save.saved === old.saved && old.saved)) continue;
+        // It was on its server while the old one still logged in on the other
+        if (save.since && old.saved > save.since + MINUTE) continue;
+        const mine = userOf(old.key), theirs = userOf(save.key);
+        if ((mine && theirs && mine !== theirs) || !hasGrown(old.character, save.character) || spoken(old.name, old.server, save)) continue;
+        const like = compare.alike(old, save);
+        if (like.kept >= need.look) pairs.push({old, save, like, total: (like.kept + like.both) / 2, sure: own >= need.own && like.kept >= need.kept && like.weight >= need.weight});
+      }
+    }
+    const bySave = grouped(pairs, 'save');
+    return [...grouped(pairs, 'old').values()].map(group => foremost(group, 'old', 'save', compare)).filter(best => best?.sure && foremost(bySave.get(best.save), 'save', 'old', compare) === best);
+  }
+  // Who a character could be on another server, most alike first, for one you connect by hand: [{name, server, saved, like: 0 to
+  // 1, fits: its classes and levels do}]. record: its transfer, so those on its server that saved since it was registered;
+  // without one, those on every other server that saved after it did.
+  function likest(characters, character, record = null) {
+    const saves = savesOf(characters), compare = comparer(saves.all);
+    const old = saves.all.find(save => save.character === character) || null;
+    if (!old && !record) return [];
+    const from = record ? record.from : old.server, at = record ? timeOf(record.at) : old.saved - 1;
+    return saves.all.filter(save => save !== old && save.server && !sameServer(save.server, from) && (!record || sameServer(save.server, record.to)) && save.saved > at)
+      .map(save => ({name: save.name, server: save.server, saved: save.saved, like: old ? compare.alike(old, save).kept : 0, fits: !old || hasGrown(old.character, save.character)}))
+      .sort((a, b) => Number(b.fits) - Number(a.fits) || b.like - a.like || a.name.localeCompare(b.name));
+  }
+
+  // ---- Changes ----
+  const MAX_CHANGES = 4 * MAX_RECORDS;
+  const CHANGES = new Set(['moved', 'stayed', 'done', 'forget', 'renamed', 'unrename', 'found']);
+  // Changes from the Global Bank page, checked again: what its characters' saves showed, a record forgotten, the name a
+  // transfer gave it (renamed, with its name) and taking that back (unrename), and a transfer that nobody saw being registered
+  // (found, without an id: name and from are who it was, to and renamed who it is)
   function cleanChanges(list) {
-    if (!Array.isArray(list) || !list.length || list.length > 100) return null;
+    if (!Array.isArray(list) || !list.length || list.length > MAX_CHANGES) return null;
+    const isName = name => typeof name === 'string' && NAME.test(name), isServer = server => typeof server === 'string' && SERVER_NAME.test(server);
     const changes = [];
     for (const change of list) {
-      if (typeof change?.id !== 'string' || !/^[a-z0-9]{6,24}$/.test(change.id) || !['moved', 'stayed', 'done', 'forget', 'renamed', 'unrename'].includes(change.state)) return null;
-      if (change.state === 'renamed' && !(typeof change.name === 'string' && NAME.test(change.name))) return null;
-      const at = Number(change.at);
-      changes.push({id: change.id, state: change.state, at: Number.isFinite(at) && at > 0 ? at : Date.now(), text: String(change.text ?? '').slice(0, 200),
-        ...(change.state === 'renamed' ? {name: change.name} : {})});
+      const state = change?.state, at = Number(change?.at);
+      if (!CHANGES.has(state)) return null;
+      const clean = {state, at: Number.isFinite(at) && at > 0 ? at : Date.now(), text: String(change.text ?? '').slice(0, 200)};
+      if (state === 'found') {
+        if (!isName(change.name) || !isName(change.renamed ?? change.name) || !isServer(change.from) || !isServer(change.to) || sameServer(change.from, change.to)) return null;
+        Object.assign(clean, {name: change.name, from: change.from, to: change.to});
+        if (lower(change.renamed ?? change.name) !== lower(change.name)) clean.renamed = change.renamed;
+      } else {
+        if (typeof change.id !== 'string' || !/^[a-z0-9]{6,24}$/.test(change.id) || (state === 'renamed' && !isName(change.name))) return null;
+        clean.id = change.id;
+        if (state === 'renamed') clean.name = change.name;
+      }
+      if (change.guess === true) clean.guess = true;
+      changes.push(clean);
     }
     return changes;
   }
-  // Its new name on the server it went to. A transfer that didn't happen keeps none.
-  function rename(record, name, at, text) {
-    if (!NAME.test(String(name || '')) || record.state === 'cancelled' || record.state === 'stayed') return;
-    if (lower(name) === lower(record.name)) { unrename(record, at); return; }
-    if (lower(record.renamed) === lower(name)) return;
-    record.renamed = name;
-    if (record.notRenamed) {
-      record.notRenamed = record.notRenamed.filter(item => item !== lower(name));
-      if (!record.notRenamed.length) delete record.notRenamed;
-    }
-    note(record, at, 'renamed', text || `Renamed to ${name} on ${record.to}`);
+  const reject = (record, name) => { record.notRenamed = [...new Set([...(record.notRenamed || []), lower(name)])].slice(-MAX_NOT_RENAMED); };
+  function accept(record, name) {
+    if (!record.notRenamed) return;
+    record.notRenamed = record.notRenamed.filter(item => item !== lower(name));
+    if (!record.notRenamed.length) delete record.notRenamed;
   }
-  // Not renamed after all: that name isn't taken for it again, and it waits for a login under its own name
-  function unrename(record, at) {
-    if (!record.renamed) return;
-    record.notRenamed = [...new Set([...(record.notRenamed || []), lower(record.renamed)])].slice(-MAX_NOT_RENAMED);
-    note(record, at, 'unrenamed', `Not renamed to ${record.renamed}`);
-    delete record.renamed;
-    if (record.state === 'done') {
-      record.state = 'moved';
-      delete record.done;
+  const setGuess = (record, guess) => { if (guess) record.guess = true; else delete record.guess; };
+  // Its name on the server it went to: a new one, or its own again. A transfer that didn't happen keeps none.
+  function rename(record, name, at, text, guess = false) {
+    if (!NAME.test(String(name || '')) || isOver(record)) return;
+    const before = record.renamed || record.name;
+    setGuess(record, guess);
+    if (lower(name) === lower(before)) return;
+    accept(record, name);
+    if (lower(name) === lower(record.name)) {
+      reject(record, before);
+      delete record.renamed;
+      note(record, at, 'unrenamed', text || `Not renamed to ${before}`);
+    } else {
+      record.renamed = name;
+      note(record, at, 'renamed', text || `Renamed to ${name} on ${record.to}`);
     }
+  }
+  // Not that one after all: it isn't taken for it again. One that had arrived waits for its login there again, or didn't move
+  // when the site had said so, or when nobody saw it being registered.
+  function unrename(record, at, text) {
+    const arrived = record.state === 'done', name = record.renamed || record.name;
+    if (!record.renamed && !arrived) return;
+    reject(record, name);
+    note(record, at, 'unrenamed', text || (arrived ? `${name} on ${record.to} isn't the same character` : `Not renamed to ${name}`));
+    delete record.renamed;
+    delete record.guess;
+    if (!arrived) return;
+    delete record.done;
+    const before = record.events.filter(item => STATES.has(item.what) && item.what !== 'done').at(-1)?.what;
+    record.state = record.found ? 'stayed' : before === 'cancelled' || before === 'stayed' ? before : 'moved';
+    if (record.found) record.ended = iso(at);
+  }
+  // A transfer that nobody saw being registered. The two that you said aren't the same are only connected by hand again.
+  function addFound(list, change, at) {
+    const name = change.renamed || change.name;
+    if (list.some(record => keyOf(record.name, record.from) === keyOf(change.name, change.from) && sameServer(record.to, change.to)
+      && (!isOver(record) || (change.guess && rejects(record, name))))) return;
+    const when = iso(at);
+    const record = {id: newId(), name: change.name, from: change.from, to: change.to, state: 'done', at: when, seen: when, here: false, ended: when, done: when, found: true,
+      ...(change.guess ? {guess: true} : {}), ...(change.renamed ? {renamed: change.renamed} : {}), account: [], events: []};
+    note(record, at, 'done', change.text || `It is ${name} on ${change.to}`);
+    list.unshift(record);
   }
   // A transfer whose maintenance has passed happened, or is happening, in the game, and can't be undone there: it
   // stays in the log, and Forget is refused. Planned ones before their maintenance, cancelled ones and ones that
-  // didn't move can be forgotten.
+  // didn't move can be forgotten. Two that were taken for one and aren't stay too, or they would be again.
   function locked(record, now = Date.now(), maintenance = null) {
-    if (record.state === 'moved' || record.state === 'done') return true;
+    if (record.state === 'moved' || record.state === 'done' || (record.found && record.notRenamed)) return true;
     return record.state === 'planned' && now >= dueOf(record, maintenance);
   }
   function applyChanges(stored, changes, now = Date.now(), maintenance = null) {
     const state = load(stored);
     const before = JSON.stringify(state);
     for (const change of changes) {
+      const at = Math.min(change.at, now);
+      if (change.state === 'found') { addFound(state.list, change, at); continue; }
       const index = state.list.findIndex(record => record.id === change.id);
       if (index < 0) continue;
-      const record = state.list[index];
-      const at = Math.min(change.at, now);
+      const record = state.list[index], waits = record.state === 'planned' || record.state === 'moved';
       if (change.state === 'forget') { if (!locked(record, now, maintenance)) state.list.splice(index, 1); }
       else if (change.state === 'moved' && record.state === 'planned') end(record, 'moved', at, change.text || 'Gone from its old server');
-      else if (change.state === 'stayed' && record.state === 'planned') end(record, 'stayed', at, change.text || 'Still on its old server after the maintenance');
-      else if (change.state === 'renamed') rename(record, change.name, at, change.text);
-      else if (change.state === 'unrename') unrename(record, at);
+      else if (change.state === 'stayed' && waits) end(record, 'stayed', at, change.text || 'Still on its old server after the maintenance');
+      else if (change.state === 'renamed') rename(record, change.name, at, change.text, change.guess);
+      else if (change.state === 'unrename') unrename(record, at, change.text);
       else if (change.state === 'done' && record.state !== 'done') {
         if (record.state === 'planned') record.ended = iso(at);
         record.state = 'done';
         record.done = iso(at);
+        setGuess(record, change.guess);
+        if (!change.guess) accept(record, record.renamed || record.name);
+        note(record, at, 'done', change.text || 'Logged in on its new server');
+      } else if (change.state === 'done' && record.guess && !change.guess) {
+        // No guess any more
+        delete record.guess;
         note(record, at, 'done', change.text || 'Logged in on its new server');
       }
     }
+    trim(state.list);
     return {state, changed: JSON.stringify(state) !== before};
   }
 
@@ -631,8 +1046,8 @@ const GBTransfers = (() => {
   // row of its own from what the transfer page said: its name, its server and the plate, the rest left blank. Run
   // before every prepare: each time it starts again from what the characters saved themselves.
   // A transfer that renamed it: it shows under its new name, with the old one beside it (formerName), and its new
-  // name's own save is the one that confirms it.
-  function overlay(list, records) {
+  // name's own save is the one that confirms it. gone: gets the old copies that it leaves out.
+  function overlay(list, records, gone = [], maintenance = null) {
     for (const character of list) {
       if (!character.origin) {
         character.origin = {server: character.server ?? '', roster: Array.isArray(character.roster) ? character.roster : [], mail: character.mail,
@@ -653,7 +1068,6 @@ const GBTransfers = (() => {
       if (!byName.has(name)) byName.set(name, []);
       byName.get(name).push(character);
     }
-    const hidden = new Set();
     // The server a character saved, or else the one its daily reward named; failing both, one by that name with no
     // server at all is taken for it
     const serverOf = character => cleanServer(character.origin.server) || cleanServer(character.dailyLogin?.server);
@@ -672,16 +1086,14 @@ const GBTransfers = (() => {
         ...(name !== record.name ? {formerName: record.name} : {})});
     };
     // Newest first, so a character's newest transfer is the one it shows
-    const touched = new Set();
+    const hidden = new Set(), touched = new Set(), left = new Map();
     for (const record of records || []) {
-      if (!['planned', 'moved', 'done'].includes(record.state)) continue;
+      if (isOver(record)) continue;
       const name = lower(record.name);
       const mine = byName.get(name) || [];
       // Renamed in the transfer: on its new server it has its new name
       const theirs = record.renamed ? byName.get(lower(record.renamed)) || [] : mine;
-      const since = timeOf(record.at);
-      const old = on(mine, record.from);
-      const arrived = theirs.find(character => sameServer(serverOf(character), record.to) && savedTime(character) > since);
+      const old = notNew(on(mine, record.from), record, maintenance);
       const shown = {id: record.id, state: record.state, name: record.name, from: record.from, to: record.to, ...(record.renamed ? {renamed: record.renamed} : {})};
       if (record.state === 'planned') {
         if (old && !touched.has(old)) {
@@ -690,12 +1102,15 @@ const GBTransfers = (() => {
         } else if (!old) placeholder(mine, record, record.from, shown);
         continue;
       }
-      if (!old && !arrived && record.state === 'moved') placeholder(theirs, record, record.to, {...shown, carried: true});
-      const gone = timeOf(record.ended || record.done) || Date.now();
+      const there = theirs.find(character => character !== old && sameServer(serverOf(character), record.to));
+      if (!old && !there && record.state === 'moved') placeholder(theirs, record, record.to, {...shown, carried: true});
       if (old && !touched.has(old)) {
-        if (arrived || record.state === 'done') {
+        if (record.state === 'done') {
           // Its old server's copy, unless a new character took the name there since
-          if (savedTime(old) <= gone) hidden.add(old);
+          if (savedTime(old) <= timeOf(record.done || record.ended)) hidden.add(old);
+        } else if (there) {
+          // Somebody else has that name there, so it waits for its login under the name of its old server
+          old.transfer = shown;
         } else {
           old.server = record.to;
           old.roster = [];
@@ -703,28 +1118,33 @@ const GBTransfers = (() => {
           old.transfer = {...shown, carried: true};
           old.formerKey = keyOf(record.name, record.from);
           // Until its new name logs in, the copy it carried shows under that name
-          if (record.renamed && !theirs.some(character => sameServer(serverOf(character), record.to))) {
+          if (record.renamed) {
             old.base = old.name = record.renamed;
             old.formerName = record.name;
           }
         }
         touched.add(old);
       }
-      if (arrived && !touched.has(arrived)) {
-        arrived.transfer = {...shown, state: 'done'};
-        arrived.formerKey = keyOf(record.name, record.from);
-        if (record.renamed) arrived.formerName = record.name;
-        touched.add(arrived);
+      if (record.state === 'done' && there && !touched.has(there) && (record.found || savedTime(there) > timeOf(record.at))) {
+        there.transfer = shown;
+        there.formerKey = keyOf(record.name, record.from);
+        if (record.renamed) there.formerName = record.name;
+        touched.add(there);
       }
       // The old login screen's lists name it no more, unless a character by that name is there again
       if (!old || hidden.has(old) || old.transfer?.carried) {
-        for (const character of list) {
-          if (!sameServer(character.origin.server, record.from) || character === old) continue;
-          const roster = character.roster || [];
-          if (roster.some(other => lower(other) === name)) character.roster = roster.filter(other => lower(other) !== name);
-        }
+        const server = lower(cleanServer(record.from));
+        if (!left.has(server)) left.set(server, new Set());
+        left.get(server).add(name);
       }
     }
+    if (left.size) {
+      for (const character of list) {
+        const names = left.get(lower(cleanServer(character.origin.server)));
+        if (names && (character.roster || []).some(other => names.has(lower(other)))) character.roster = character.roster.filter(other => !names.has(lower(other)));
+      }
+    }
+    gone.push(...hidden);
     const kept = hidden.size ? list.filter(character => !hidden.has(character)) : list;
     return blank.length ? kept.concat(blank) : kept;
   }
@@ -826,8 +1246,8 @@ const GBTransfers = (() => {
       next = {label: `If it didn't move: next ${DAYS[plan.day]} maintenance in`, at: after, when: `${clock().day.format(after)} your time`};
     } else if (kind === 'moved') {
       lines.push({kind: 'warn', text: `Log in with it on ${record.to} to confirm the transfer.`});
-      if (!record.renamed) lines.push({kind: 'hint', text: 'Renamed in the transfer? Right-click it on the Characters page and pick Renamed in its transfer.'});
-    }
+      if (!record.renamed) lines.push({kind: 'hint', text: 'Logged in there, and it still says so? Right-click it on the Characters page and pick who it is there.'});
+    } else if (kind === 'done' && record.guess) lines.push({kind: 'hint', text: 'Told by what the two carry. If they aren’t the same character, right-click it on the Characters page to say so.'});
     return {title: `Transfer: ${record.name}${record.renamed ? ` → ${record.renamed}` : ''}`, lines, countdown: next};
   }
 
@@ -838,6 +1258,7 @@ const GBTransfers = (() => {
   function create(options = {}) {
     let state = {v: 1, list: []};
     let maintenance = {...MAINTENANCE};
+    let gone = [];
     let shape = '';
     let sending = false;
     let dueTimer = 0;
@@ -875,7 +1296,12 @@ const GBTransfers = (() => {
       },
       records: () => state.list,
       maintenance: () => maintenance,
-      overlay: list => overlay(list, state.list),
+      overlay(list) {
+        gone = [];
+        return overlay(list, state.list, gone, maintenance);
+      },
+      // The old copies that the last overlay left out: what they sent is still on its way
+      gone: () => gone,
       plate: character => plateOf(character, state.list, Date.now(), maintenance),
       cardLine: character => cardLine(character, state.list, Date.now(), maintenance),
       // Planned, due and moved ones: the ones still waiting for something
@@ -887,20 +1313,37 @@ const GBTransfers = (() => {
         if (!changes.length || sending || !options.send) return 0;
         sending = true;
         try {
-          await options.send({type: 'transfers-change', changes});
+          await options.send({type: 'transfers-change', changes: changes.slice(0, MAX_CHANGES)});
         } catch { /* told again on the next load */ } finally { sending = false; }
         return changes.length;
       },
+      // Who it could be there, most alike first, without those that other transfers account for
+      likest(characters, character, record = null) {
+        const taken = new Set(state.list.filter(other => other !== record && (other.state === 'done' || (other.renamed && !isOver(other)))).map(other => keyOf(other.renamed || other.name, other.to)));
+        return likest(characters, character, record).filter(one => !taken.has(keyOf(one.name, one.server)));
+      },
+      // It is that one there, by hand: one of likest's. record: its transfer, or null for one that nobody saw being registered
+      async connect(character, record, one) {
+        if (!options.send) return;
+        const at = Date.now(), text = `It is ${one.name} on ${one.server}: set by hand`;
+        await options.send({type: 'transfers-change', changes: record
+          ? [{id: record.id, state: 'renamed', name: one.name, at, text}, {id: record.id, state: 'done', at, text: `Saved on ${one.server} already: transfer confirmed`}]
+          : [{state: 'found', name: character.base, from: cleanServer(character.origin?.server ?? character.server), to: one.server, renamed: one.name, at, text}]});
+      },
+      // It isn't that one after all, which isn't taken for it again
+      async disconnect(id) {
+        if (options.send) await options.send({type: 'transfers-change', changes: [{id, state: 'unrename', at: Date.now(), text: ''}]});
+      },
       locked: (record, now = Date.now()) => locked(record, now, maintenance),
+      // Whether the game could have moved it: for one that no transfer accounts for
+      canMove: character => !character.notSaved && !!cleanServer((character.origin || character).server) && topLevel(character) >= TRANSFER_LEVEL,
       async forget(id) {
         if (options.send) await options.send({type: 'transfers-change', changes: [{id, state: 'forget', at: Date.now(), text: ''}]});
       },
-      // The name a transfer gave it on its new server, as you know it, or '' when it kept its name
+      // The name a transfer gave it on its new server, as you know it
       async rename(id, name) {
         if (!options.send) return;
-        const record = api.record(id);
-        const text = name ? `Renamed to ${name} on ${record?.to || 'its new server'}: set by hand` : '';
-        await options.send({type: 'transfers-change', changes: [name ? {id, state: 'renamed', name, at: Date.now(), text} : {id, state: 'unrename', at: Date.now(), text: ''}]});
+        await options.send({type: 'transfers-change', changes: [{id, state: 'renamed', name, at: Date.now(), text: `Renamed to ${name} on ${api.record(id)?.to || 'its new server'}: set by hand`}]});
       },
       async setMaintenance(plan) {
         maintenance = maintenanceOf(plan);
@@ -943,10 +1386,11 @@ const GBTransfers = (() => {
           const route = make('td', 'xfer-route');
           route.append(make('span', '', record.from), make('span', 'xfer-sep', ' › '), make('span', 'xfer-to', record.to));
           const at = timeOf(record.at);
-          const registered = make('td', '', clock().short.format(at));
-          registered.title = clock().long.format(at);
+          // One that nobody saw being registered has neither
+          const registered = make('td', '', record.found ? '–' : clock().short.format(at));
+          registered.title = record.found ? 'Nobody saw it being registered' : clock().long.format(at);
           const due = dueOf(record, maintenance);
-          const when = make('td', '', clock().day.format(due));
+          const when = make('td', '', record.found ? '–' : clock().day.format(due));
           if (kind === 'planned') {
             const left = make('span', 'muted xfer-left', ` · in ${roughly(due - now)}`);
             left.dataset.xferLeft = String(due);
@@ -960,9 +1404,18 @@ const GBTransfers = (() => {
           row.append(who, route, registered, when, chip, news);
           if (forget) {
             const actions = make('td', 'xfer-actions');
+            if (kind === 'done' && (record.guess || record.found)) {
+              const button = make('button', 'gb-button--ghost gb-button--sm', 'Not the same…');
+              button.type = 'button';
+              button.dataset.xferNot = record.id;
+              button.title = `${record.renamed || record.name} on ${record.to} isn’t ${record.name} from ${record.from}`;
+              actions.append(button);
+              row.append(actions);
+              return row;
+            }
             if (locked(record, now, maintenance)) {
               const keep = make('span', 'muted', 'Kept');
-              keep.title = 'Its maintenance has passed, so the transfer can no longer be cleared.';
+              keep.title = record.found ? 'So that the two aren’t taken for the same character again.' : 'Its maintenance has passed, so the transfer can no longer be cleared.';
               actions.append(keep);
               row.append(actions);
               return row;
@@ -1066,6 +1519,6 @@ const GBTransfers = (() => {
   }
 
   return {STORE, MAINTENANCE_STORE, ACCOUNT_STORE, ACCOUNT_MEMORY, ZONE, MAINTENANCE, DAYS, SERVERS, TAB_MEMORY, PHASE_NAMES, cleanServer, keyOf, savedTime, zoneParts, zoneOffset, zoned,
-    maintenanceOf, nextMaintenance, dueOf, serverLabel, characterLabel, parsePage, parseAccount, cleanRead, load, applyRead, loadAccounts, applyAccount, evidence, renamedArrivals, cleanChanges, applyChanges, locked,
+    maintenanceOf, nextMaintenance, dueOf, serverLabel, characterLabel, parsePage, parseAccount, cleanRead, load, applyRead, loadAccounts, applyAccount, LIKE, evidence, likest, cleanChanges, applyChanges, locked,
     forHelper, stampOf, overlay, countdown, roughly, phase, plateOf, cardLine, tipOf, create};
 })();

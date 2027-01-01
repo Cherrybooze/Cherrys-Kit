@@ -20,19 +20,38 @@ const GBMail = (() => {
   // Something to collect: gold, diamonds or items. A letter with nothing on it isn't waiting for anyone.
   const holds = mail => Number(mail.gold) > 0 || Number(mail.diamonds) > 0 || Number(mail.items) > 0 || !!String(mail.itemText || '').trim();
 
-  // When each of a character's sent mails went at the latest, in seconds, 0 when not known: its own time, or for one that
-  // has none (sent before the game knew the time) the next one's that has, or the character's last save
-  function sentBy(character) {
-    const sent = Array.isArray(character.mail?.sent) ? character.mail.sent : [];
-    let latest = Date.parse(String(character.saved || '').replace(' ', 'T')) / 1000 || 0;
+  // Everyone who sent mail: {name, server, sent, saved, by: who and where it was then, key: who that is now, '' when not
+  // known, character}. One that a transfer moved to another server sent it from the one it was on. gone: old copies of such
+  // characters, which show no more: {name, server, mail}, or a character with what it saved (origin).
+  function senders(characters, gone = []) {
+    const now = new Map(characters.filter(character => character.formerKey).map(character => [character.formerKey, character.key || '']));
+    const sentOf = mail => (Array.isArray(mail?.sent) ? mail.sent : []);
+    const all = characters.map(character => {
+      const was = character.transfer?.carried ? character.origin : null, server = was ? String(was.server || '') : serverOf(character);
+      const by = was ? keyOf(was.name, server) : character.key || keyOf(character.base ?? character.name, server);
+      return {name: String((was || character).name || ''), server, sent: sentOf((was || character).mail), saved: character.saved, by, key: character.key || '', character};
+    });
+    const have = new Set(all.map(sender => sender.by));
+    for (const copy of gone) {
+      const was = copy.origin || copy, by = keyOf(was.name, was.server);
+      if (have.has(by)) continue;
+      have.add(by);
+      all.push({name: String(was.name || ''), server: String(was.server || ''), sent: sentOf(was.mail), saved: copy.saved, by, key: now.get(by) || '', character: null});
+    }
+    return all;
+  }
+  // When each of a sender's mails went at the latest, in seconds, 0 when not known: its own time, or for one that has
+  // none (sent before the game knew the time) the next one's that has, or the character's last save
+  function sentBy({sent, saved}) {
+    let latest = Date.parse(String(saved || '').replace(' ', 'T')) / 1000 || 0;
     const times = [];
     for (let i = sent.length - 1; i >= 0; i--) times[i] = latest = Number(sent[i].at) || latest;
     return times;
   }
   // Every character's mailbox now: {character, read, recorded, waiting: [mail], gold, diamonds, count, expiring, soonest,
   // estimated}. Each waiting mail is {from, subject, gold, diamonds, cod, items, itemText, expires, sent: the time it was
-  // sent when it comes from the sent mail, seen: whether a mailbox showed it}. now: seconds.
-  function mailboxes(characters, now = Date.now() / 1000) {
+  // sent when it comes from the sent mail, seen: whether a mailbox showed it}. now: seconds; gone: see senders.
+  function mailboxes(characters, now = Date.now() / 1000, gone = []) {
     const byKey = new Map();
     for (const character of characters) {
       const mail = character.mail || null;
@@ -49,15 +68,15 @@ const GBMail = (() => {
       byKey.set(character.key || keyOf(character.base ?? character.name, serverOf(character)), box);
     }
     // Mail sent to one of your own characters after its mailbox was last open is in it now, until it's taken or sent back
-    for (const sender of characters) {
+    for (const sender of senders(characters, gone)) {
       const times = sentBy(sender);
-      for (const [index, item] of (Array.isArray(sender.mail?.sent) ? sender.mail.sent : []).entries()) {
-        const box = byKey.get(keyOf(item.to, serverOf(sender)));
+      for (const [index, item] of sender.sent.entries()) {
+        const box = byKey.get(keyOf(item.to, sender.server));
         const at = Number(item.at) || 0, latest = times[index];
-        if (!box || box.character === sender || (box.read && latest && latest <= box.read)) continue;
+        if (!box || box.character === sender.character || (box.read && latest && latest <= box.read)) continue;
         const expires = at ? at + MAIL_DAYS * 86400 : 0;
         if ((latest && latest + MAIL_DAYS * 86400 <= now) || !holds({...item, itemText: item.items, items: 0})) continue;
-        box.waiting.push({from: String(sender.name || ''), fromKey: sender.key || '', subject: String(item.subject || ''), gold: Number(item.cod) > 0 ? 0 : Number(item.gold) || 0,
+        box.waiting.push({from: sender.name, fromKey: sender.key, subject: String(item.subject || ''), gold: Number(item.cod) > 0 ? 0 : Number(item.gold) || 0,
           diamonds: Number(item.diamonds) || 0, cod: Number(item.cod) || 0, items: 0, itemText: String(item.items || ''), expires, sent: at, seen: false, returned: false});
       }
     }
@@ -109,21 +128,18 @@ const GBMail = (() => {
     });
   }
 
-  // The newest sent mail of everyone shown, at most SENT_MAX: {at, from, fromKey, to, toKey, subject, gold, diamonds, cod,
-  // items: the names as text, list: sentItems, send: the send it was part of, '' when not saved, order: its place in
-  // the sender's list, oldest 0}
-  function sentLog(characters, limit = SENT_MAX) {
+  // The newest sent mail of everyone shown, at most SENT_MAX: {at, from, fromKey, by: whose list it is in, to, toKey, subject,
+  // gold, diamonds, cod, items: the names as text, list: sentItems, send: the send it was part of, '' when not saved, order:
+  // its place in the sender's list, oldest 0}. gone: see senders.
+  function sentLog(characters, limit = SENT_MAX, gone = []) {
     const known = new Set(characters.map(character => character.key));
     const list = [];
-    for (const sender of characters) {
-      const from = String(sender.name || '');
-      (Array.isArray(sender.mail?.sent) ? sender.mail.sent : []).forEach((item, order) => list.push({at: Number(item.at) || 0, from, order, item, sender}));
-    }
+    for (const sender of senders(characters, gone)) sender.sent.forEach((item, order) => list.push({at: Number(item.at) || 0, from: sender.name, order, item, sender}));
     // Mail of unknown time keeps its order within each sender, newest first, after everything with a time. Only what
     // stays is read further: hundreds of characters can have sent hundreds of thousands.
     return list.sort((a, b) => b.at - a.at || a.from.localeCompare(b.from) || b.order - a.order).slice(0, limit).map(({at, from, order, item, sender}) => {
-      const toKey = keyOf(item.to, serverOf(sender));
-      return {at, from, fromKey: sender.key || '', to: String(item.to || ''), toKey: known.has(toKey) ? toKey : '',
+      const toKey = keyOf(item.to, sender.server);
+      return {at, from, fromKey: sender.key, by: sender.by, to: String(item.to || ''), toKey: known.has(toKey) ? toKey : '',
         subject: String(item.subject || ''), gold: Number(item.gold) || 0, diamonds: Number(item.diamonds) || 0, cod: Number(item.cod) || 0, items: String(item.items || ''),
         list: sentItems(item), send: Number(item.send) > 0 ? Number(item.send) : '', order};
     });
@@ -135,12 +151,13 @@ const GBMail = (() => {
   const itemKey = item => [item.id || lower(item.name), item.plus, item.tier, item.stats.join(';'), item.runes.join(';')].join('|');
 
   // The sent mail as sends: the mails that went together, one after another. Newest first:
-  // {at, from, fromKey, mails (newest first), to: [{name, key}], subject, gold, diamonds, cod, items (summed), count}
+  // {at, from, fromKey, by, mails (newest first), to: [{name, key}], subject, gold, diamonds, cod, items (summed), count}
   function sentSends(log) {
     const bySender = new Map();
     for (const mail of log) {
-      if (!bySender.has(mail.fromKey + '|' + mail.from)) bySender.set(mail.fromKey + '|' + mail.from, []);
-      bySender.get(mail.fromKey + '|' + mail.from).push(mail);
+      const by = `${mail.by || mail.fromKey}|${mail.from}`;
+      if (!bySender.has(by)) bySender.set(by, []);
+      bySender.get(by).push(mail);
     }
     const sends = [];
     for (const mails of bySender.values()) {
@@ -165,6 +182,7 @@ const GBMail = (() => {
       send.first = Math.min(...mails.map(mail => mail.at || Infinity));
       send.from = newest.from;
       send.fromKey = newest.fromKey;
+      send.by = newest.by || newest.fromKey;
       send.order = newest.order;
       send.count = mails.length;
       const to = new Map();
@@ -230,13 +248,14 @@ const GBMail = (() => {
 
   // The Mail page: its cards, the mail waiting, soonest gone first, and the mail sent, newest first.
   // options: {search, sentSearch: the Sent list's own search, compact: the Sent list as sends, open: the sends shown
-  // opened (a Set of their keys), gold(amount): its short form, clock: an Intl.DateTimeFormat}. Returns the icons
-  // the Sent list wants.
+  // opened (a Set of their keys), gold(amount): its short form, clock: an Intl.DateTimeFormat, gone: see senders}.
+  // Returns the icons the Sent list wants.
   function render(root, characters, options = {}) {
     const now = Date.now() / 1000;
-    const boxes = mailboxes(characters, now);
+    const gone = options.gone || [];
+    const boxes = mailboxes(characters, now, gone);
     const sum = totals(boxes, characters);
-    const sent = sentLog(characters);
+    const sent = sentLog(characters, SENT_MAX, gone);
     const gold = options.gold || number;
     const clock = options.clock || new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'short'});
     const when = seconds => (seconds ? clock.format(seconds * 1000) : 'not known');
@@ -296,7 +315,7 @@ const GBMail = (() => {
       const sends = sentSends(sent).filter(send => send.mails.some(mailMatches));
       shownCount = sends.length;
       sentBody = sends.slice(0, 1000).map(send => {
-        const key = `${send.fromKey}|${send.order}`;
+        const key = `${send.by}|${send.order}`;
         const opened = open.has(key) && send.count > 1;
         const spread = send.at && send.first !== Infinity && send.at - send.first >= 60;
         const whenText = spread ? `${when(send.first)} – ${hours.format(send.at * 1000)}` : when(send.at);

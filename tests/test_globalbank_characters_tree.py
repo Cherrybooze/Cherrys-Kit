@@ -186,14 +186,15 @@ const t0 = Date.parse('2026-11-04T08:00:00Z'), after = Date.parse('2026-11-05T12
 let state = GBT.applyRead(null, {planned: [{name: 'Oldname', from: 'Gaia', to: 'Kadmos'}], offered: [{name: 'Mate', server: 'Gaia'}, {name: 'Known', server: 'Kadmos'}], form: true}, {now: t0}).state;
 const id = state.list[0].id;
 state = GBT.applyChanges(state, GBT.cleanChanges([{id, state: 'moved', at: after, text: 'Gone'}]), after).state;
-const save = (name, server, gold, at) => ({name, server, roster: [name], saved: saved(at), level: 100, class: 'Scout', gold});
+// Those on Kadmos came there that day, as Global Bank wrote down at their first login
+const save = (name, server, gold, at) => ({name, server, roster: [name], saved: saved(at), level: 100, class: 'Scout', gold, ...(at > after ? {since: after / 1000, before: false} : {})});
 const old = () => ({...save('Oldname', 'Gaia', 1234, t0 - H), roster: ['Oldname', 'Mate']});
 const fresh = save('Newname', 'Kadmos', 1234, after + H);
-// Without the site: the one character new on Kadmos with its class, level and gold to the coin. Known was on its
+// Without the site: the one character new on Kadmos that carries the same, its gold to the coin. Known was on its
 // account already, and Other has other gold.
 let changes = plain(GBT.evidence(state.list, [old(), fresh, save('Known', 'Kadmos', 1234, after + H), save('Other', 'Kadmos', 99, after + H)], {now: after + 2 * H}));
 assert.deepEqual(changes.map(change => [change.state, change.name || '']), [['renamed', 'Newname'], ['done', '']]);
-assert.match(changes[0].text, /with its class, level and gold/);
+assert.match(changes[0].text, /with 100% of what it carried/);
 assert.match(changes[1].text, /^Logged in on Kadmos as Newname: transfer confirmed/);
 // Two that fit: neither is taken
 const twin = save('Twin', 'Kadmos', 1234, after + H);
@@ -251,8 +252,11 @@ assert.equal(GBT.load({v: 1, list: [{...plain(state.list[0]), renamed: 'not a na
         self.assertIn('navigator.clipboard.writeText(name)', control)
         self.assertIn('id="gf-tooltip"', html)
         self.assertIn("'Password missing'", control)
-        # A transfer's new name by hand, and taking it back
-        self.assertIn("'Renamed in its transfer…'", control)
+        # Who it is since a transfer, by hand, and taking that back
+        self.assertIn('label: `Pick who it is on ${record.to}…`', control)
+        self.assertIn('label: `Not renamed to ${record.renamed}…`', control)
+        self.assertIn('label: `Isn’t ${record.name} from ${record.from}…`', control)
+        self.assertIn("label: 'Moved to another server…'", control)
         self.assertIn('siteOf: key => roster.siteByKey(key)', control)
 
 

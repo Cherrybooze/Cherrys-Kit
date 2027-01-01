@@ -1792,7 +1792,7 @@ assert.equal(sent[1].toKey, people[0].key);
 assert.equal(sent[0].toKey, '');
 // Only as many as are asked for, the newest, and all there is about each
 assert.deepEqual(JSON.parse(JSON.stringify(mail.sentLog(people, 2))), JSON.parse(JSON.stringify(sent.slice(0, 2))));
-assert.deepEqual({...sent[1], list: sent[1].list.length}, {at: now - 60, from: 'Alt', fromKey: people[1].key, to: 'bank', toKey: people[0].key, subject: 'Since', gold: 250000, diamonds: 0, cod: 0,
+assert.deepEqual({...sent[1], list: sent[1].list.length}, {at: now - 60, from: 'Alt', fromKey: people[1].key, by: people[1].key, to: 'bank', toKey: people[0].key, subject: 'Since', gold: 250000, diamonds: 0, cod: 0,
   items: 'Herb x3', list: 1, send: '', order: 1});
 // Sends: the mails that went together. A send number says so; older mail goes by name and time.
 const sender = {name: 'Mass', server: 'Aynara', mail: {read: 0, inbox: null, sent: [

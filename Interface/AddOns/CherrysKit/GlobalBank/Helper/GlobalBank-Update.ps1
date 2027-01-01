@@ -126,7 +126,7 @@ $script:Entries = @{}      # character key -> @{ name; folder; saved; s }, as in
 $script:ByKey = @{}        # character key -> character object
 $script:Notes = @{}        # name -> @{ v; t }: notes (and the window size, "*size") as in the database
 $script:Chars = @()        # character objects sorted by name
-$script:Marks = @{ away = @{}; moved = @{} }   # server transfers, as in the database (Read-GBDatabaseMarks)
+$script:Marks = @{ away = @{}; moved = @{}; late = @{} }   # server transfers, as in the database (Read-GBDatabaseMarks)
 $script:Gone = @{}         # key of one that moved to another server -> the mail it had sent lately
 $script:JsonKept = @{}     # character key -> its part of GlobalBank.json, for as long as nothing about it changes
 $script:JsonDue = $false   # GlobalBank.json isn't what the database says: it must be written again
@@ -505,10 +505,11 @@ function Update-Database {
                     if ($folderEntries.ContainsKey($key)) { continue }
                     $when = Get-GBHeader $s
                     $undated = $false
-                    $saved = if ($previous.ContainsKey($key) -and [string]::Equals($previous[$key].s, $s)) { $previous[$key].saved }
+                    $late = $false
+                    $saved = if ($previous.ContainsKey($key) -and [string]::Equals($previous[$key].s, $s)) { $late = $previous[$key].late; $previous[$key].saved }
                         elseif ($when.Count -gt 8 -and $when[8] -match '^\d{4}-\d\d-\d\d ') { $when[8] }
-                        else { $undated = -not $previous.ContainsKey($key); Get-GBStamp (Get-Item -LiteralPath $file).LastWriteTime }
-                    $folderEntries[$key] = @{ name = $key; folder = $folder.Name; saved = $saved; s = $s; undated = $undated }
+                        else { $late = $true; $undated = -not $previous.ContainsKey($key); Get-GBStamp (Get-Item -LiteralPath $file).LastWriteTime }
+                    $folderEntries[$key] = @{ name = $key; folder = $folder.Name; saved = $saved; s = $s; undated = $undated; late = $late }
                 }
             }
             # A save file's tooltips are always those of the character in GlobalBank_Char, and so is its mail: the
@@ -594,7 +595,7 @@ function Update-Database {
         if (-not $gone) { $entries.Add($e) }
     }
     $here = @{}
-    foreach ($e in $entries) { $here[$e.name] = $true }
+    foreach ($e in $entries) { $here[$e.name] = $true; if ($e.late) { $marks.late[$e.name] = $true } }
     foreach ($key in @($marks.away.Keys)) { if (-not $here.ContainsKey($key)) { $marks.away.Remove($key) } }
     # Its note goes along, once: when the new name has none, and never had
     foreach ($key in @($ghosts.Keys | Sort-Object)) {
@@ -680,7 +681,7 @@ function Load-Model {
     $script:ByKey = @{}
     foreach ($key in @($script:Entries.Keys)) {
         Send-WorkPulse
-        $c = ConvertFrom-GBSnapshot $script:Entries[$key].s $script:Entries[$key].saved
+        $c = ConvertFrom-GBSnapshot $script:Entries[$key].s $script:Entries[$key].saved $script:Entries[$key].late
         if ((Is-Excluded $key) -or ($c -and (Is-Excluded $c.Name))) { $script:Entries.Remove($key) }
         elseif ($c) { $script:ByKey[$key] = $c }
     }
@@ -760,13 +761,13 @@ function Sync-Model($entries, $loggedOut, [bool]$always) {
         # The one in the file that was just written; its copies from other servers in there are no news
         $saved = $loggedOut -and $e.played -and $loggedOut.ContainsKey($e.folder)
         if ($oldEntry -and $oldChar -and [string]::Equals($oldEntry.s, $e.s)) {
-            $newTime = $oldChar.Saved -cne $e.saved
-            if ($newTime) { $oldChar.Saved = $e.saved; $script:JsonDue = $true }
+            $newTime = $oldChar.Saved -cne $e.saved -or $oldChar.Undated -ne [bool]$e.late
+            if ($newTime) { $oldChar.Saved = $e.saved; $oldChar.Undated = [bool]$e.late; $script:JsonDue = $true }
             $newByKey[$e.name] = $oldChar
             if ($saved) { $messages.Add(@{ text = "$($oldChar.Name) saved; nothing changed."; character = $oldChar.Name; tone = 'muted'; changed = $newTime }) }
             continue
         }
-        $c = ConvertFrom-GBSnapshot $e.s $e.saved
+        $c = ConvertFrom-GBSnapshot $e.s $e.saved ([bool]$e.late)
         if (-not $c) { continue }
         $newByKey[$e.name] = $c
         $script:JsonDue = $true

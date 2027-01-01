@@ -318,7 +318,8 @@ assert.equal(GBT.PHASE_NAMES[GBT.phase(moved, later)], 'Moved: log in to confirm
   const stored = {};
   const storage = {get: async keys => Object.fromEntries([].concat(keys).filter(key => key in stored).map(key => [key, plain(stored[key])])), set: async data => Object.assign(stored, plain(data))};
   const changed = [], sent = [];
-  const t0 = Date.now() - H;
+  // Registered before the last maintenance
+  const t0 = Date.now() - 8 * D;
   stored.gbTransfers = {v: 1, list: [{id: 'aaaaaaaa1111', name: 'Anna', from: 'Gaia', to: 'Kadmos', state: 'planned', at: new Date(t0).toISOString(), seen: new Date(t0).toISOString(), account: ['gaia|mate'], events: []}]};
   const page = GBT.create({storage, send: async message => { sent.push(message); return {ok: true}; }, changed: what => changed.push(what)});
   await page.load();
@@ -336,7 +337,7 @@ assert.equal(GBT.PHASE_NAMES[GBT.phase(moved, later)], 'Moved: log in to confirm
   await page.setMaintenance({day: 3, hour: 10, minute: 30});
   assert.deepEqual(plain(stored.gbMaintenance), {day: 3, hour: 10, minute: 30});
   // New saves that show something go to the background; Forget too
-  page.stored({gbTransfers: {newValue: seen}});
+  page.stored({gbTransfers: {newValue: stored.gbTransfers}});
   const characters = [{name: 'Anna', server: 'Kadmos', roster: ['Anna'], saved: saved(Date.now())}];
   assert.equal(await page.check(characters), 1);
   await page.forget('aaaaaaaa1111');
