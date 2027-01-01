@@ -1,5 +1,19 @@
 LogNextChar 1.4.2
 - Fixed: "Log in if only one character" (and "Log in the first character") worked once per game start: after the first login, or a login stopped by a character that needed a new name, they did nothing until the game was restarted, and turning the toggle off and on didn't help. They now act once each time you come from the account or server screen. Run Install login screen.bat again after updating.
+- Picking a closed server says so, asks for a new server list every 15 s and joins it as soon as it opens (before, nothing happened). Servers closed to new accounts or with an age limit say why, and a server that isn't in the list, or no server picked, gets a message too.
+- Fixed: the server whose characters are loaded couldn't be picked again after Esc, and after Cancel at the second password (or the picture) it never asked again. Now it goes back to the characters, or logs in to the server anew.
+- Fixed: with "Record server" on, the client joined the last server before an account's own server could be picked. It is off from such a login until the list is there. The box also follows when the client changes it.
+- Fixed: a new name for a transferred character: the server's reason is shown, then the box comes back with the name you typed, and it can't be sent twice.
+- New: CONFIRM_CAPTCHA, the picture with letters. The client sent it, but the login screen had no dialog for it.
+- Fixed: SELECT_CHARACTER_ZONENOTEXIST and CONFIRM_ENTER_WORLD called EnterWorld without a channel, an error, so OK did nothing. Cancel at the first one now also takes "enter zone 1" back.
+- The saved second password is filled in once more for CONFIRM_PASSWORD2.
+- A server message during an open question is kept until it is answered; a lost connection closes the question. LOGIN_PASSWORD_FAILED and LINK_ACTIVATE_WEB have their dialogs under the client's own event names, and a dialog of an unknown kind shows its text instead of a box that couldn't be closed.
+- CHARACTER_CREATE_SUCCESS shows the gifts of a new character.
+- Names and zones are shortened by letters, not bytes. The time until deletion is right above 60 hours. An account's listed character with letters outside A-Z is preselected, and a list without the current server no longer raises an error.
+- The tooltips of pages and accounts show everything (a tooltip has room for ten lines only, so the text goes into one). account_columns is kept between 1 and 5.
+- Random names keep to charname_min and charname_max.
+- The channel list shows the last channel as picked when a server has fewer than config.lua's channel. A client without peak levels no longer raises errors. DEBUG box: a blank line is no longer kept in its history.
+- Classic: "Champion 102/100 Warlock" fits in one line, so the zone under it is no longer pushed out.
 
 LogNextChar 1.4.1
 - No change to the login screen. In game, the buttons go Prev on top and Next under it, like the character list, and a Logout button sits at their left (an ordinary logout: the login screen picks nothing).

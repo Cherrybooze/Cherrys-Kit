@@ -34,7 +34,7 @@ Every package is its own CurseForge project. Every ZIP goes straight into `Inter
 | LogNextChar | [19-lognextchar.md](19-lognextchar.md) | `LogNextChar-<version>.zip` | Cherry's Kit | Global Bank, Ultimate Mail Mod |
 <!-- end of project table -->
 
-The requirements come from `release-packages.json`. After changing them, run `python tools/curseforge_pages.py`: it rewrites the lines at the front of every description, in the numbered pages and in `descriptions.md`, and this table. A test fails when they are out of date.
+The requirements come from `release-packages.json`. After changing them, run `python tools/curseforge_pages.py`: it rewrites the lines at the front of every numbered page, this table, and `descriptions.md`, which is those pages one after another. Run it after editing a page, too. A test fails when they are out of date.
 
 ### How a missing hub gets installed
 

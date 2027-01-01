@@ -233,6 +233,26 @@ Start the helper again and reload the extension first; the page's sidebar says V
 | ZS6 | Before the time is known, open `/zshop` and read the lines at the bottom. Then type `/zshop button` twice. | Three lines, none cut off with "...". The tick box follows the command. |
 | ZS7 | On Steam, double-click the daily button. | One page opens. |
 
+## The login screen's servers and questions, and the buttons in game (LogNextChar 1.4.2, not yet released)
+
+Run `Install login screen.bat` and restart the game first. `tests/test_login_flow.py`, `test_loginxml.py` and `test_lognextchar.py` run these in a simulated client whose servers answer as the client's source says. The size of the picture in LN9 is a guess, and every text was measured with the game's own font.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| LN1 | Press the mouse on **Next**, **Prev** and **Logout**, each time moving off the button before you let go. Then click one normally. | Nothing happens. The click logs you out as always. |
+| LN2 | Type `/lnc 99`. | Chat says that there is no character number 99 here and up to where the numbers go. You stay in the game. |
+| LN3 | Unlock the buttons, drag them to the right edge, then to the bottom, and each time change the resolution or pull the game's window into another shape. Reload UI. | They stay in view at that edge straight away, and after the reload too. |
+| LN4 | During a Thursday's maintenance pick a closed server and press **Enter**. Leave the message open until the server is back. Try **Cancel** once before that. | The row is grey. The message names the server and says that you will join it as soon as it opens, and within about 15 seconds of opening you do. Cancel closes the message and leaves you at the list. |
+| LN5 | On the character screen press Esc, then pick the same server again. | Its characters are back at once. |
+| LN6 | Log in on an account whose second password isn't saved, press **Cancel** at that question, and pick the same server again. | It logs in to the server anew and asks again. |
+| LN7 | Tick **Record server** and log in on one server. Back on the account screen, pick an account in your lists that has its own server, another one. | You land on the account's own server, and **Record server** is still ticked. |
+| LN8 | After a transfer, log in a character whose name is taken on the new server, and type a name that somebody has. Then a free one. | The reason is shown, and after **OK** the box is back with the name you typed. The free name is accepted. |
+| LN9 | If a server ever shows a picture with letters, look at it before you type them. | The whole picture shows, not squashed or cut off. Send a screenshot if it isn't so. |
+| LN10 | Create a character where a new one gets gifts. | After the creation a message lists them by name, in plain words. |
+| LN11 | With more than ten accounts or characters in your lists, hover a page's row and an account. | The tooltip lists all of them. |
+| LN12 | Untick **Modern look** and look at a character with two long class names and both levels at 100 or more, such as a Champion/Warlock or Warrior. | Both classes are in one line, and the zone stands under them. |
+| LN13 | Switch LogNextChar off in `/ck`, Reload UI, log out and change a toggle on the server screen. Log in, log out and restart the game. | The toggle is as you left it. |
+
 ## Loading times that blame the right one (Addon LoadTimes 1.3.2, not yet released)
 
 `tests/test_loadtimes_report.py` loads made-up addons, and the whole kit with one more addon after it, the way the client's source does: two to four files between two pictures of the loading screen, addon files without a name, frame names and handlers as globals, and the saved settings at the end. Set `LoadTimes = true` in `CherrysKit\LoadTimes\Switch.txt` first, and back to `false` afterwards.

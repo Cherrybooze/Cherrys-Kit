@@ -1003,6 +1003,7 @@ Cherry's Info brings together five addons that used to be separate downloads: Ch
 ## Recent changes
 
 - **1.0.5**: whisper windows bring back the whole talk, in order and with your own lines. Chat timestamps and the clock tooltip work, with the time from the Global Bank for RoM Chrome extension. Health bars over heads show real numbers (`1234 / 5678`). Tooltips are put together only when something changes, and their quest lines work for (Group) and (Raid) quests too. Debuffs show their ID, a right click cancels the right buff, `/cq track` finds a name however you write its capitals, `/mobinfo` works, and the macro window shows all of the game's icons.
+- **1.0.4**: **Show all client buffs and debuffs** on the Target & World tab hides the game's buff icons, which stop at a fixed number, and shows every buff and debuff the game holds on you, up to 96, with times, stacks, tooltips and right-click to cancel. Shift+drag moves them; hidden effects can be shown too.
 - **1.0.3**: it no longer saves the names of the game's macro icons, because the Global Bank page works them out itself.
 - **1.0.2**: the macro window has an Import button, which lists Global Bank's macro library with a search bar for names and groups.
 - **1.0.1**: the overhead health bars option no longer builds about 100 frame names on every pass, and three tab labels are written the way the game's file format requires.
@@ -1011,7 +1012,7 @@ Cherry's Info brings together five addons that used to be separate downloads: Ch
 
 - **Quests**: font, outline, sizes, scale, width, background, sort order, progress bars, daily colour, and how Ctrl+click picks NPCs.
 - **Tooltips & IDs**: richer unit tooltips, mana and race lines, player guild and title, your mouseover's target, material counts, a fixed tooltip position and opacity, plus which ID numbers to show and in what colour.
-- **Target & World**: target health on its portrait, the game's cast bar (hide it, show the cast time, move it), health numbers over heads, auto repair and the clock tooltip. **Everything else pbInfo can do** opens pbInfo's own window for the rest: material counts per bag and bank, sticky tooltips everywhere, its older quest tracker and extra languages.
+- **Target & World**: target health on its portrait, every buff and debuff on you in place of the game's buff icons, the game's cast bar (hide it, show the cast time, move it), health numbers over heads, auto repair and the clock tooltip. **Everything else pbInfo can do** opens pbInfo's own window for the rest: material counts per bag and bank, sticky tooltips everywhere, its older quest tracker and extra languages.
 - **Chat & Macros**: channel titles, XP and progress messages, class and level in chat, timestamps, thousands separator, chat history, and Extended Macro Icons.
 
 Changes apply at once, except the Extended Macro Icons tick, which applies after Reload UI.
@@ -1162,10 +1163,9 @@ Made for alts. One click, and you are on the next character without touching the
 
 ## Recent changes
 
-- **1.4.2**: *Show the buttons* in `/lnc settings` hides and shows them; the click changed nothing before.
+- **1.4.2**: A closed server, as on a maintenance Thursday, says so when you pick it, and the login screen joins it as soon as it opens; before, nothing happened. The same server can be picked again after going back, a transferred character whose name is taken is asked again with the reason, and **Log in if only one character** works after every account or server change. In game, a press that slides off a button no longer logs you out, `/lnc` with a number nobody has keeps you in the game, moved buttons stay in view, and *Show the buttons* in `/lnc settings` works. Run `Install login screen.bat` again after updating.
 - **1.4.1**: Prev on top and Next under it, counting down like the character list, and a **Logout** button at their left for an ordinary logout (also `/lnc logout`).
 - **1.4.0**: The character screen numbers your characters, and Next and Prev show the number they log into, big under their name. **Edit character order** renumbers them with arrows. A modern login screen in the style of rom weakauras and Cherry's Bar, with gold beside a coin on the character screen, tidier character, server and settings panels, and new check boxes. **Modern look** in the settings panel switches back to the game's own look at once.
-- **1.3.4**: `Install login screen.bat` asks Windows for administrator rights and installs in that window, so a protected game folder can't refuse it.
 
 ## Features
 
@@ -1174,7 +1174,7 @@ Made for alts. One click, and you are on the next character without touching the
 - **Your own order**: **Edit character order** in the login screen's settings puts up and down arrows on the character screen to change the numbers, kept for each server. Next, Prev and `/lnc <number>` follow them.
 - **Hover to see who is next.** The tooltip names the character each button will pick.
 - **Greyed out when there is nobody to switch to**, on accounts with one character.
-- **Safe switching**: the mailbox and Ultimate Mail Mod's window close first. On the character screen, clicking a character or using the arrow keys cancels a switch, and one that can't finish within 15 seconds leaves the choice to you.
+- **Safe switching**: the mailbox and Ultimate Mail Mod's window close first. On the character screen, clicking a character or using the arrow keys cancels a switch, and one that isn't done 15 seconds after the character list came leaves the choice to you.
 - **Move them if you like**: unlock them in the settings window, then right-drag or Shift+drag.
 - **A row in the Cherry's Kit hub** (`/ck`), whose Settings button opens the settings window.
 - For macros, `ChangeChar(slot)` logs in the character in that slot, in the order the characters were created.
@@ -1186,6 +1186,7 @@ Made for alts. One click, and you are on the next character without touching the
 - `/lnc current`: log out and back in to the same character
 - `/lnc 3`: the character with number 3 on the character screen
 - `/lnc settings`: the settings window
+- `/lnc logout`: log out to the character screen without picking anyone
 - `/lnc show`, `/lnc hide`: show or hide the buttons
 - `/lnc lock`, `/lnc unlock`: stop or allow moving them
 - `/lnc reset`: put them back in their default spot
@@ -1194,6 +1195,7 @@ Made for alts. One click, and you are on the next character without touching the
 ## The login screen
 
 - **Gets past a stuck "obtaining server list"**, including for Steam and Gameforge launcher logins: the Retry button counts down and asks for the server list again by itself (click it to retry at once).
+- **Waits for a closed server**: pick it during maintenance, leave the message open, and you join as soon as it opens.
 - **Saved logins**, with account or character lists and notes for NoCheckVersion accounts.
 - **Fills in the secondary password.**
 - **A modern look**, or the game's own: flat dark panels, gold beside a coin, lists that fit what is in them and grouped settings. **Modern look** in the settings panel switches between them at once.
