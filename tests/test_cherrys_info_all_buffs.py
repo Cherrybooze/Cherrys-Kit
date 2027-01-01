@@ -225,6 +225,22 @@ class AllBuffsTests(unittest.TestCase):
         self.assertIn("holds 42 effects on you: 31 buffs, 10 debuffs and 1 hidden", text)
         self.assertIn("PlayerBuffButton x16, PlayerDebuffButton x8", text)
 
+    def test_an_older_hub_that_does_not_load_it_is_named(self):
+        # Updated alone, the addon still runs under the manifest of hub 0.4.35, which doesn't list AllBuffs.lua.
+        self.lua.execute("CherrysQuests.AllBuffs = nil; messages = {}")
+        self.lua.execute('CherrysQuests.Options.OpenTab("target")')
+        labels = [self.eval(f"CQ_OptRow{i}Label.text") for i in range(1, 21)]
+        for label, part in (("Show all client buffs and debuffs", "check"), ("Include hidden effects", "check"), ("Buff icon size", "choice")):
+            self.lua.execute(f'CherrysQuests.Options.Click({labels.index(label) + 1}, "{part}")')
+        self.lua.execute('CherrysQuests.Command("buffs"); CherrysQuests.Command("buffs on")')
+        self.lua.execute('CherrysQuests.OnEvent("SCREEN_RESIZE"); CherrysQuests.TryStart(); CherrysQuests.Probe.Run()')
+        self.assertEqual(self.eval("CherrysQuests.S().allBuffs"), True)  # kept for when the hub is updated
+        self.assertEqual(self.eval("CherrysQuests.S().allBuffsSize"), "medium")
+        said = [str(line) for line in self.lua.globals().messages.values() if "hub" in str(line)]
+        self.assertEqual(len(said), 5, said)
+        for line in said:
+            self.assertIn("needs Cherry's Kit hub 0.4.36 or later. Update the hub too.", line)
+
     def test_options_row_on_the_target_tab(self):
         self.lua.execute('CherrysQuests.Options.OpenTab("target")')
         labels = [self.eval(f"CQ_OptRow{i}Label.text") for i in range(1, 21)]

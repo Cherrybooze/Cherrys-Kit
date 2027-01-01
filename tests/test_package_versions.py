@@ -38,6 +38,13 @@ class PackageVersionTests(unittest.TestCase):
                     checked += 1
         self.assertGreater(checked, 10)
 
+    def test_a_hub_version_a_readme_asks_for_is_the_packages_own(self):
+        data = json.loads((ROOT / "release-packages.json").read_text(encoding="utf-8"))
+        for package in data["addons"] + data["standalone_packages"]:
+            asked = re.findall(r"hub \**([\d.]+)\** or later", readme_for(package["folder"]).read_text(encoding="utf-8"))
+            with self.subTest(folder=package["folder"]):
+                self.assertLessEqual(set(asked), {package.get("minimum_hub_version")})
+
     def test_download_links_name_files_this_release_builds(self):
         data = json.loads((ROOT / "release-packages.json").read_text(encoding="utf-8"))
         kit = data["kit_version"]
@@ -65,6 +72,24 @@ class PackageVersionTests(unittest.TestCase):
                     if re.sub(r"-[^-]+(-ck\d+)?\.zip$", "", name) not in packages:
                         self.assertIn(name, expected, "no such file in release v" + kit)
         self.assertGreater(found, 0)
+
+    def test_the_download_graphic_names_the_kits_own_zip(self):
+        # It is a picture with a file name in it, so nothing else notices when a release leaves the old one there.
+        kit = json.loads((ROOT / "release-packages.json").read_text(encoding="utf-8"))["kit_version"]
+        graphic = (ROOT / "docs/images/download-full-kit.svg").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"CherrysKit-Full-([\d.]+)\.zip", graphic), [kit, kit], "its text and its description")
+
+    def test_every_guide_agrees_on_what_is_released(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        kit = json.loads((ROOT / "release-packages.json").read_text(encoding="utf-8"))["kit_version"]
+        self.assertIn("**Current release: %s.**" % kit, readme)
+        if "## Coming in the next release" in readme:
+            return  # between releases, when newer addons wait for the next one
+        self.assertIn("## What's new in " + kit, readme)
+        for path in [ROOT / "README.md"] + sorted((ROOT / "docs").rglob("*.md")):
+            text = path.read_text(encoding="utf-8")
+            for words in ("not yet released", "comes with the next release", "not in a published release"):
+                self.assertNotIn(words, text, str(path.relative_to(ROOT)))
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ Version **1.0.5** · Kit release **0.11.121** · [All addons / hub](../README.md
 
 <!-- requirements: tools/curseforge_pages.py writes this -->
 
-> **Requires:** Cherry's Kit (hub 0.4.27 or later). The CurseForge app installs it for you; if you install by hand, install it first. This addon can't load without the hub.
+> **Requires:** Cherry's Kit (hub 0.4.36 or later). The CurseForge app installs it for you; if you install by hand, install it first. This addon can't load without the hub.
 >
 > **Where it goes:** `Interface\AddOns\CherrysKit\CherrysInfo`. The hub loads it from there, and it won't load from anywhere else, which keeps it apart from any version you manage yourself.
 >
@@ -104,7 +104,7 @@ Simulated-client coverage only so far; it still needs an in-game check.
 
 ## Install
 
-Requires the [Cherry's Kit hub](../README.md) (hub **0.4.27** or later). Download ZIPs from [Releases](https://github.com/Cherrybooze/Cherrys-Kit/releases).
+Requires the [Cherry's Kit hub](../README.md) (hub **0.4.36** or later). Download ZIPs from [Releases](https://github.com/Cherrybooze/Cherrys-Kit/releases).
 
 1. Install the full kit, or the hub ZIP and this addon's ZIP (`CherrysKit-CherrysInfo-1.0.3.zip`), by extracting into your game's `Interface/AddOns/` folder and merging the `CherrysKit` folders. This addon must end up at `Interface/AddOns/CherrysKit/CherrysInfo/`.
 2. Double-click `!setup_cherryskit.bat`. It moves old separate copies (`pbInfo`, `PortraitHP`, `TooltipIds`, `ExtendedMacroIcons`, `CherrysQuests`) and the old folders of those names inside `CherrysKit` to `Interface/offloaded_addons`.

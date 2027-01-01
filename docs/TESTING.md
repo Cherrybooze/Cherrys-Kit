@@ -2,9 +2,9 @@
 
 The automated tests run production Lua 5.1 modules and XML handlers with simulated client APIs. They cover the reported logic failures; the native client's drawing, input, sound and event timing still need these checks.
 
-Sections marked *not yet released* are for versions that come after kit **0.11.120**: take the addon folders from `main` for them. The other sections can be checked with the published release. Install the files into the game's `Interface/AddOns` folder with the game closed, and start it again. An addon that you update on its own needs the hub version named in its README.
+Sections marked *kit 0.11.121* are for what came with that release; none of it has been checked in the game yet. Install the files into the game's `Interface/AddOns` folder with the game closed, and start it again. An addon that you update on its own needs the hub version named in its README.
 
-## Rows for deleted kitties, seconds below 0, the last row (Cherry's KittyCombo 1.7.22, not yet released)
+## Rows for deleted kitties, seconds below 0, the last row (Cherry's KittyCombo 1.7.22, kit 0.11.121)
 
 `tests/test_kitty_rows_and_settings.py` runs these in the simulated client: a row for a missing kitty, buff conditions with seconds below 0, a cast without a cooldown, suit skill slots, the minus buttons, the macro text for awkward names and settings from an older save.
 
@@ -14,7 +14,7 @@ Sections marked *not yet released* are for versions that come after kit **0.11.1
 | KR2 | Give a buff row *When I have [buff]* with that buff and `-5` seconds, below a row that casts the buff when it is missing. Press through the buff's whole time. | The row fires only in the buff's last 5 seconds. |
 | KR3 | Open a kitty, press minus on its rows until one is left, then once more. Do the same in a row's conditions. | An empty row stays, with its plus button. |
 
-## Lua from share codes and broken auras (rom weakauras 0.9.35, not yet released)
+## Lua from share codes and broken auras (rom weakauras 0.9.35, kit 0.11.121)
 
 `tests/test_rwa_safety.py` runs these in the simulated client: imported Lua held back and allowed, the blocked functions by every known way round, an aura that fails while drawing, loading or converting, a move with `/rwa unlock` while a draft is open, older auras with two show rules, the old resource bars and the last cast filter.
 
@@ -25,7 +25,7 @@ Sections marked *not yet released* are for versions that come after kit **0.11.1
 | RL3 | Import a code without Lua, for example an exported Present buff aura. | It works at once, with no extra line in chat. |
 | RL4 | Open an aura in the editor, change its description without saving, close the window, `/rwa unlock`, drag the aura, `/rwa lock`. Open it again and save. | The aura stays where you dragged it, and the new description is saved. |
 
-## Encrypted channels and the chat's font size (Cherry's Chat 0.11.6, not yet released)
+## Encrypted channels and the chat's font size (Cherry's Chat 0.11.6, kit 0.11.121)
 
 `tests/test_chat_sizes_and_crypt.py` runs these in the simulated client: sending to numbered channels with a language given, opening lines per channel, typed locks, text sizes per window (rows, wrapping, clicks, emoji pictures), an emoji at the start of a row, and saved sizes while the addon is off.
 
@@ -36,7 +36,7 @@ Sections marked *not yet released* are for versions that come after kit **0.11.1
 | CS3 | `/cchat` > **Font size** + and - a few times, with "All windows" on and then off. | The text you read grows and shrinks with each click; lines wrap at the window's edge; emoji pictures keep the text's size; item links still answer where they are drawn. |
 | CS4 | Send a message that starts with an emoji in Party and one long enough to wrap, with an emoji at the start of its second row. | The pictures sit at the start of the text, not further right. |
 
-## Raid frame position, profiles and class swaps (Cherry's Grid 1.1.7, not yet released)
+## Raid frame position, profiles and class swaps (Cherry's Grid 1.1.7, kit 0.11.121)
 
 `tests/test_grid_layout_and_options.py` runs these in the simulated client: "Grow from" and the middle of the screen from each corner at two UI scales, the options pages when the group brings another profile, the Clicks page for all classes, the mana bar after a class swap, another player in a raid slot, two pets with one name, and whether every line of the options fits its row, measured with letters as wide as on a screenshot of the hub's window.
 
@@ -50,7 +50,7 @@ Sections marked *not yet released* are for versions that come after kit **0.11.1
 | CG6 | Go through the nine pages of `/grid`, on Statuses through a few statuses and on Clicks with a kitty bound. | Lines of text use the whole row, and none ends in `...`. A long kitty or macro name may still be cut in the yellow line, and shows in full in its own row. |
 | CG7 | Drag the options window by an empty part of a row, then by its edge. | It follows the mouse both ways and stays where you let go. Tick boxes, buttons and lists work as before. |
 
-## Searching, buying and selling at the auctioneer (Advanced AuctionHouse 6.2.7, not yet released)
+## Searching, buying and selling at the auctioneer (Advanced AuctionHouse 6.2.7, kit 0.11.121)
 
 `tests/test_aah_search_scan.py`, `test_aah_house.py` and `test_aah_random_use.py` run the whole addon against a stand-in for the auction house (`tests/aah_client.py`) with the rules of the game's client and server: their pauses, searches dropped without a message, auctions sold by others, lists that move up. The real server's speed and messages still need these checks.
 
@@ -70,7 +70,7 @@ Sections marked *not yet released* are for versions that come after kit **0.11.1
 | AH12 | Filter by the keyword `+6`, then by `(`. | Items with that in their name or tooltip, and no error. |
 | AH13 | Click a saved search while another search runs. | It starts right after the running one is stopped. |
 
-## Quick sell, quick delete, sorting and /zb (zBag 5.07-ck23, not yet released)
+## Quick sell, quick delete, sorting and /zb (zBag 5.07-ck23, kit 0.11.121)
 
 `tests/test_zbag_quick_sell.py` and `test_zbag_settings.py` run the whole addon with all its windows against a stand-in for the game's bags, bank, shop and item tooltips (`tests/zbag_client.py`), built after the client source: the tooltip's lines in eight languages, locked slots, stacks that the server puts together, the events of a looted item. Use **One bag (classic zBag)** in `/zb`, and cheap items for the first try.
 
@@ -89,7 +89,7 @@ Sections marked *not yet released* are for versions that come after kit **0.11.1
 | Z18 | Drag the bag and the one bank by their edges, Reload UI. | Both are where you left them. |
 | Z19 | On a German, French or Spanish client, type a name that starts with an accented letter in small letters into the bag's search, then into the bank's (such as *öl*). | The item is found in both. |
 
-## Saved settings, tick boxes and texts (AuctionHouse 6.2.7, Mail Mod ck19, zBag ck23, ZShop ck7, LogNextChar 1.4.2, Cherry's Info 1.0.5, not yet released)
+## Saved settings, tick boxes and texts (AuctionHouse 6.2.7, Mail Mod ck19, zBag ck23, ZShop ck7, LogNextChar 1.4.2, Cherry's Info 1.0.5, kit 0.11.121)
 
 `tests/test_saved_data.py`, `test_check_boxes.py`, `test_every_file_loads.py` and `test_pbinfo_chat_and_counts.py` run these in the simulated client, with the client's rule for saved tables.
 
@@ -104,7 +104,7 @@ Sections marked *not yet released* are for versions that come after kit **0.11.1
 | SD7 | Target a monster and type `/mobinfo`, then `/mobinfo party` in a party. | Its health and class are printed, then sent to the party. |
 | SD8 | Hover a material you carry, move half of the stack to the bank, and hover it again. | The numbers for bags and bank follow. |
 
-## The Chrome page and the helper (Global Bank 1.6.16, extension 1.4.6, not yet released)
+## The Chrome page and the helper (Global Bank 1.6.16, extension 1.4.6, kit 0.11.121)
 
 Start the helper again and reload the extension first; the page's sidebar says Version 1.4.6. The tests named `tests/test_globalbank_*.py` cover the rest. The page also ran in a real Chromium with the real helper scripts and 250 made-up characters, but under PowerShell 7 on Linux: Windows' own PowerShell, its permission prompt and the real Gameforge pages are what these checks are for.
 
@@ -127,7 +127,7 @@ Start the helper again and reload the extension first; the page's sidebar says V
 | GP15 | Unlock **Gameforge accounts**, start to edit a row and type something, and log a character out. | The row stays open with what you typed. |
 | GP16 | On the page, right-click a character whose name you have on two servers and add the note *(mats) for sale*. | Only that one has the note, also in `/gb` once the next character has logged in. |
 
-## Logout, bank, mail and the window in game (Global Bank 1.6.16, not yet released)
+## Logout, bank, mail and the window in game (Global Bank 1.6.16, kit 0.11.121)
 
 `tests/test_globalbank_session.py` plays whole sessions against a stand-in for the game's characters, bags, bank, mailbox, save files and logout (`tests/gbank_client.py`), built after the client source. Keep the helper running, and look at the result from another character's `/gb` or on the Chrome page.
 
@@ -146,7 +146,7 @@ Start the helper again and reload the extension first; the page's sidebar says V
 | GB11 | Put a few pieces of gear from the bank into your bags. Hover one at once, so that the comparison with what you wear shows, and keep the mouse there for ten seconds. | The comparison stays open. |
 | GB12 | Type `/gb probe`. | 14 lines, down to *saved in your character's save file*, and no error. |
 
-## Server transfers without ghosts (Global Bank 1.6.16, extension 1.4.6, not yet released)
+## Server transfers without ghosts (Global Bank 1.6.16, extension 1.4.6, kit 0.11.121)
 
 `tests/test_globalbank_arrivals.py` plays the first login on a new server in the simulated client, `test_globalbank_moves.py` and one test of `test_globalbank_terminal.py` run the helper's own scripts, `test_globalbank_same_character.py` compares made-up accounts, and `test_globalbank_ghosts.py` runs the Chrome page before, during and after a transfer. No real transfer has gone through it yet. Update Global Bank and the hub, start the helper again and reload the extension first. The transfer page can be looked at without registering anything (XF1 below).
 
@@ -163,7 +163,7 @@ Start the helper again and reload the extension first; the page's sidebar says V
 | TG9 | On **Characters**, right-click an old copy that nobody asked about, **Moved to another server…**, and pick who it is now. Then right-click the character it became, **Isn't … from …**. | The old copy goes, and comes back. |
 | TG10 | On **Mail**, look at gold or items that the character had sent before its transfer and nobody has taken out yet. | It still shows as waiting, from the old name. |
 
-## Whispers, clock, health numbers, tooltips and macro icons (Cherry's Info 1.0.5, not yet released)
+## Whispers, clock, health numbers, tooltips and macro icons (Cherry's Info 1.0.5, kit 0.11.121)
 
 `tests/test_cinfo_chat.py`, `test_cinfo_tooltips.py`, `test_cinfo_settings.py` and `test_cinfo_parts.py` run the whole addon with its windows against a stand-in for the game (`tests/cinfo_client.py`), built after the client source: whisper windows that fade and close, bars over heads that the game writes again in every frame, and its lists of buffs, quests, NPCs and macros. The options are in `/cinfo`.
 
@@ -186,7 +186,7 @@ Start the helper again and reload the extension first; the page's sidebar says V
 | CI15 | Pick one of the extra fonts for the quest tracker and go through **Font outline**. | No outline, a thin one and a thick one, as the words say. |
 | CI16 | Open pbInfo's own window with **Everything else pbInfo can do**, empty a number box and save. Then press **! Reset pbInfo !**. | The old number is still there. After the reset everything is as after the first install, with timestamps off. |
 
-## Lift, menus, session figures and mail (Cherry's Bar 1.1.12, not yet released)
+## Lift, menus, session figures and mail (Cherry's Bar 1.1.12, kit 0.11.121)
 
 `tests/test_cbar_bars.py`, `test_cbar_displays.py` and `test_cherrys_bar.py` run the whole addon against a stand-in for the game (`tests/cbar_client.py`), built after the client source: where each frame really stands, which one the mouse is on, what happens at login, after a loading screen and at Reload UI, level-ups, class swaps, and the game's messages about mail.
 
@@ -207,7 +207,7 @@ Start the helper again and reload the extension first; the page's sidebar says V
 | BA13 | `/cbar`: click - and + of **Text size**. | The text of every display changes with the click. |
 | BA14 | Pick Bags in `/cbar`, type something into its text box and tick **Icon** without pressing Enter. | What you typed is still there. |
 
-## An original addon next to the kit's version (hub 0.4.36, not yet released)
+## An original addon next to the kit's version (hub 0.4.36, kit 0.11.121)
 
 `tests/test_addons_alone.py` loads every kit addon with its original beside it, before and after the kit in the client's order, reloads the interface with the original's folder gone or added, and hooks the kit's functions from another addon. Its frames follow the client's source: handlers are functions in the frame's own table, and `SetScripts` from Lua does nothing on a frame from XML.
 
@@ -219,7 +219,7 @@ Start the helper again and reload the extension first; the page's sidebar says V
 | HU4 | With `Mailbox = "auto"` in `CherrysKit\Mailbox.txt` and zMail installed, move the `zmail` folder out and Reload UI. | Ultimate Mail Mod opens at the mailbox. |
 | HU5 | Open `/ck`, close it, pass a loading screen and open it again. Turn an addon off, look at its row, and Reload UI. | The rows are right each time: names, versions, and what is off. |
 
-## The shop window's choice and the daily mark (ZShop 1.2.0-ck7, not yet released)
+## The shop window's choice and the daily mark (ZShop 1.2.0-ck7, kit 0.11.121)
 
 `tests/test_zshop_window.py` runs these in the simulated client, with a stand-in for the shop that answers as the client's own code does. The question for bought items that no longer goes on after a Reload UI can't be seen in game.
 
@@ -233,7 +233,7 @@ Start the helper again and reload the extension first; the page's sidebar says V
 | ZS6 | Before the time is known, open `/zshop` and read the lines at the bottom. Then type `/zshop button` twice. | Three lines, none cut off with "...". The tick box follows the command. |
 | ZS7 | On Steam, double-click the daily button. | One page opens. |
 
-## The login screen's servers and questions, and the buttons in game (LogNextChar 1.4.2, not yet released)
+## The login screen's servers and questions, and the buttons in game (LogNextChar 1.4.2, kit 0.11.121)
 
 Run `Install login screen.bat` and restart the game first. `tests/test_login_flow.py`, `test_loginxml.py` and `test_lognextchar.py` run these in a simulated client whose servers answer as the client's source says. The size of the picture in LN9 is a guess, and every text was measured with the game's own font.
 
@@ -253,7 +253,7 @@ Run `Install login screen.bat` and restart the game first. `tests/test_login_flo
 | LN12 | Untick **Modern look** and look at a character with two long class names and both levels at 100 or more, such as a Champion/Warlock or Warrior. | Both classes are in one line, and the zone stands under them. |
 | LN13 | Switch LogNextChar off in `/ck`, Reload UI, log out and change a toggle on the server screen. Log in, log out and restart the game. | The toggle is as you left it. |
 
-## Loading times that blame the right one (Addon LoadTimes 1.3.2, not yet released)
+## Loading times that blame the right one (Addon LoadTimes 1.3.2, kit 0.11.121)
 
 `tests/test_loadtimes_report.py` loads made-up addons, and the whole kit with one more addon after it, the way the client's source does: two to four files between two pictures of the loading screen, addon files without a name, frame names and handlers as globals, and the saved settings at the end. Set `LoadTimes = true` in `CherrysKit\LoadTimes\Switch.txt` first, and back to `false` afterwards.
 
@@ -263,7 +263,7 @@ Run `Install login screen.bat` and restart the game first. `tests/test_login_flo
 | L4 | Type `/ckload probe` right after. | "saved settings seen:" is followed by the end of a path with `SaveVariables.lua`, and the number of pictures is above 0. Send the lines if either isn't so. |
 | L5 | Reload UI and type `/ckload` again. | The second line says that memory and the slow spots only show after a restart, and no line has a memory figure. |
 
-## New text sizes and fonts show at once (rom weakauras 0.9.35, Cherry's Chat 0.11.6, zBag 5.07-ck23, Cherry's Info 1.0.5, not yet released)
+## New text sizes and fonts show at once (rom weakauras 0.9.35, Cherry's Chat 0.11.6, zBag 5.07-ck23, Cherry's Info 1.0.5, kit 0.11.121)
 
 The game draws a text in the font it had when the text was set. The simulated client does the same now, and `tests/test_rwa_region_styles.py`, `test_chat_sizes_and_crypt.py`, `test_zbag_settings.py` and `test_cinfo_parts.py` check what each text is drawn with. For the chat, see CS3.
 
@@ -273,7 +273,7 @@ The game draws a text in the font it had when the text was set. The simulated cl
 | FS2 | In `/zb`, untick **Numbers on mouseover only**, open the bag and click - and + of **Slot number font size**. Reload UI and open the bag again. | Every number changes with every click. After the reload the numbers have the chosen size from the start. |
 | FS3 | In `/cq`, change the quest tracker's **Font**, its size and **Font outline**. Then take a new quest. | All rows change with the click, and the new quest's row looks like the others. |
 
-## Texts that were cut off (KittyCombo 1.7.22, AuctionHouse 6.2.7, rom weakauras 0.9.35, zBag ck23, Cherry's Info 1.0.5, Mail Mod ck19, Global Bank 1.6.16, hub 0.4.36, not yet released)
+## Texts that were cut off (KittyCombo 1.7.22, AuctionHouse 6.2.7, rom weakauras 0.9.35, zBag ck23, Cherry's Info 1.0.5, Mail Mod ck19, Global Bank 1.6.16, hub 0.4.36, kit 0.11.121)
 
 `tests/test_window_texts.py` opens every window of each addon on a simulated client, in the languages it has, and finds texts that are cut off, stick out of their button or lie outside the window. The widths come from a font like the game's, and the sizes of the game's own templates are approximate (`tests/stock_templates.xml`), so a text with little room to spare can still be cut in the game. Left as they are: eight German and six Russian effect names in KittyCombo's condition menu, some German and French buttons of Ultimate Mail Mod's classic window, and a Lithuanian button of pbInfo's own window.
 
@@ -286,7 +286,7 @@ The game draws a text in the font it had when the text was set. The simulated cl
 | TX5 | Without Global Bank's helper, open `/emi import`. Start the helper, press **Refresh** and import a macro. | The line at the bottom says *No macros yet* and the box above what to do. After the import it says *Imported into macro* and the number. |
 | TX6 | Open a mailbox with Ultimate Mail Mod's classic window and look at the marking buttons of its mass send page. | Every name is inside its button, such as *Rec. Armor*. |
 
-## What you moved, in a game window of another shape (zBag 5.07-ck23, Cherry's Grid 1.1.7, KittyCombo 1.7.22, Cherry's Info 1.0.5, not yet released)
+## What you moved, in a game window of another shape (zBag 5.07-ck23, Cherry's Grid 1.1.7, KittyCombo 1.7.22, Cherry's Info 1.0.5, kit 0.11.121)
 
 The client's screen is always 768 pixels high and as wide as its window's shape makes it: 1365 in a 16:9 window, 1024 in a 4:3 one. Something from the right side of a wide window has to move in a narrower one. The rule: what would be more than half out of sight goes to the edge, anything else stays as you left it, and the saved place doesn't change. `tests/test_screen_shape.py` runs these addons with their windows' real sizes on a simulated client, drags them with its mouse and changes the shape of the screen.
 
@@ -301,7 +301,7 @@ Put things in place in a wide window first, such as 1920 x 1080. Then pick a res
 | SH5 | In KittyCombo's options tick *Show the mode button* and *Show current mode*. Move both into the lower right corner with a right-drag and change the shape. Then set a bigger UI scale and log in again. | Both are on the screen each time, and clicking them opens the mode pictures. |
 | SH6 | In `/cinfo` tick *Show all client buffs and debuffs*, *Use saved custom cast bar position* and *Fixed (sticky) tooltip position*. Move the quest list, the buffs (Shift+drag), the cast bar and the tooltip box to the right edge. Change the shape, cast something and hover a monster. | All four are in sight at the right edge, the first buffs too, and back at their places in the wide window. |
 
-## Show all client buffs and debuffs (Cherry's Info 1.0.4, not yet released)
+## Show all client buffs and debuffs (Cherry's Info 1.0.4, kit 0.11.121)
 
 `tests/test_cherrys_info_all_buffs.py` runs AllBuffs.lua, the options window and the XML pool with a simulated client whose effect list works like the client source (sprite/rolesprite.cpp): reading, rows, timers, one read per burst of events, no garbage while running, cancel, move and the counts of `/cinfo buffs`. The game's own buff frame names (PlayerBuffFrame, PlayerBuffButtonN, PlayerDebuffButtonN) are assumed from the kit's other code; `/cinfo buffs` reports what the client really has.
 
@@ -315,7 +315,7 @@ Put things in place in a wide window first, such as 1920 x 1080. Then pick a res
 | AB6 | Tick **Include hidden effects**, then cycle **Buff icon size**. | Hidden effects (if AB1 counted any) appear on their own row with a grey border and a "Hidden effect" tooltip. Small/medium/large change the size and icons per row. |
 | AB7 | Fight for a few minutes with the display on, watching /cbar perf or the frame rate. Untick the setting. | No stutter compared with it off. Unticked, the new icons go and the game's buff frame comes back (Reload UI if some of its icons stay hidden). |
 
-## Attack speed row on a kitty (Cherry's KittyCombo 1.7.21, not yet released)
+## Attack speed row on a kitty (Cherry's KittyCombo 1.7.21, kit 0.11.121)
 
 `tests/test_kitty_attack_speed.py` runs the kitty engine with a simulated rom weakauras: the row fires at or above its hits per second, falls back to the auto attack count when the aura is missing, works with Imaginary cooldown (s) (one Fan of Knives every 5 s while fast enough), and predictions match. Whether Fan of Knives keeps auto attack going needs the game. Use a character that reaches the attack speed where auto attack stops, and a training dummy.
 
@@ -328,7 +328,7 @@ Put things in place in a wide window first, such as 1920 x 1080. Then pick a res
 | KA5 | On another kitty row, add a **WeakAura state** condition and pick **perSecond** for the Hits per second aura with min `4`. | That row fires only while the aura shows 4 or more. |
 | KA6 | Export the kitty and import the code again. | The row comes back with Attack speed 4. KittyCombo 1.7.20 refuses the code and names `attackSpeed`. |
 
-## Priority override rows and Imaginary cooldown (Cherry's KittyCombo 1.7.20, not yet released)
+## Priority override rows and Imaginary cooldown (Cherry's KittyCombo 1.7.20, kit 0.11.121)
 
 `tests/test_kitty_imaginary_cooldown.py` and `tests/test_kitty_priority_override.py` run the kitty engine, the editor's row and condition code, prediction and share codes with simulated client APIs, and the override row against the timing model of the Press early section below. In that model Charged Chop as an override row every second gets 28 to 30 casts in 30 seconds above a filler skill (18 to 22 waiting for its icon). With a Warrior/Warden kitty's attacks below it, each with a global cooldown, it gets 21 to 26 (16 to 23 waiting for the icon, 16 to 21 with a single send a second, 23 to 30 with Press early on its row), and the other skills fire 11 to 17 times. The game turns many of those once-a-second sends down in the model, which is why the row sends again up to 4 times within the second; the real server may differ, so count in game. Use a Warrior/Warden and a training dummy, and a damage meter that counts hits per skill.
 
@@ -356,7 +356,7 @@ Put things in place in a wide window first, such as 1920 x 1080. Then pick a res
 | KE5 | Export the kitty and import the code again. If you have a 1.7.18 install, import it there too. | The row comes back with Press early (s) 0.75. KittyCombo 1.7.18 refuses the code and names the unsupported condition `pressEarly`. |
 | KE6 | In the KE1 kitty, give the attack rows below Charged Chop (Savage Whirlwind, Probing Attack, Open Flank, Thunder and the rest) **Press early (s)** `0.75` as well and remove their "Skill is ready" 0. Leave buffs and potions as they are. Hit the dummy for 30 seconds as in KE1. | At least as many Charged Chops as in KE1, and the other skills more often than in KE1 (about 18 instead of 15 in 30 seconds at a low ping). |
 
-## Updates that stop, the helper and the administrator window (guided setup 1.3.1, not yet released)
+## Updates that stop, the helper and the administrator window (guided setup 1.3.1, kit 0.11.121)
 
 The tests run the setup on throwaway game folders, with stand-ins for what only a Windows PC has: the permission prompt, a running helper, a folder in use, Chrome. None of this has run on a real Windows install yet. To give the setup something to update, close the game and put a lower number in the **Version** line of an addon's `README.md`, say `5.07-ck1` in `zBag\README.md`.
 
@@ -384,7 +384,7 @@ The tests use throwaway game folders and local release folders; none of this has
 | N3 | Put a test build of an addon in, numbered higher than the release (say zBag `5.07-ck99`), and run the setup. | It says the addon is newer here and leaves it as it is. |
 | N4 | Disconnect from the internet and run the setup. | A yellow line says it couldn't check GitHub and that the versions here may not be the newest. |
 
-## Ultimate Mail Mod's modern mail window (redesigned in 7.0.1-ck19, not yet released)
+## Ultimate Mail Mod's modern mail window (redesigned in 7.0.1-ck19, kit 0.11.121)
 
 `tests/test_umm_modern.py` drives the window on a simulated mailbox: lazy loading, the classic switch, inbox filters that never read a mail, take/return/delete, compose plans (text parts, item mails, gold for To, gold presets), the Gold mail page, inbox gold caps, the list of steps, the send queue with late gold and the gold limit, mass send with a C.O.D. price per item, the question before returning mail, Activity, the settings window, and Ctrl+Backspace typed the way the client types it. Its frames follow the client's own layout and click rules there (`tests/rom_layout.lua`, from the client source): sizes, anchors, which frame a click lands on, and the lift a click gives a frame. Every label is measured with the window's own font, in English and German, against the room it has. The game's own drawing, right clicks, dropping items on **+** and mail timing still need these checks. Use characters whose mail you can afford to move around. **Modern.xml changed: close the game completely before copying the new version in; a Reload UI alone is not enough.**
 
