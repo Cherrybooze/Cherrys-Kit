@@ -335,6 +335,7 @@ Cherry's Chat draws the text of every chat window itself, on top of the game's o
 
 ## Recent changes
 
+- **0.11.7**: with Cherry's Info's **Show timestamps in chat** on, the time shows in front of each chat line instead of as a column of times under the chat text, and Cherry's Info's chat filters apply to the chat Cherry's Chat draws.
 - **0.11.6**: messages to a numbered channel with a key no longer go out as normal text, and a lock typed by someone shows as `(lock)`, so only decrypted lines carry the lock; the **font size** setting changes the chat you see, with rows, line breaks, emoji and clicks that follow; an emoji at the start of a row is drawn in its place; switched off in `/ck`, Cherry's Chat leaves the game's chat windows at their own size.
 - **0.11.5**: item links answer clicks again after a Reload UI or a character change, right-clicking an item link gives the game's own right-click (**Preview** for skins), and the chat is laid out again when the game window moves to another monitor.
 - **0.11.4**: party adverts from addons such as ComeOnIn no longer show a wide gap after the name or run off the window as `...`; tabs and line breaks in a chat line show as spaces.
@@ -632,6 +633,7 @@ Ultimate Mail Mod 7.0.1 ("continued"), updated for Cherry's Kit with a rewritten
 
 ## Recent changes
 
+- **7.0.1-ck20**: on **Compose**, a small **+** beside the gold box keeps the amount as a sum of its own, shown as a tab that goes out in its own mail (its **-** takes it off again); the name list opens beside the window, on its left, instead of over the page.
 - **7.0.1-ck19**: the mail window redesigned, with ideas by pheenix. **Gold mail** is a page of its own: 30 lines with a name and an amount, sent in one go. **Compose** has ten gold presets (click adds, right click takes off) and a gold box that splits big amounts over several mails; a panel beside both lists every step before you press Send. **Mass send** asks a C.O.D. price per item. Both windows ask before mail goes back to its sender. The settings window has the same look, and the new texts are in German too. Also: only the mails a Send took gold from are deleted afterwards; a session with the addon switched off in `/ck`, or with zMail as the mailbox, no longer deletes its settings and name lists; the French texts for sending name the recipient again; a mail without gold no longer takes along the gold of one that failed before it; the addon starts without zBag, too.
 - **7.0.1-ck18**: item links in chat answer clicks again after a Reload UI or a character change.
 - **7.0.1-ck17**: clicking **Inbox** loads mail that came while a portable mailbox was open (at a mailbox in the world the window says to click it again); with full bags, Take all leaves the mails with items and still takes the gold mails; **Recent** and **Mine** keep to the server you play on; mass send always offers **Send safely** next to **Send fast**; the `/umm` settings window is laid out in sections with a tooltip on everything and a **Default speeds** button.
@@ -1005,6 +1007,7 @@ Cherry's Info brings together five addons that used to be separate downloads: Ch
 
 ## Recent changes
 
+- **1.0.6**: chat timestamps and chat filters work together with Cherry's Chat: the time stands in front of each line, and blank lines get none.
 - **1.0.5**: whisper windows bring back the whole talk, in order and with your own lines. Chat timestamps and the clock tooltip work, with the time from the Global Bank for RoM Chrome extension. Health bars over heads show real numbers (`1234 / 5678`). Tooltips are put together only when something changes, and their quest lines work for (Group) and (Raid) quests too. Debuffs show their ID, a right click cancels the right buff, `/cq track` finds a name however you write its capitals, `/mobinfo` works, and the macro window shows all of the game's icons.
 - **1.0.4**: **Show all client buffs and debuffs** on the Target & World tab hides the game's buff icons, which stop at a fixed number, and shows every buff and debuff the game holds on you, up to 96, with times, stacks, tooltips and right-click to cancel. Shift+drag moves them; hidden effects can be shown too.
 - **1.0.3**: it no longer saves the names of the game's macro icons, because the Global Bank page works them out itself.

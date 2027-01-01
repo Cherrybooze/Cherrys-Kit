@@ -1,6 +1,6 @@
 # Cherry's Info
 
-Version **1.0.6** · Kit release **0.11.121** · [All addons / hub](../README.md)
+Version **1.0.6** · Kit release **0.11.122** · [All addons / hub](../README.md)
 
 <!-- requirements: tools/curseforge_pages.py writes this -->
 

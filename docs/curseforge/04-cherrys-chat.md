@@ -17,6 +17,7 @@ Cherry's Chat draws the text of every chat window itself, on top of the game's o
 
 ## Recent changes
 
+- **0.11.7**: with Cherry's Info's **Show timestamps in chat** on, the time shows in front of each chat line instead of as a column of times under the chat text, and Cherry's Info's chat filters apply to the chat Cherry's Chat draws.
 - **0.11.6**: messages to a numbered channel with a key no longer go out as normal text, and a lock typed by someone shows as `(lock)`, so only decrypted lines carry the lock; the **font size** setting changes the chat you see, with rows, line breaks, emoji and clicks that follow; an emoji at the start of a row is drawn in its place; switched off in `/ck`, Cherry's Chat leaves the game's chat windows at their own size.
 - **0.11.5**: item links answer clicks again after a Reload UI or a character change, right-clicking an item link gives the game's own right-click (**Preview** for skins), and the chat is laid out again when the game window moves to another monitor.
 - **0.11.4**: party adverts from addons such as ComeOnIn no longer show a wide gap after the name or run off the window as `...`; tabs and line breaks in a chat line show as spaces.

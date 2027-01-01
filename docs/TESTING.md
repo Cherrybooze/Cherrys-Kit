@@ -2,7 +2,27 @@
 
 The automated tests run production Lua 5.1 modules and XML handlers with simulated client APIs. They cover the reported logic failures; the native client's drawing, input, sound and event timing still need these checks.
 
-Sections marked *kit 0.11.121* are for what came with that release; none of it has been checked in the game yet. Install the files into the game's `Interface/AddOns` folder with the game closed, and start it again. An addon that you update on its own needs the hub version named in its README.
+Sections marked *kit 0.11.122* or *kit 0.11.121* are for what came with that release; none of it has been checked in the game yet. Install the files into the game's `Interface/AddOns` folder with the game closed, and start it again. An addon that you update on its own needs the hub version named in its README.
+
+## Gold sums in mails of their own and the name list beside the window (Ultimate Mail Mod 7.0.1-ck20, kit 0.11.122)
+
+`tests/test_umm_modern.py` runs these in the simulated client: tabs added and taken off, the mails a Send makes from them, C.O.D. and Reset with tabs, the name list beside the window for every name box, and the window at the screen's left edge.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| UM46 | On Compose, pick a name, type `1000000` in the gold box and click the small **+** beside it. Type `2000000` and click **+** again, then type `500`. | Two tabs under the gold box, 1,000,000 and 2,000,000; the box holds 500. The panel lists three gold mails. |
+| UM47 | Click the **-** of the 2,000,000 tab, then Send. | The tab goes. Two mails arrive, 1,000,000 and 500, each its own mail. The tabs and the box are empty afterwards. |
+| UM48 | Click into **To** on Compose, Mass send and a line of Gold mail. | The name list opens outside the window on its left, level with the box, and covers nothing of the page. A click on a name fills the box. |
+| UM49 | Drag the window to the left edge of the screen and click into **To**. | The name list opens under the box, inside the window. |
+
+## Chat timestamps with Cherry's Chat (Cherry's Chat 0.11.7, Cherry's Info 1.0.6, kit 0.11.122)
+
+`tests/test_chat_pbinfo.py` loads Cherry's Info's real chat code with Cherry's Chat in the simulated client.
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| TS1 | With both addons on, tick **Show timestamps in chat** in `/cinfo` and chat a few lines in Say and Party. | Each line starts with its time. No column of times shows under the chat text. |
+| TS2 | Untick it again, and tick a chat filter in `/cinfo` (hidden XP/TP lines), then kill a monster. | The lines have no time, and the hidden lines stay hidden, also in the copied text. |
 
 ## Rows for deleted kitties, seconds below 0, the last row (Cherry's KittyCombo 1.7.22, kit 0.11.121)
 
