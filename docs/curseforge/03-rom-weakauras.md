@@ -17,6 +17,7 @@ rom weakauras brings the idea of WoW's WeakAuras to Runes of Magic: build "auras
 ## Recent changes
 
 - **0.9.35**: an imported aura that brings its own Lua arrives with that Lua switched off, until you open it, read the Lua and press **Allow its Lua**; one broken aura is hidden and named in chat instead of stopping all the others; an aura moved with `/rwa unlock` stays there when an open draft of it is saved; the preview works for older auras with more than one show rule.
+- **0.9.34**: item links in chat answer clicks again after a Reload UI or a character change.
 - **0.9.33**: auras draw beneath the backpack, the bank, zBag and every other window instead of on top of them. The **Layer** button in the `/rwa` window, or `/rwa layer over`, puts them back on top.
 - **0.9.32**: icons made from the gallery's Present buff and Present debuff templates show the stack count in their bottom-right corner, like the game's own buff icons, and icon displays get a **Stack count** On/Off choice, so an aura you already made can turn it on with one click.
 - **0.9.31**: a little lighter after a fight. The check for its end no longer makes a new table four times a second.

@@ -243,6 +243,7 @@ rom weakauras brings the idea of WoW's WeakAuras to Runes of Magic: build "auras
 ## Recent changes
 
 - **0.9.35**: an imported aura that brings its own Lua arrives with that Lua switched off, until you open it, read the Lua and press **Allow its Lua**; one broken aura is hidden and named in chat instead of stopping all the others; an aura moved with `/rwa unlock` stays there when an open draft of it is saved; the preview works for older auras with more than one show rule.
+- **0.9.34**: item links in chat answer clicks again after a Reload UI or a character change.
 - **0.9.33**: auras draw beneath the backpack, the bank, zBag and every other window instead of on top of them. The **Layer** button in the `/rwa` window, or `/rwa layer over`, puts them back on top.
 - **0.9.32**: icons made from the gallery's Present buff and Present debuff templates show the stack count in their bottom-right corner, like the game's own buff icons, and icon displays get a **Stack count** On/Off choice, so an aura you already made can turn it on with one click.
 - **0.9.31**: a little lighter after a fight. The check for its end no longer makes a new table four times a second.
@@ -335,6 +336,7 @@ Cherry's Chat draws the text of every chat window itself, on top of the game's o
 ## Recent changes
 
 - **0.11.6**: messages to a numbered channel with a key no longer go out as normal text, and a lock typed by someone shows as `(lock)`, so only decrypted lines carry the lock; the **font size** setting changes the chat you see, with rows, line breaks, emoji and clicks that follow; an emoji at the start of a row is drawn in its place; switched off in `/ck`, Cherry's Chat leaves the game's chat windows at their own size.
+- **0.11.5**: item links answer clicks again after a Reload UI or a character change, right-clicking an item link gives the game's own right-click (**Preview** for skins), and the chat is laid out again when the game window moves to another monitor.
 - **0.11.4**: party adverts from addons such as ComeOnIn no longer show a wide gap after the name or run off the window as `...`; tabs and line breaks in a chat line show as spaces.
 - **0.11.3**: colour-wrapped chat lines (an empty link around the text, common in trade macros) no longer show stray `|` and `h` or break when they wrap, a lone `|` at the end of a line no longer shows as `|r`, and copied text leaves those codes out.
 - **0.11.2**: emoji in Say no longer reach the bubble as empty boxes when typed with the Windows emoji panel, unknown emoji go out as `?`, and `/cchat bubbletest` shows what your last message looked like.
@@ -631,6 +633,7 @@ Ultimate Mail Mod 7.0.1 ("continued"), updated for Cherry's Kit with a rewritten
 ## Recent changes
 
 - **7.0.1-ck19**: the mail window redesigned, with ideas by pheenix. **Gold mail** is a page of its own: 30 lines with a name and an amount, sent in one go. **Compose** has ten gold presets (click adds, right click takes off) and a gold box that splits big amounts over several mails; a panel beside both lists every step before you press Send. **Mass send** asks a C.O.D. price per item. Both windows ask before mail goes back to its sender. The settings window has the same look, and the new texts are in German too. Also: only the mails a Send took gold from are deleted afterwards; a session with the addon switched off in `/ck`, or with zMail as the mailbox, no longer deletes its settings and name lists; the French texts for sending name the recipient again; a mail without gold no longer takes along the gold of one that failed before it; the addon starts without zBag, too.
+- **7.0.1-ck18**: item links in chat answer clicks again after a Reload UI or a character change.
 - **7.0.1-ck17**: clicking **Inbox** loads mail that came while a portable mailbox was open (at a mailbox in the world the window says to click it again); with full bags, Take all leaves the mails with items and still takes the gold mails; **Recent** and **Mine** keep to the server you play on; mass send always offers **Send safely** next to **Send fast**; the `/umm` settings window is laid out in sections with a tooltip on everything and a **Default speeds** button.
 - **7.0.1-ck16**: items in the arcane transmutor can be mailed: drop one from the open transmutor on a mail and it is sent from there (or from the bag slot it is moved back to).
 - **7.0.1-ck15**: copy and paste in the modern window's text boxes. **Ctrl+A** selects everything in the box, clicking into a filled **To** selects the name (as in the classic window), text pasted from Windows loses the extra carriage returns that come with its line breaks, and a Ctrl+V that puts nothing in the box says why in the line at the bottom.
@@ -985,7 +988,7 @@ Write to **cherry** on the Runes of Magic Discord. Add the output of `/grid prob
 
 # Cherry's Info
 
-> **Requires:** Cherry's Kit (hub 0.4.27 or later). The CurseForge app installs it for you; if you install by hand, install it first. This addon can't load without the hub.
+> **Requires:** Cherry's Kit (hub 0.4.36 or later). The CurseForge app installs it for you; if you install by hand, install it first. This addon can't load without the hub.
 >
 > **Where it goes:** `Interface\AddOns\CherrysKit\CherrysInfo`. The hub loads it from there, and it won't load from anywhere else, which keeps it apart from any version you manage yourself.
 >

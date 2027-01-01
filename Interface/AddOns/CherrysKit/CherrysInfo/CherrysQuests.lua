@@ -29,6 +29,15 @@ local function chat(text)
 end
 Q.Print = chat
 
+-- AllBuffs.lua is listed in the hub's manifest from hub 0.4.36 on. With this addon updated and the hub not, its tick
+-- and /cinfo buffs say what is missing.
+function Q.Buffs(what, ...)
+  if Q.AllBuffs then
+    return Q.AllBuffs[what](...)
+  end
+  chat("showing every buff and debuff needs Cherry's Kit hub 0.4.36 or later. Update the hub too.")
+end
+
 -- The hub's on/off switch applies after Reload UI, so it is read once when this file loads.
 Q.off = (CherrysKit and CherrysKit.IsEnabled and not CherrysKit.IsEnabled("CherrysInfo")) and true or false
 
@@ -529,11 +538,11 @@ function Q.Command(msg, defaultTab)
   elseif word == "quests" or word == "tooltips" or word == "target" or word == "chat" then
     Q.Options.OpenTab(word)
   elseif word == "buffs" and (rest == "" or rest == "probe") then
-    Q.AllBuffs.Probe()
+    Q.Buffs("Probe")
   elseif word == "buffs" and not Q.ready then
     chat("still loading, try again in a moment.")
   elseif word == "buffs" then
-    Q.AllBuffs.Command(rest)
+    Q.Buffs("Command", rest)
   elseif word == "ti" or word == "ids" then
     Q.Options.OpenTab("tooltips")
   elseif word == "php" then

@@ -299,7 +299,7 @@ O.TABS = {
       tip = "Hides the game's buff icons and shows every buff and debuff the client has on you, up to 96. Right-click a buff to cancel it, Shift+drag to move them. /cinfo buffs compares the counts.",
       set = function(v)
         Q.S().allBuffs = v and true or false
-        Q.AllBuffs.Apply()
+        Q.Buffs("Apply")
       end,
     },
     {
@@ -309,7 +309,7 @@ O.TABS = {
       tip = "Also shows effects the game never draws an icon for (grey border). They have no game tooltip and can't be cancelled.",
       set = function(v)
         Q.S().allBuffsHidden = v and true or false
-        Q.AllBuffs.Restyle()
+        Q.Buffs("Restyle")
       end,
     },
     {
@@ -321,7 +321,7 @@ O.TABS = {
       end,
       set = function(v)
         Q.S().allBuffsSize = v
-        Q.AllBuffs.Restyle()
+        Q.Buffs("Restyle")
       end,
     },
     pbOpt("MODIFYBLOODBARS", "check", "HP numbers on overhead health bars", { default = true,
@@ -557,7 +557,7 @@ function O.Click(i, part)
       end
     end
     local nextChoice = choices[at + 1] or choices[1]
-    O.Set(def, nextChoice.key)
+    O.Set(def, nextChoice and nextChoice.key or current)
   end
   O.Refresh()
 end
