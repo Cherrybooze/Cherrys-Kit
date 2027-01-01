@@ -8,7 +8,7 @@ import test_globalbank_helper_updates as updates
 
 MORE = r'''
 $transfersFile = Join-Path $data 'Transfers.json'
-$script:Marks = @{ away = @{}; moved = @{} }; $script:Gone = @{}; $script:WrittenMarks = $null
+$script:Marks = @{ away = @{}; moved = @{}; late = @{} }; $script:Gone = @{}; $script:WrittenMarks = $null
 $script:GBLive = $true; $script:StartedAt = Get-Date
 # Local times, as the file's own; what Chrome and the game write down are seconds since 1970
 function At([string]$time) { return ([DateTimeOffset]([DateTime]::ParseExact($time, 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture))).ToUnixTimeSeconds() }
@@ -224,6 +224,49 @@ Save 'Nemo' 'Gaia' 6 '2026-12-31 18:01'
 if ((Everyone) -notmatch 'Nemo') { throw (Everyone) }
 ''')
 
+    def test_a_name_has_one_save_file_for_all_servers(self):
+        self.run_ps(r'''
+function Other([string]$server, [string]$gold, [string]$rest = '') { return 'GlobalBank_Others = "' + (Snap 'Ann' $server $gold $rest) + '"' }
+function Undated { return (@(Page | Where-Object { $_.undated } | ForEach-Object { "$($_.name) ($($_.server))" }) -join ', ') }
+$due = At '2026-12-24 09:00'
+Save 'Ann' 'Gaia' 50 '2026-12-22 10:00'
+Chrome @(@{ name = 'Ann'; from = 'Gaia'; to = 'Kadmos'; at = (At '2026-12-22 11:00'); due = $due; back = $due + 10800 })
+[void](Turn)
+Same "$(Line 'late')|$(Undated)" '|' 'its own time'
+# Her namesake on another server logs in after the maintenance. What the file has of her old server is from before: the
+# helper has seen that, and knows when it was
+Save 'Ann' 'Kerub' 9 '2026-12-25 09:00' '' (Other 'Gaia' 50)
+[void](Turn 'Ann')
+Same "$(Line 'late')|$(Undated)|$(@(Page | Where-Object { $_.server -eq 'Gaia' })[0].saved)" '||2026-12-22 10:00' 'seen before'
+# Or it hasn't, and who knows when that was: no login there
+Save 'Ann' 'Kerub' 9 '2026-12-25 10:00' '' (Other 'Gaia' 51)
+[void](Turn 'Ann')
+Same "$(Line 'late')|$(Undated)" 'Ann (Gaia)|Ann (Gaia)' 'only the latest it can be'
+Same (Line 'away') "Ann (Gaia)~Kadmos~$due" 'it still waits for its login on Kadmos'
+# The helper starts anew
+$script:Marks = @{ away = @{}; moved = @{}; late = @{} }
+Load-Model
+[void](Write-Json)
+Same "$(Undated)|$(Line 'late')" 'Ann (Gaia)|Ann (Gaia)' 'kept'
+# Its first login there, under another name: the old copy goes, whatever time the file has
+$came = At '2026-12-24 20:00'
+Save 'Anna' 'Kadmos' 50 '2026-12-24 20:30' "``A~$came~``F~Ann~Gaia~$came"
+[void](Turn 'Anna')
+Same "$(Everyone)|$(Line 'late')" 'Ann (Kerub), Anna (Kadmos)|' 'gone'
+Save 'Ann' 'Kerub' 10 '2026-12-28 10:00' '' (Other 'Gaia' 51)
+[void](Turn 'Ann')
+Same (Everyone) 'Ann (Kerub), Anna (Kadmos)' 'and stays so'
+# A new character took the name on the old server since, and the one on Kerub logs in once more
+$made = At '2027-01-02 09:00'
+Save 'Ann' 'Kerub' 10 '2027-01-03 10:00' '' (Other 'Gaia' 1 "``A~$made~")
+[void](Turn 'Ann')
+Same (Everyone) 'Ann (Gaia), Ann (Kerub), Anna (Kadmos)' 'somebody new'
+# One that was there before Global Bank wrote that down is the old one
+Save 'Ann' 'Kerub' 10 '2027-01-04 10:00' '' (Other 'Gaia' 50 "``A~$made~o")
+[void](Turn 'Ann')
+Same (Everyone) 'Ann (Kerub), Anna (Kadmos)' 'the ghost'
+''')
+
     def test_what_it_had_sent_can_still_wait_in_a_mailbox(self):
         self.run_ps(r'''
 $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); $old = $now - 31 * 86400; $new = $now - 86400
@@ -240,7 +283,7 @@ Same $gone.Count 1 'only who sent something lately'
 Same "$($gone[0].name) $($gone[0].server) $(@($gone[0].mail.sent).Count) $($gone[0].mail.sent[0].subject) $($gone[0].mail.sent[0].gold)" 'Zuzu Gaia 1 gold 5000' 'its mail'
 if ($null -ne $gone[0].mail.inbox) { throw 'What was in its own mailbox stayed behind' }
 # The helper starts anew, and writes the page's file without an update
-$script:Gone = @{}; $script:Marks = @{ away = @{}; moved = @{} }
+$script:Gone = @{}; $script:Marks = @{ away = @{}; moved = @{}; late = @{} }
 Load-Model
 [void](Write-Json)
 Same @((ConvertFrom-GBJson ([IO.File]::ReadAllText($json))).gone).Count 1 'after a restart'

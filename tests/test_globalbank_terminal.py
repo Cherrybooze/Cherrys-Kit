@@ -624,6 +624,44 @@ class OfflineAndParityTests(TerminalFixture):
         version = re.search(r'\$BridgeVersion = (\d+)', (HELPER / 'GlobalBank-NativeHost.ps1').read_text(encoding='utf-8-sig'))
         self.assertEqual(answer['bridge'], int(version.group(1)))
 
+    def test_a_transfer_told_by_the_page_counts_at_once_in_the_running_helper(self):
+        self.write_save('Sampletwo', gold=2500, items='`B~1~7~9~Mana Potion~icon', server='Gaia')
+        for save in self.saves.glob('*/SaveVariables.lua'):
+            # Saved a while ago: a file written this moment would be left alone for a few seconds
+            os.utime(save, (time.time() - 3600,) * 2)
+        window = self.root / 'window.txt'
+        with window.open('wb') as shown:
+            # Without a keyboard, which this needs no console for
+            running = subprocess.Popen([SHELL, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', str(self.update), '-Watch', '-SaveFolder', str(self.saves)],
+                                       stdin=subprocess.DEVNULL, stdout=shown, stderr=subprocess.STDOUT, creationflags=CREATE_NO_WINDOW, env=self.environment)
+        self.addCleanup(running.wait, 20)
+        self.addCleanup(running.terminate)
+
+        def says(text):
+            until = time.monotonic() + 40
+            while time.monotonic() < until:
+                # The window breaks its lines where it ends
+                if text in ' '.join(window.read_bytes().decode('utf-8', 'replace').split()):
+                    return
+                self.assertIsNone(running.poll(), 'The helper stopped')
+                time.sleep(0.1)
+            self.fail(f'The helper never said "{text}":\n' + window.read_bytes().decode('utf-8', 'replace'))
+
+        says('4,500 gold. Watching for saves.')
+        due = int(time.time()) + 86400
+        planned = {'name': 'Sampletwo', 'from': 'Gaia', 'to': 'Kadmos', 'state': 'planned', 'at': due - 90000, 'due': due, 'back': due + 10800, 'ended': 0, 'done': 0, 'renamed': '', 'not': []}
+        told = self.host({'type': 'transfers', 'list': 'chrome01', 'stamp': '1a', 'transfers': [planned]})[0]
+        self.assertTrue(told['ok'], told)
+        says('In transfer to Kadmos, so left out of the lists until the first login there: Sampletwo (Gaia).')
+        answer = self.command('goldtotal')
+        self.assertEqual(answer['source'], 'live', answer)
+        self.assertIn('2,000 gold', self.texts(answer))
+        self.assertNotIn('Mana Potion', self.texts(self.command('search mana potion')))
+        # Called off: everything is back with the next look
+        self.assertTrue(self.host({'type': 'transfers', 'list': 'chrome01', 'stamp': '2b', 'transfers': []})[0]['ok'])
+        says('No longer in transfer, so back in the lists: Sampletwo (Gaia).')
+        self.assertIn('4,500 gold', self.texts(self.command('goldtotal')))
+
     def test_a_script_runs_erase_only_for_an_exact_name(self):
         def run(text):
             return subprocess.run([SHELL, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', str(self.update), '-SaveFolder', str(self.saves), '-Command', text],

@@ -172,7 +172,12 @@ const GBFolders = (() => {
       for (const {name, stamp} of file.removed) if (!removed.has(small(name)) || stamp > removed.get(small(name))) removed.set(small(name), stamp);
     }
     const isGone = entry => [entry.key, entry.folder].some(name => removed.has(small(name)) && (entry.undated || entry.saved <= removed.get(small(name))));
-    const noteOf = ({key, character}) => [key, character.name, ...(character.former || []).flatMap(was => [`${was.name} (${was.server})`, was.name])]
+    // Its old name's note is its own, unless somebody has logged in under that name there since
+    const wasIt = (was, entry) => {
+      const old = best.get(keyOf(was));
+      return !old || old.undated || old.saved <= (was.at ? localTime(was.at * 1000) : entry.saved);
+    };
+    const noteOf = entry => [entry.key, entry.character.name, ...(entry.character.former || []).filter(was => wasIt(was, entry)).flatMap(was => [keyOf(was), was.name])]
       .map(name => notes.get(small(name))).find(Boolean)?.text || '';
     return [...best.values()].filter(entry => !isGone(entry)).map(entry => ({...entry.character, note: noteOf(entry), ...(entry.undated ? {undated: true} : {})}))
       .sort((a, b) => a.name.localeCompare(b.name));

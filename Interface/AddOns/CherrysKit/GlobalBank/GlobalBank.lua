@@ -1275,6 +1275,12 @@ local function goldOf(text)
   return tonumber(string.match(text, "^GB1~[^~`]*~[^~`]*~[^~`]*~(%d+)")) or 0
 end
 
+-- Gold that two characters hardly have by chance. Those that come out of the same boost package have all things alike, and
+-- often none or a round sum.
+local function isOwnGold(gold)
+  return gold >= 1000 and gold % 5 ~= 0 and gold % 100 ~= 99
+end
+
 -- What tells a character from others: with(fact, weight) for each stack it holds, wherever that lies, for what it wears,
 -- its points, its gold and its classes. Rubies don't move along, and diamonds belong to the account.
 local function eachFact(text, bank, with)
@@ -1397,7 +1403,7 @@ local function findOldSelf(c, text, data)
     local named = best.waiting and best.name == c.name
     if best.like + (named and GB.LIKE.name or 0) >= need.like and (named or best.weight >= need.weight)
         and best.score - (second and second.score or 0) >= need.lead
-        and (best.waiting or goldOf(best.text) == goldOf(text)) then
+        and (best.waiting or (isOwnGold(goldOf(text)) and goldOf(best.text) == goldOf(text))) then
       return best
     end
   end

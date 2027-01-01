@@ -403,6 +403,8 @@ const GBRoster = (() => {
     let lastClicked = null;
     let lastScoped = null;
     let saveTimer = 0;
+    // While the characters are prepared again: gives each its tick back, under the key it has then
+    let giveBack = null;
     const changed = what => { for (const listener of listeners) listener(what); };
     const keep = data => { if (storage) Promise.resolve(storage.set(data)).catch(() => {}); };
     const stored = () => ({region: view.region, serversOff: [...view.serversOff], extra: view.extra, dropped: [...view.dropped], assigned: {...view.assigned},
@@ -420,17 +422,28 @@ const GBRoster = (() => {
     };
     // A RoM account's name is kept for each of its characters, by server and name once the server is sure, so it
     // survives characters joining or leaving the login screen. A server set by hand may be wrong: those keep it by name.
+    // One that a transfer moved has it from its old server as well, as long as nobody on the new login screen has another.
     const nameKey = character => (character.manualServer || !character.shownServer ? keyOf(character.base ?? character.name, '') : character.key);
     function romNameOf(group) {
       if (!group) return '';
       if (nameCache.has(group)) return nameCache.get(group);
-      let found = '';
-      for (const character of members.get(group) || []) {
-        found = pick(romNames, nameKey(character)) || pick(romNames, keyOf(character.base ?? character.name, ''));
-        if (found) break;
-      }
+      const list = members.get(group) || [];
+      const found = list.map(character => pick(romNames, nameKey(character)) || pick(romNames, keyOf(character.base ?? character.name, ''))).find(Boolean)
+        || list.map(character => pick(romNames, character.formerKey || '')).find(Boolean) || '';
       nameCache.set(group, found);
       return found;
+    }
+    // One that was ticked, or in the Bank's own list, before a transfer still is, under its new name and server
+    function followMoved() {
+      let any = false;
+      for (const character of characters) {
+        if (!character.formerKey) continue;
+        for (const key of [character.formerKey, character.formerName ? keyOf(character.formerName, character.shownServer) : '']) {
+          if (!key || byKey.has(key)) continue;
+          for (const keys of [selection, scope]) if (keys.delete(key)) any = !!keys.add(character.key);
+        }
+      }
+      if (any) save();
     }
     // The site's account for a character, or for the first of its login screen's characters the site showed
     function siteOf(character) {
@@ -505,6 +518,8 @@ const GBRoster = (() => {
         listedList = [...listed.values()];
         nameCache.clear();
         siteChanged();
+        if (giveBack) giveBack();
+        followMoved();
         if (!view.region) view.region = guessRegion(list);
       },
       characters: () => characters,
@@ -615,21 +630,26 @@ const GBRoster = (() => {
         save();
         changed('assigned');
       },
-      // Run what prepares the characters again, keeping the selection on the same characters when their keys change
+      // Run what prepares the characters again, keeping the selection and the Bank's list on the same characters when their
+      // keys change. They are right before anything is drawn from them, so only a change is told.
       rekey(run) {
         const saved = characters.filter(character => selection.has(character.key));
         const scoped = characters.filter(character => scope.has(character.key));
         const names = new Set(listedList.filter(character => selection.has(character.key)).map(character => character.name.toLowerCase()));
+        const keysOf = keys => [...keys].sort().join('\n'), before = [keysOf(selection), keysOf(scope)];
         for (const character of saved) selection.delete(character.key);
         for (const character of scoped) scope.delete(character.key);
         for (const character of listedList) if (names.has(character.name.toLowerCase())) selection.delete(character.key);
-        run();
-        for (const character of saved) selection.add(character.key);
-        for (const character of scoped) scope.add(character.key);
-        for (const character of listedList) if (names.has(character.name.toLowerCase())) selection.add(character.key);
+        giveBack = () => {
+          giveBack = null;
+          for (const character of saved) selection.add(character.key);
+          for (const character of scoped) scope.add(character.key);
+          for (const character of listedList) if (names.has(character.name.toLowerCase())) selection.add(character.key);
+        };
+        try { run(); } finally { if (giveBack) giveBack(); }
         save();
-        changed('selection');
-        changed('scope');
+        if (keysOf(selection) !== before[0]) changed('selection');
+        if (keysOf(scope) !== before[1]) changed('scope');
       },
       // A character's RoM account: the login screen's group, its characters, and the name you gave it ('' for none)
       romAccount(character) {
@@ -696,7 +716,10 @@ const GBRoster = (() => {
           const key = nameKey(member);
           const loose = keyOf(member.base ?? member.name, '');
           if (text) romNames[key] = text;
-          else delete romNames[key];
+          else {
+            delete romNames[key];
+            if (member.formerKey) delete romNames[member.formerKey];
+          }
           // The name kept before its server was known
           if (key !== loose) delete romNames[loose];
         }

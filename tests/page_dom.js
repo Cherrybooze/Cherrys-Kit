@@ -251,7 +251,9 @@ class Element extends Listeners {
       this.selectionStart = this.selectionEnd = text.length;
     }
   }
-  get options() { return [...this.descendants()].filter(node => node.localName === 'option'); }
+  // A list's options. On any other element it's a name like every other, which a script can use for its own
+  get options() { return this.localName === 'select' ? [...this.descendants()].filter(node => node.localName === 'option') : this.ownOptions; }
+  set options(value) { if (this.localName !== 'select') this.ownOptions = value; }
   get selectedIndex() { return this.options.findIndex(option => option.selected); }
   set selectedIndex(index) { this.options.forEach((option, at) => { option.selected = at === index; }); }
   // The first option shows in a list with none chosen

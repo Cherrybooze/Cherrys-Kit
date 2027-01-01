@@ -22,7 +22,7 @@ local function rich(name, fields)
   fields.classes, fields.level = fields.classes or { { "Mage", "MAGE", 100 }, { "Priest", "AUGUR", 92 } }, 100
   Person(name, "Aruna", fields)
 end
-rich("Zuzu", { gold = 40000, bag = stacks(1, 20), bank = stacks(50, 10), worn = { HeadSlot = { item = "helmet", plus = 3 } } })
+rich("Zuzu", { gold = 41237, bag = stacks(1, 20), bank = stacks(50, 10), worn = { HeadSlot = { item = "helmet", plus = 3 } } })
 rich("Zaza", { gold = 77, bag = stacks(200, 20) })
 -- Two that do the same every day
 rich("Alta", { gold = 0, bag = stacks(1, 12) })
@@ -197,7 +197,7 @@ class ArrivalTest(ArrivalCase):
         self.known(self.move("Zuzu", "Zizi"), "Zuzu")
 
     def test_nobody_saw_it_and_it_is_not_quite_the_same(self):
-        for change in ("me.gold = 39999",                                                    # its gold
+        for change in ("me.gold = 41238",                                                    # its gold
                        "for i = 1, 5 do me.bag[i].count = me.bag[i].count + 40 end",         # five stacks of some forty things
                        "me.classes[2][3] = 91"):                                             # a class went down a level
             with self.subTest(change=change):
@@ -207,6 +207,21 @@ class ArrivalTest(ArrivalCase):
         # a stack or two are
         self.setUp()
         self.known(self.move("Zuzu", "Zizi", change="me.bag[1], me.bag[2] = nil, { item = 'potion' }"), "Zuzu")
+
+    def test_nobody_saw_it_and_its_gold_says_little(self):
+        # Two that come straight out of the same boost package have all of it alike, and can be on two servers
+        for gold in 0, 813, 41235, 41299:
+            with self.subTest(gold=gold):
+                self.setUp()
+                self.bank.g.PersonAt("Zuzu", "Aruna").gold = gold
+                self.play("Zuzu")
+                self.unknown(self.move("Zuzu", "Zizi"))
+                self.assertIn("Zuzu", self.names(""))
+        self.setUp()
+        self.bank.g.PersonAt("Zuzu", "Aruna").gold = 0
+        self.play("Zuzu")
+        self.plan("Zuzu")
+        self.known(self.move("Zuzu", "Zizi"), "Zuzu")  # one that is registered is known without
 
     def test_one_that_waits_may_have_changed_more(self):
         change = "me.gold = 5; for i = 1, 8 do me.bag[i].count = me.bag[i].count + 40 end; me.level = 101; me.classes[1][3] = 101"

@@ -230,15 +230,18 @@
     byId('region-unlisted').textContent = !unlisted.length ? 'Every server your characters are on is in a region.'
       : `No region lists ${unlisted.join(', ')}, so ${unlisted.length === 1 ? 'it shows' : 'they show'} in every region.`;
   }
-  // On the pages that list items or gold: how many characters they leave out, because they wait for a transfer. The
-  // Transfer log has them.
+  // On the pages that list items or gold: how many characters they leave out, because they wait for a transfer, which the
+  // Transfer log has, and how many they may list twice, which the one under Characters asks about.
   const leavesOut = new Set(['bank', 'favourites', 'currencies', 'stats', 'heatmap']);
   function renderWaiting() {
-    const count = leavesOut.has(currentTab) ? roster.waiting().length : 0;
+    const listed = leavesOut.has(currentTab), count = listed ? roster.waiting().length : 0, maybe = listed ? transfers.maybe().length : 0;
     byId('view-transfers').hidden = !count;
     byId('view-transfers-text').textContent = `${number(count)} in transfer left out`;
+    byId('view-maybe').hidden = !maybe;
+    byId('view-maybe-text').textContent = maybe === 1 ? '1 may be an old copy' : `${number(maybe)} may be old copies`;
   }
   byId('view-transfers').addEventListener('click', () => showTab('transferlog'));
+  byId('view-maybe').addEventListener('click', () => setRosterFilter('transfers', true));
   // The Bank was told whom to show: a word about those it leaves out of them
   function toastScope() {
     const inScope = roster.inScopeShown(), here = inScope.filter(character => !roster.waits(character));
@@ -351,6 +354,7 @@
       // One that moved a character, or changed what it is, prepares the characters again, the selection kept on them
       if (what === 'records' && bank) roster.rekey(() => bank.reprepare());
       renderTransferCount();
+      renderWaiting();
       changed(['characters', 'transferlog']);
     },
     who: record => transferWho(record),
@@ -1726,9 +1730,10 @@
       clearTimeout(terminalReload);
       terminalReload = setTimeout(() => bank.reload({ifChanged: true}).catch(error => bankStatus('Could not read new data: ' + String(error.message || error))), 1500);
     },
+    // As the helper counts them: everyone who was saved, and the gold without those in transfer
     savedTotals() {
-      const all = roster.characters();
-      return all.length ? {characters: all.length, gold: all.reduce((sum, character) => sum + (Number(character.gold) || 0), 0)} : null;
+      const all = roster.characters().filter(character => !character.notSaved);
+      return all.length ? {characters: all.length, gold: all.reduce((sum, character) => sum + (roster.waits(character) ? 0 : Number(character.gold) || 0), 0)} : null;
     },
     onHelper: followHelper,
     toast,
