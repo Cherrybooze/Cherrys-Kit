@@ -613,6 +613,9 @@ local function drawStatus()
       status = status .. GREY .. "   (all servers: " .. all.n .. " characters, " .. GB.FormatGold(all.gold) .. " gold)|r"
     end
   end
+  if GB.db.away > 0 then
+    status = status .. GREY .. "   " .. GB.db.away .. " in transfer left out|r"
+  end
   GlobalBankFrameStatus:SetText(status)
   local run = "run \"Start Global Bank helper.bat\" in CherrysKit\\GlobalBank\\Helper and keep it open."
   if GB.helperState == "running" and GB.db.loaded then

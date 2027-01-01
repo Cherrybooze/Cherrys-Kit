@@ -29,6 +29,10 @@
 --   T~token    its main class, the same in every client language
 --   R~a;b;c    everyone the login screen listed with it: its account, on this server
 --   L~steam    it was last saved from Steam
+--   A~time~state   since when Global Bank knows it on this server (seconds since 1970, UTC; 0 unknown). state: "o" when it
+--              was there before that already, "n" when it is new there and is still to be compared with the characters of
+--              other servers (GB.Recognise), "" when that is done
+--   F~name~server~time   who it was before a server transfer, and when it was recognised; the newest one first
 --   W~count    its equipment was read, and this many slots hold something; each is then
 --   E~slot~count~slotName~name~icon~durability~maxDurability~quality   (the game gives no link for what's worn)
 --   P~mails~gold~itemMails~days~time   its mailbox as last read: mails, gold waiting (not C.O.D.), mails with
@@ -76,12 +80,14 @@ GB.me = nil         -- this character, once it was read
 GB.bankOpen = false
 GB.bankDue = true   -- the bank is to be read (GB.Snapshot)
 GB.flushedAt = nil  -- GetTime() when everything was last written before the game saves
+GB.compared = false -- this session looked for the one it was before a server transfer already (GB.Recognise)
+GB.recognised = {}  -- "Name (Server)" -> true: an old copy of this character, until the helper has taken it out
 GB.lastBeat, GB.lastBeatAt, GB.helperState = nil, nil, nil
 GB.drag, GB.noteName = nil, nil
 GB.chars = {}       -- name -> character (see GB.Parse and GB.ParseLight)
 GB.order = {}       -- names, sorted for the list
 GB.events = {}      -- event -> times seen (for /gb probe)
-GB.db = { loaded = false, count = 0, others = 0 }
+GB.db = { loaded = false, count = 0, others = 0, away = 0 }
 
 local function chat(text)
   if DEFAULT_CHAT_FRAME then
@@ -192,6 +198,12 @@ function GB.Serialize(c)
   if c.server and c.server ~= "" then
     parts[#parts + 1] = "S~" .. clean(c.server)
   end
+  if c.since then
+    parts[#parts + 1] = "A~" .. c.since.time .. "~" .. c.since.state
+  end
+  for _, was in ipairs(c.former or {}) do
+    parts[#parts + 1] = table.concat({ "F", clean(was.name), clean(was.server), was.time }, "~")
+  end
   if c.clsToken and c.clsToken ~= "" then
     parts[#parts + 1] = "T~" .. clean(c.clsToken)
   end
@@ -291,6 +303,13 @@ function GB.Parse(text)
     end
     if f[1] == "S" and f[2] and f[2] ~= "" then
       c.server = f[2]
+    end
+    if f[1] == "A" and tonumber(f[2]) then
+      c.since = { time = tonumber(f[2]), state = f[3] or "" }
+    end
+    if f[1] == "F" and f[2] and f[2] ~= "" and tonumber(f[4]) then
+      c.former = c.former or {}
+      c.former[#c.former + 1] = { name = f[2], server = f[3], time = tonumber(f[4]) }
     end
     if f[1] == "T" and f[2] and f[2] ~= "" then
       c.clsToken = f[2]
@@ -879,7 +898,7 @@ function GB.Snapshot(last)
   GB.CheckOwner()
   GB.SettleServer()
   GB.waits.character = nil
-  local c = GB.chars[name] or { name = name, bag = {} }
+  local c = GB.chars[name] or { name = name, bag = {}, new = true }
   c.name, c.live = name, true
   c.cls = call(UnitClass, "player") or c.cls or ""
   c.lvl = call(UnitLevel, "player") or c.lvl or 0
@@ -899,6 +918,7 @@ function GB.Snapshot(last)
   c.money = GB.ReadMoney()
   c.currencies = GB.ReadCurrencies()
   c.server = GB.ServerNow() or c.server
+  GB.NoteArrival(c)
   c.clsToken = call(UnitClassToken, "player") or c.clsToken
   c.roster = GB.ReadRoster(name) or c.roster
   c.steam = CherrysKit and CherrysKit.IsSteam and CherrysKit.IsSteam() or nil
@@ -916,6 +936,10 @@ function GB.Snapshot(last)
   c.saved = nil
   GB.chars[name], GB.me = c, c
   GB.Save()
+  if c.bank and not GB.compared and c.since and c.since.state == "n" then
+    GB.compared = true
+    pcall(GB.Recognise, c)
+  end
   pcall(GB.SaveTips, last and math.huge or GB.TIPS_AT_ONCE, last)
   GB.Changed()
   return c
@@ -963,6 +987,18 @@ local function saveRemoved()
   GlobalBank_Removed = table.concat(list, "`")
 end
 
+-- Takes the snapshot of this name on that server out of this character's save file
+local function dropOther(from)
+  local keep = {}
+  for _, snapshot in ipairs(snapshots(GlobalBank_Others)) do
+    local _, server = owner(snapshot)
+    if server ~= from then
+      keep[#keep + 1] = snapshot
+    end
+  end
+  GlobalBank_Others = #keep > 0 and table.concat(keep, "`") or nil
+end
+
 -- Notes and removed entries go by name, or by "Name (Server)" for one of two characters who share a name: the list calls
 -- the one on the server you're on by its name alone, whichever that is, and the helper knows them by both.
 local function fullName(c)
@@ -999,14 +1035,7 @@ function GB.Remove(name)
   -- The snapshot of this name on another server is in this character's own save file: without it, nobody has to remember
   -- for ever that it was removed. Its mail stays, since the game can't be asked for it again.
   if c.name == GB.PlayerName() then
-    local keep = {}
-    for _, snapshot in ipairs(snapshots(GlobalBank_Others)) do
-      local _, server = owner(snapshot)
-      if server ~= c.server then
-        keep[#keep + 1] = snapshot
-      end
-    end
-    GlobalBank_Others = #keep > 0 and table.concat(keep, "`") or nil
+    dropOther(c.server)
   end
   GB.chars[name] = nil
   if GB.selected == name then
@@ -1126,26 +1155,57 @@ end
 -- The database the helper writes (other characters)
 ---------------------------------------------------------------------------
 
-function GB.LoadDatabase()
+-- Its table, or nothing and why not
+local function readDatabase()
   GlobalBank_Import = nil
   local ok, err = pcall(dofile, GB.DATABASE)
-  -- count: every character in the file; others: without the one who is playing
-  GB.db = { loaded = ok and type(GlobalBank_Import) == "table", count = 0, others = 0, error = (not ok) and tostring(err) or nil }
+  local data = GlobalBank_Import
+  GlobalBank_Import = nil
+  if ok and type(data) == "table" then
+    return data
+  end
+  return nil, (not ok) and tostring(err) or nil
+end
+
+-- Who waits for a server transfer, or for the first login after one: "Name (Server)" -> { to = the server, due = when that
+-- maintenance starts (UTC) }. The helper has it from the extension, which sees the transfers on the game's site.
+local function awaited(data)
+  local list = {}
+  for name, to, due in string.gmatch(type(data.away) == "string" and data.away or "", "([^~`]+)~([^~`]+)~(%d+)") do
+    list[name] = { to = to, due = tonumber(due) }
+  end
+  return list
+end
+
+function GB.LoadDatabase()
+  local data, err = readDatabase()
+  -- count: every character in the list; others: without the one who is playing; away: those left out of it, because what
+  -- they carry isn't at hand until they have logged in on their new server
+  GB.db = { loaded = data ~= nil, count = 0, others = 0, away = 0, error = err }
   local me = GB.PlayerName()
-  if GB.db.loaded then
-    GB.db.made = GlobalBank_Import.made
-    GB.SetDatabaseNotes(GlobalBank_Import.notes)
+  if data then
+    GB.db.made = data.made
+    GB.SetDatabaseNotes(data.notes)
     local seen, list, count = {}, {}, {}
-    for _, entry in ipairs(GlobalBank_Import) do
+    local server, away = GB.ServerNow(), awaited(data)
+    for _, entry in ipairs(data) do
       local c = GB.ParseLight(type(entry) == "table" and entry.s or entry)
       if c then
         c.saved = type(entry) == "table" and entry.saved or nil
+        local own = fullName(c)
+        if GB.recognised[own] then
+          c = nil
+        elseif away[own] and not (c.name == me and c.server == server) then
+          GB.db.away = GB.db.away + (GB.IsRemoved(c) and 0 or 1)
+          c = nil
+        end
+      end
+      if c then
         list[#list + 1] = c
         count[c.name] = (count[c.name] or 0) + 1
       end
     end
     -- In the list, a character is its name. One that shares its name with another server's is told apart there.
-    local server = GB.ServerNow()
     for _, c in ipairs(list) do
       c.key = c.name
       if c.server and c.server ~= server and (c.name == me or count[c.name] > 1) then
@@ -1168,7 +1228,6 @@ function GB.LoadDatabase()
       end
     end
   end
-  GlobalBank_Import = nil
   return GB.db.loaded
 end
 
@@ -1182,6 +1241,205 @@ function GB.Forget()
   end
   GB.opened, GB.openedText, GB.accounts = nil, nil, nil
   GB.order, GB.found, GB.rows, GB.servers, GB.serverInfo = {}, {}, {}, {}, {}
+end
+
+---------------------------------------------------------------------------
+-- Server transfers. The game moves a character in its weekly maintenance, with all that it carries. Its name is often
+-- taken there, so it logs in under another one, and what its old name saved stays in that name's save file for good. So
+-- at its first login on a server a character is compared with those of other servers. The one it was goes into its
+-- snapshot (F), and by that the helper and the extension's page know that the two are one. When nobody can tell, such as
+-- between characters that carry the same, the page has more to go by.
+---------------------------------------------------------------------------
+GB.TRANSFER_LEVEL = 85  -- the game moves no one below it
+GB.FORMER_MAX = 5
+-- How much two characters have to have in common, 0 to 1, and by weight (eachFact). Of those that could be it, one that
+-- waits to come here (awaited) comes before others, and one with the same name too; the next one has to be well behind.
+GB.LIKE = {
+  name = 0.3, waiting = 0.2,                           -- what these two count for
+  known = { like = 0.6, lead = 0.15, weight = 6 },     -- one that waits to come here
+  unknown = { like = 0.9, lead = 0.25, weight = 15 },  -- one that nobody saw being registered for a transfer
+}
+
+-- Since when it is known on its server: from now on, when Global Bank has nothing from it there. One whose snapshot
+-- doesn't say was there before now.
+function GB.NoteArrival(c)
+  local now = GB.Clock()
+  if c.server and not c.since and (c.new or now > 0) then
+    c.since = { time = now, state = c.new and "n" or "o" }
+  elseif c.new and c.since and c.since.time == 0 then
+    c.since.time = now
+  end
+end
+
+local function goldOf(text)
+  return tonumber(string.match(text, "^GB1~[^~`]*~[^~`]*~[^~`]*~(%d+)")) or 0
+end
+
+-- What tells a character from others: with(fact, weight) for each stack it holds, wherever that lies, for what it wears,
+-- its points, its gold and its classes. Rubies don't move along, and diamonds belong to the account.
+local function eachFact(text, bank, with)
+  local gold = goldOf(text)
+  if gold > 0 then
+    with("G~" .. gold, 3)
+  end
+  for tag, rest in string.gmatch(text, "`(%u)~([^`]*)") do
+    if tag == "B" or (tag == "K" and bank) then
+      local count, id, more = string.match(rest, "^%d+~(%d+)~([^~]*)~[^~]*~[^~]*~?(.*)$")
+      if id then
+        -- A stone's stats, or the plus, tier, free rune slots, stats and runes of gear. Its durability changes.
+        local own = string.match(more, "^%d*~ST~([^~]*)") or string.match(more, "^%d*~%d+~%d+~(%d+~%d+~%d+~[^~]*~[^~]*)")
+        with("I~" .. count .. "~" .. id .. "~" .. (own or ""), 1)
+      end
+    elseif tag == "E" then
+      local worn = string.match(rest, "^%d+~%d+~([^~]*~[^~]*)")
+      if worn then
+        with("E~" .. worn, 1)
+      end
+    elseif tag == "M" then
+      local key, amount = string.match(rest, "^([^~]*)~(%d+)")
+      if key and key ~= "account" and key ~= "bonus" then
+        with("M~" .. key .. "~" .. amount, 1)
+      end
+    elseif tag == "C" then
+      with("C~" .. rest, 2)
+    end
+  end
+end
+
+-- fact -> how often it is there, and what all of them weigh
+local function factsOf(text, bank)
+  local facts, all = {}, 0
+  eachFact(text, bank, function(fact, weight)
+    facts[fact], all = (facts[fact] or 0) + 1, all + weight
+  end)
+  return facts, all
+end
+
+-- How much of two characters is the same: 0 to 1, and its weight
+local function likeness(facts, all, text, bank)
+  local left, same, theirs = {}, 0, 0
+  eachFact(text, bank, function(fact, weight)
+    local n = left[fact] or facts[fact] or 0
+    theirs = theirs + weight
+    if n > 0 then
+      left[fact], same = n - 1, same + weight
+    end
+  end)
+  return same / math.max(all, theirs, 1), same
+end
+
+-- class -> level, and the highest of them
+local function classLevels(text)
+  local list, most = {}, 0
+  for class, level in string.gmatch(text, "`C~([^~`]*)~(%d+)") do
+    list[class] = tonumber(level)
+  end
+  if next(list) == nil then
+    local class, level = string.match(text, "^GB1~[^~`]*~([^~`]*)~(%d+)")
+    list[class or ""] = tonumber(level) or 0
+  end
+  for _, level in pairs(list) do
+    most = math.max(most, level)
+  end
+  return list, most
+end
+
+-- Nobody unlearns a class or loses a level
+local function hasGrown(from, to)
+  for class, level in pairs(from) do
+    if (to[class] or 0) < level then
+      return false
+    end
+  end
+  return true
+end
+
+local function sameServer(a, b)
+  return string.lower(GB.ServerName(a) or "") == string.lower(GB.ServerName(b) or "")
+end
+
+-- The one of the helper's database that this character, new on its server, was before: { name, server, text }, or
+-- nothing. And whether it was here before after all.
+local function findOldSelf(c, text, data)
+  local away, now = awaited(data), GB.Clock()
+  local classes = classLevels(text)
+  local facts, all = factsOf(text, true)
+  local bagFacts, bagAll = factsOf(text, false)
+  local best, second
+  for _, entry in ipairs(data) do
+    local other = type(entry) == "table" and entry.s or entry
+    local name, server = owner(other)
+    if server and sameServer(server, c.server) then
+      -- Its own snapshot says the same time, unless it is from before its save file was lost
+      if name == c.name and tonumber(string.match(other, "`A~(%d+)~")) ~= c.since.time then
+        return nil, true
+      end
+    elseif server then
+      local mark = away[name .. " (" .. server .. ")"]
+      local waiting = mark and sameServer(mark.to, c.server) and (now == 0 or now >= mark.due)
+      local theirs, most = classLevels(other)
+      if (waiting or not mark) and most >= GB.TRANSFER_LEVEL and hasGrown(theirs, classes) then
+        -- A bank that was never seen can't be compared
+        local bank = string.find(other, "^[^`]*~1~[^~`]*`") ~= nil
+        local one = { name = name, server = server, text = other, waiting = waiting }
+        one.like, one.weight = likeness(bank and facts or bagFacts, bank and all or bagAll, other, bank)
+        one.score = one.like + (name == c.name and GB.LIKE.name or 0) + (waiting and GB.LIKE.waiting or 0)
+        if not best or one.score > best.score then
+          best, second = one, best
+        elseif not second or one.score > second.score then
+          second = one
+        end
+      end
+    end
+  end
+  if best then
+    local need = best.waiting and GB.LIKE.known or GB.LIKE.unknown
+    local named = best.waiting and best.name == c.name
+    if best.like + (named and GB.LIKE.name or 0) >= need.like and (named or best.weight >= need.weight)
+        and best.score - (second and second.score or 0) >= need.lead
+        and (best.waiting or goldOf(best.text) == goldOf(text)) then
+      return best
+    end
+  end
+end
+
+-- Once in a session, for a character that is new on its server, after it was written (GB.Snapshot)
+function GB.Recognise(c)
+  local _, most = classLevels(GlobalBank_Char)
+  local data = most >= GB.TRANSFER_LEVEL and readDatabase()
+  if data == nil then
+    return -- without the helper's database it is asked again next time
+  end
+  local was, known
+  if data then
+    was, known = findOldSelf(c, GlobalBank_Char, data)
+  end
+  c.since.state = known and "o" or ""
+  if was then
+    c.former = { { name = was.name, server = was.server, time = GB.Clock() } }
+    for name, server, time in string.gmatch(was.text, "`F~([^~`]+)~([^~`]*)~(%d+)") do
+      if #c.former < GB.FORMER_MAX then
+        c.former[#c.former + 1] = { name = name, server = server, time = tonumber(time) }
+      end
+    end
+    GB.recognised[was.name .. " (" .. was.server .. ")"] = true
+    -- The same name has the same save file, with its old copy in it
+    if was.name == c.name then
+      dropOther(was.server)
+      if type(GlobalBank_MailOthers) == "table" then
+        GlobalBank_MailOthers[was.server] = nil
+        if next(GlobalBank_MailOthers) == nil then
+          GlobalBank_MailOthers = nil
+        end
+      end
+    end
+    if GB.db.loaded then
+      GB.LoadDatabase()
+    end
+    chat("this is " .. was.name .. " from " .. was.server .. ", moved here by a server transfer, so its old copy is out of the lists. Should that be wrong, its next login on "
+      .. was.server .. " brings it back.")
+  end
+  GB.Save()
 end
 
 ---------------------------------------------------------------------------
@@ -2053,7 +2311,8 @@ function GB.Refresh()
   GB.LoadDatabase()
   GB.helperState = GB.HelperState()
   if GB.helperState == "running" then
-    chat(GB.db.others .. " other characters read" .. (GB.db.made and (" (updated " .. GB.db.made .. ")") or "") .. ".")
+    chat(GB.db.others .. " other characters read" .. (GB.db.away > 0 and (", " .. GB.db.away .. " in transfer left out") or "")
+      .. (GB.db.made and (" (updated " .. GB.db.made .. ")") or "") .. ".")
   else
     GB.WarnHelper(GB.helperState, true)
   end
@@ -2164,9 +2423,11 @@ function GB.Probe()
     .. tostring(max) .. (bank[1] and (", first " .. bank[1].name .. " in slot " .. bank[1].slot) or ""))
   local c = me and GB.chars[me]
   add("saved snapshot: " .. string.len(tostring(GlobalBank_Char or "")) .. " characters, bank "
-    .. (c and c.bank and (#c.bank .. " items") or "not seen yet") .. ", taken " .. tostring(c and c.when))
+    .. (c and c.bank and (#c.bank .. " items") or "not seen yet") .. ", taken " .. tostring(c and c.when)
+    .. ", here since " .. (c and c.since and (c.since.time .. " \"" .. c.since.state .. "\"") or "?")
+    .. (c and c.former and (", before that " .. c.former[1].name .. " on " .. c.former[1].server) or ""))
   add("helper: " .. GB.HelperState() .. ", beat " .. tostring(GB.lastBeat) .. ", folder " .. GB.HELPER_DIR)
-  add("database " .. GB.DATABASE .. ": " .. (GB.db.loaded and (GB.db.count .. " characters, made " .. tostring(GB.db.made))
+  add("database " .. GB.DATABASE .. ": " .. (GB.db.loaded and (GB.db.count .. " characters, " .. GB.db.away .. " in transfer, made " .. tostring(GB.db.made))
     or ("not loaded (" .. tostring(GB.db.error) .. ")")))
   local seen = {}
   for event, n in pairs(GB.events) do
