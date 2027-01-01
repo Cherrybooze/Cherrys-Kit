@@ -2,6 +2,8 @@
 -- opens when you click into the box or type in it (not when the page puts the cursor there) and
 -- narrows down while you type: recently mailed names first, then your characters, friends and guild.
 -- Click a name to use it; Enter takes the marked one. A click anywhere else closes the list.
+-- It opens outside the window, on its left beside the box, so it covers none of the page; only when
+-- the window stands too close to the screen's left edge does it open under (or over) the box.
 
 local M = UMMModern;
 local C = M.C;
@@ -25,6 +27,7 @@ M.Default("UMM_M_CO_WHO_FRIEND", "friend");
 M.Default("UMM_M_CO_WHO_GUILD", "guild");
 
 local ROWS, ROW_H, WIDTH = 10, 20, 236;
+local SIDE_GAP = 4;   -- between the list and the window's left edge
 local CHIPS = {
   { key = "all", text = "UMM_M_PICK_ALL" },
   { key = "recent", text = "UMM_M_PICK_RECENT" },
@@ -165,7 +168,14 @@ function K.Open(box)
   target = box;
   K.Collect();
   frame:ClearAllAnchors();
-  if (box.ummName.up) then
+  -- the window's left edge in UI units (M.x) against the list's width at the window's scale
+  local room = (M.x or 0) >= (WIDTH + SIDE_GAP) * (UMMModernFrame:GetScale() or 1);
+  local x = -(box.ummNameX or 0) - SIDE_GAP;
+  if (room and box.ummName.up) then
+    frame:SetAnchor("BOTTOMRIGHT", "BOTTOMLEFT", box:GetName(), x, 4);
+  elseif (room) then
+    frame:SetAnchor("TOPRIGHT", "TOPLEFT", box:GetName(), x, -4);
+  elseif (box.ummName.up) then
     frame:SetAnchor("BOTTOMLEFT", "TOPLEFT", box:GetName(), -4, -2);
   else
     frame:SetAnchor("TOPLEFT", "BOTTOMLEFT", box:GetName(), -4, 2);
@@ -250,13 +260,15 @@ local function enterKey(box)
 end
 
 -- A box for a player's name. opts: hint (false: none), nextBox (Tab), changed(box) when its text
--- changes, chosen(box) when a name was taken from the list or confirmed with Enter, up (the list opens
--- above the box).
+-- changes, chosen(box) when a name was taken from the list or confirmed with Enter, up (the list ends
+-- at the box's lower edge instead of starting at its top; above the box when it cannot go left).
+-- parent is a page, which starts at the window's left edge, so x is the box's place in the window.
 function K.NameBox(e, parent, x, y, w, h, opts)
   local hint = nil;
   if (opts.hint ~= false) then hint = opts.hint or UMM_M_CO_TO_HINT; end
   M.Edit(e, parent, x, y, w, h, { hint = hint, name = true, text = typed, nextBox = opts.nextBox });
   e.ummName = opts;
+  e.ummNameX = x;
   e.ummDown, e.ummFocus, e.ummUnfocus, e.ummEnterKey, e.ummEsc = clicked, entered, left, enterKey, K.Close;
   return e;
 end

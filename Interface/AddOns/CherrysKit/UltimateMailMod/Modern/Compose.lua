@@ -41,6 +41,11 @@ M.Default("UMM_M_CO_PRESET_COD", "Click: adds %s to the C.O.D. price. Right clic
 M.Default("UMM_M_CO_PRESET_LESS", "The box holds less than %s.");
 M.Default("UMM_M_CO_PRESET_MORE", "%s is the most the box takes.");
 M.Default("UMM_M_CO_SUM", "Added up: %s");
+M.Default("UMM_M_CO_ADDSUM", "Its own mail");
+M.Default("UMM_M_CO_ADDSUM_TIP", "Keeps the amount in the box as a sum of its own: every sum goes to the name in To in a mail of its own, then the box's gold. The box empties for the next amount.");
+M.Default("UMM_M_CO_SUM_TAB_TIP", "%s gold in a mail of its own. Click: takes this sum off again.");
+M.Default("UMM_M_CO_SUM_FULL", "No room for more sums: send these first, or take one off.");
+M.Default("UMM_M_CO_SUM_NONE", "Enter an amount first, then + keeps it as its own mail.");
 M.Default("UMM_M_PS_OPEN", "Gold presets");
 M.Default("UMM_M_PS_OPEN_TIP", "The amounts of these buttons, in the settings: up to ten, an empty one has no button.");
 M.Default("UMM_M_CO_COD_ITEM", "C.O.D. needs an item.");
@@ -61,13 +66,15 @@ M.Default("UMM_M_CO_PLAN_COD", "C.O.D. %s on each item mail.");
 local SLOTS, SLOT, SLOT_GAP = 10, 38, 42;
 local X, W = 8, 462;             -- the form's left edge and width; the panel stands right of it
 local PRESETS, PRESET_ROW = 10, 5;
+local SUMS, SUM_GAP = 8, 4;
 local MONEY_MAX = 99999999999;   -- the gold box; a C.O.D. price is at most M.CAP
 
 local items = {};        -- { index, link, name, count, icon }: one mail each
 local codOn = false;     -- the box beside C.O.D. is its price (else gold for To); off at every start
-local sending = nil;     -- this page's run: { parts, sentParts, gold } (gold: still to send)
+local sending = nil;     -- this page's run: { parts, sentParts, box } (box: its gold still to send)
 local ui = {};
-local slots, presets = {}, {};
+local slots, presets, sumTabs = {}, {}, {};
+local sums = {};         -- { amount }: gold kept apart with +, one mail each (more past 999,999,999)
 local shownPresets = {}; -- the presets' amounts in button order
 local added = {};        -- what the gold box was made of: amount -> how often its preset was added
 local lastPlan = nil;
@@ -91,11 +98,13 @@ local function readForm()
     -- filled in from the first item or gold: item and gold mails still say what each one holds
     form.subject, form.autoSubject = "", subject;
   end
+  -- the sums kept with + first, each its own row and so its own mail; then the box
+  for _, sum in ipairs(sums) do table.insert(form.gold, { to = "", amount = sum.amount, row = sum }); end
   local money = M.GoldOf(UMMModernComposeMoney);
   if (codOn) then
     form.cod = money or 0;
   elseif (money) then
-    table.insert(form.gold, { to = "", amount = money });
+    table.insert(form.gold, { to = "", amount = money, row = "box" });
   end
   return form;
 end
@@ -206,6 +215,8 @@ local function drawPlan(plan, form)
   M.Enable(UMMModernComposeReset, not sending);
   M.Enable(UMMModernComposeClear, not sending);
   for i = 1, PRESETS do M.Enable(presets[i], not sending); end
+  for k = 1, SUMS do M.Enable(sumTabs[k], not sending); end
+  M.Enable(UMMModernComposeAddSum, not sending and not codOn);
 end
 
 -- The first item or gold amount put in names the mail while the subject is empty or still the one
@@ -213,6 +224,7 @@ end
 local function subjectFromForm()
   local item = items[1];
   local gold = (not codOn) and M.GoldOf(UMMModernComposeMoney) or nil;
+  if (not gold and sums[1]) then gold = sums[1].amount; end
   if (not item and not gold) then
     firstKind = nil;
     return "";
@@ -411,11 +423,63 @@ local function usePreset(i, off)
   changed();
 end
 
--- The rows below the text move with how many presets show; the text box takes the room they leave.
+-- The sums kept with +, as tabs in the row under the gold box, left to right.
+local function drawSums()
+  local x = X;
+  for k = 1, SUMS do
+    local b, sum = sumTabs[k], sums[k];
+    if (sum) then
+      local text = M.Gold(sum.amount);
+      local w = M.FitWidth(text, 56, 12, 10);
+      M.Button(b, Page.frame, x, ui.sumsY, w, 22, { text = text, icon = "Minus", iconSize = 10, size = 12, selected = true });
+      M.ButtonText(b, text, C.gold);
+      M.Enable(b, not sending);
+      x = x + w + SUM_GAP;
+    else
+      b:Hide();
+    end
+  end
+  ui.sumsRight = x;
+end
+
+local drawShortcuts;   -- below: lays out the rows under the text, presets and sums
+
+-- +: the amount in the box becomes a sum of its own (its own mail), and the box empties.
+local function addSum()
+  if (sending or codOn) then return; end
+  local amount = M.GoldOf(UMMModernComposeMoney);
+  if (not amount or amount <= 0) then
+    M.Status(UMM_M_CO_SUM_NONE, C.warn);
+    UMMModernComposeMoney:SetFocus();
+    return;
+  end
+  local w = M.FitWidth(M.Gold(amount), 56, 12, 10);
+  if (table.getn(sums) >= SUMS or (sums[1] and (ui.sumsRight or X) + w > X + W)) then
+    M.Status(UMM_M_CO_SUM_FULL, C.warn);
+    return;
+  end
+  table.insert(sums, { amount = amount });
+  clearMoney();
+  drawShortcuts();
+  UMMModernComposeMoney:SetFocus();
+  changed();
+end
+
+local function removeSum(k)
+  if (sending or not sums[k]) then return; end
+  table.remove(sums, k);
+  M.HideTip();
+  drawShortcuts();
+  changed();
+end
+
+-- The rows below the text move with how many presets (and sums) show; the text box takes the room
+-- they leave.
 local function layout()
   local f = Page.frame;
-  local rows = math.ceil(table.getn(shownPresets) / PRESET_ROW);
-  local down = (2 - rows) * 24;
+  local sumRow = sums[1] and 1 or 0;
+  local presetRows = math.ceil(table.getn(shownPresets) / PRESET_ROW);
+  local down = (2 - presetRows - sumRow) * 24;
   M.PlaceEdit(UMMModernComposeBody, f, X, 62, W, 128 + down);
   M.Place(ui.itemsLabel, f, X, 193 + down, 200, 14);
   M.Place(ui.counter, f, X + 162, 193 + down, 300, 14);
@@ -425,12 +489,16 @@ local function layout()
   M.Place(UMMModernComposeCOD, f, X, y, 96, 22);
   M.PlaceEdit(UMMModernComposeMoney, f, X + 100, y, 130, 22);
   M.Place(UMMModernComposeClear, f, X + 234, y, 22, 22);
+  M.Place(UMMModernComposeAddSum, f, X + 260, y, 22, 22);
   M.Place(UMMModernComposePresets, f, X + W - ui.presetsW, y, ui.presetsW, 22);
+  ui.sumsY = y + 26;
+  ui.presetsY = y + 26 + sumRow * 24;
   M.Place(ui.sum, f, X, 331, W, 16);
+  drawSums();
 end
 
 -- Use last and the presets follow the "Mail shortcuts" setting, like the classic window.
-local function drawShortcuts()
+function drawShortcuts()
   local on = UMMSettings:ShortcutsEnabled();
   for i = table.getn(shownPresets), 1, -1 do shownPresets[i] = nil; end
   if (on) then
@@ -443,9 +511,8 @@ local function drawShortcuts()
   for i = 1, PRESETS do
     local b, amount = presets[i], shownPresets[i];
     if (amount) then
-      local first = table.getn(shownPresets) > PRESET_ROW and 1 or 2;   -- one row stands on the lower line
-      local row = first + math.floor((i - 1) / PRESET_ROW);
-      M.Place(b, Page.frame, X + ((i - 1) % PRESET_ROW) * 93, 282 + (row - 1) * 24, 90, 22);
+      local row = math.floor((i - 1) / PRESET_ROW);
+      M.Place(b, Page.frame, X + ((i - 1) % PRESET_ROW) * 93, ui.presetsY + row * 24, 90, 22);
       M.ButtonText(b, "+"..M.Gold(amount), C.gold);
       b:Show();
     else
@@ -469,7 +536,7 @@ local function startSend(plan, form)
     UMMPrompt(UMM_ERROR_STILLSENDING);
     return;
   end
-  sending = { parts = P.SplitBody(form.body), sentParts = {}, gold = plan.goldTotal };
+  sending = { parts = P.SplitBody(form.body), sentParts = {}, box = (not codOn) and M.GoldOf(UMMModernComposeMoney) or 0 };
   if (not UMMQueue:Run(plan.steps, { owner = Page })) then
     sending = nil;
     UMMPrompt(UMM_ERROR_STILLSENDING);
@@ -528,8 +595,9 @@ local function clearForm(keepTo)
   autoSubject, firstKind, subjectEmptied = nil, nil, false;
   M.SetEditText(UMMModernComposeBody, "");
   items = {};
+  for k = table.getn(sums), 1, -1 do sums[k] = nil; end
   setCOD(false);
-  drawSlots();
+  drawShortcuts();
   drawCounter();
   drawWho();
   changed();
@@ -553,13 +621,25 @@ function Page.QueueStep(step, status)
   elseif (src.kind == "text") then
     sending.sentParts[src.n] = true;
   elseif (src.kind == "gold") then
-    local left = sending.gold - step.money;
-    -- an amount typed in meanwhile is not this run's: it is left alone
-    if (M.GoldOf(UMMModernComposeMoney) == sending.gold) then
-      clearMoney();
-      if (left > 0) then setMoney(left); end
+    if (src.row == "box") then
+      local left = sending.box - step.money;
+      -- an amount typed in meanwhile is not this run's: it is left alone
+      if (M.GoldOf(UMMModernComposeMoney) == sending.box) then
+        clearMoney();
+        if (left > 0) then setMoney(left); end
+      end
+      sending.box = left;
+    else
+      -- a sum kept with +: what went out comes off its tab; an empty one goes
+      for k, sum in ipairs(sums) do
+        if (sum == src.row) then
+          sum.amount = sum.amount - step.money;
+          if (sum.amount <= 0) then table.remove(sums, k); end
+          drawShortcuts();
+          break;
+        end
+      end
     end
-    sending.gold = left;
     if (src.text) then sending.sentParts[1] = true; end
   end
 end
@@ -715,6 +795,16 @@ local function buildMoney()
       clearMoney();
       changed();
     end });
+  M.Button(UMMModernComposeAddSum, f, X + 260, 256, 22, 22, { icon = "Plus", iconSize = 12, style = "quiet",
+    tip = { UMM_M_CO_ADDSUM, UMM_M_CO_ADDSUM_TIP }, click = addSum });
+  for k = 1, SUMS do
+    local b = getglobal("UMMModernComposeSum"..k);
+    sumTabs[k] = b;
+    M.Button(b, f, X, 282, 56, 22, { text = "", icon = "Minus", iconSize = 10, size = 12, selected = true,
+      tip = function() return { string.format(UMM_M_CO_SUM_TAB_TIP, M.Gold(sums[k] and sums[k].amount or 0)) }; end,
+      click = function() removeSum(k); end });
+    b:Hide();
+  end
   ui.presetsW = M.FitWidth(UMM_M_PS_OPEN, 110, 12, 14);
   M.Button(UMMModernComposePresets, f, X + W - ui.presetsW, 256, ui.presetsW, 22, { text = UMM_M_PS_OPEN, icon = "gear",
     iconSize = 14, size = 12, style = "quiet", tip = { UMM_M_PS_OPEN, UMM_M_PS_OPEN_TIP },

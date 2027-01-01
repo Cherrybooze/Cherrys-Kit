@@ -158,6 +158,15 @@
           <Button name="UMMModernComposeCOD" inherits="UMMModernButtonTemplate"/>
           <EditBox name="UMMModernComposeMoney" inherits="UMMModernGoldTemplate" letters="14"/>
           <Button name="UMMModernComposeClear" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMModernComposeAddSum" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMModernComposeSum1" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMModernComposeSum2" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMModernComposeSum3" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMModernComposeSum4" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMModernComposeSum5" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMModernComposeSum6" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMModernComposeSum7" inherits="UMMModernButtonTemplate"/>
+          <Button name="UMMModernComposeSum8" inherits="UMMModernButtonTemplate"/>
           <Button name="UMMModernComposePresets" inherits="UMMModernButtonTemplate"/>
           <Button name="UMMModernComposePreset1" inherits="UMMModernButtonTemplate"/>
           <Button name="UMMModernComposePreset2" inherits="UMMModernButtonTemplate"/>
