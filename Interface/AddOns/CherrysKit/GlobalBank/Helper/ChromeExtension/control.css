@@ -457,6 +457,7 @@ td > button.gf-name { font-weight: 500; }
 .bank-tooltip .xfer-tip-countdown-when { font-size: 11px; color: #8fa3b5; }
 :is(.xfer-state, .xfer-tip-state).is-planned { --xfer-color: var(--gb-gold); }
 :is(.xfer-state, .xfer-tip-state).is-due { --xfer-color: #f0b36b; }
+.xfer-state.is-maybe { --xfer-color: var(--gb-gold); }
 :is(.xfer-state, .xfer-tip-state).is-moved { --xfer-color: var(--gb-teal); }
 :is(.xfer-state, .xfer-tip-state).is-done { --xfer-color: #84bfb0; }
 :is(.xfer-state, .xfer-tip-state).is-cancelled { --xfer-color: #8fa5bb; }

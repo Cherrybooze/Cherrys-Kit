@@ -478,10 +478,10 @@
   // The transfer log, under Characters: what each one is now, the weekly maintenance it waits for, and Forget
   const dayClock = new Intl.DateTimeFormat(undefined, {weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
   function renderTransferCount() {
-    const count = transfers.counts();
+    const count = transfers.counts(), maybe = transfers.maybe().length;
     const node = byId('roster-count-transfers');
-    node.textContent = count.total ? number(count.active) : '';
-    node.classList.toggle('is-attention', count.due + count.moved > 0);
+    node.textContent = count.total || maybe ? number(count.active + maybe) : '';
+    node.classList.toggle('is-attention', count.due + count.moved + maybe > 0);
     byId('nav-count-transferlog').textContent = count.active ? number(count.active) : '';
   }
   function renderMaintenance() {
@@ -495,7 +495,10 @@
     renderTransferCount();
     renderMaintenance();
     const shown = transfers.renderLog(byId('transfers-rows'), {search: byId('roster-search').value});
-    const total = transfers.counts().total;
+    const maybe = transfers.maybe().length, total = transfers.counts().total + maybe;
+    byId('transfers-maybe').hidden = !maybe;
+    byId('transfers-maybe-all').hidden = maybe < 2;
+    byId('transfers-maybe-text').textContent = `${maybe === 1 ? 'One old copy looks' : `${number(maybe)} old copies look`} like a character on another server, but it isn’t certain. Say Yes where the two are the same character: then its old copy goes from every list, and its account and note stay with it.`;
     byId('transfers-log').hidden = !shown;
     byId('transfers-status').textContent = !total ? 'No character transfers yet. Open the transfer page on the Runes of Magic site, and Global Bank records the ones it lists as planned.'
       : !shown ? 'No transfer matches the search.' : '';
@@ -543,7 +546,25 @@
   }
   byId('xfer-day').addEventListener('change', saveMaintenance);
   byId('xfer-time').addEventListener('change', saveMaintenance);
+  // Old copies that only look like a character on another server: what you say about them
+  async function answerMaybe(list, same) {
+    try {
+      await transfers.answer(list, same);
+      const [one] = list;
+      toast(list.length > 1 ? `${number(list.length)} old copies are out of the lists now.` : same ? `${one.renamed} on ${one.to} is ${one.name} from ${one.from} now.` : `${one.name} and ${one.renamed} stay two characters.`);
+    } catch (error) {
+      toast('Could not keep it: ' + String(error.message || error));
+    }
+  }
+  byId('transfers-maybe-all').addEventListener('click', async () => {
+    const list = transfers.maybe(), names = list.slice(0, 8).map(one => `${one.name} is ${one.renamed} on ${one.to}`);
+    const yes = await ask({title: `All ${number(list.length)} are the same characters?`, noField: true, save: 'All the same',
+      hint: `${names.join(', ')}${list.length > names.length ? ` and ${number(list.length - names.length)} more` : ''}. Their old copies go from every list. One that turns out wrong can be taken back here, with Not the same.`});
+    if (yes !== null) await answerMaybe(list, true);
+  });
   byId('transfers-rows').addEventListener('click', async event => {
+    const answer = event.target.closest('[data-xfer-same], [data-xfer-apart]');
+    if (answer) { await answerMaybe([JSON.parse(answer.dataset.xferSame || answer.dataset.xferApart)], !!answer.dataset.xferSame); return; }
     const wrong = transfers.record(event.target.closest('[data-xfer-not]')?.dataset.xferNot);
     if (wrong) { await disconnectTransfer(wrong); return; }
     const button = event.target.closest('[data-xfer-forget]');
