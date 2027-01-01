@@ -146,6 +146,23 @@ Start the helper again and reload the extension first; the page's sidebar says V
 | GB11 | Put a few pieces of gear from the bank into your bags. Hover one at once, so that the comparison with what you wear shows, and keep the mouse there for ten seconds. | The comparison stays open. |
 | GB12 | Type `/gb probe`. | 14 lines, down to *saved in your character's save file*, and no error. |
 
+## Server transfers without ghosts (Global Bank 1.6.16, extension 1.4.6, not yet released)
+
+`tests/test_globalbank_arrivals.py` plays the first login on a new server in the simulated client, `test_globalbank_moves.py` and one test of `test_globalbank_terminal.py` run the helper's own scripts, `test_globalbank_same_character.py` compares made-up accounts, and `test_globalbank_ghosts.py` runs the Chrome page before, during and after a transfer. No real transfer has gone through it yet. Update Global Bank and the hub, start the helper again and reload the extension first. The transfer page can be looked at without registering anything (XF1 below).
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| TG1 | Before a maintenance, with the helper running and the page open: register a transfer on the site for a character whose items you know, with the site's transfer page in this Chrome. | Within a few seconds the **Bank** has none of its items, the search neither, and the gold is less by what it has. A button at the top says *1 in transfer left out* and opens the **Transfer log**. The helper says *In transfer to …, so left out of the lists until the first login there*. |
+| TG2 | In game, on another character, `/gb refresh`. | Chat says how many are in transfer and left out, and so does the line at the bottom of the window. The list and the item search don't have that character. |
+| TG3 | In the helper's window: `list gold`, `goldtotal`, `search` for something it has, and `show` with its name. | The first three leave it out and say so under the answer. `show` still has it, with the line *Transfer*. |
+| TG4 | Cancel the transfer on the site, if you meant it only as a test. | The character is back everywhere, in game after `/gb refresh`. |
+| TG5 | After Thursday's maintenance: log in with a character that moved, under its new name if the game asked for one. Wait ten seconds and read the chat, then log out. | Chat says *this is Oldname from Oldserver, moved here by a server transfer, so its old copy is out of the lists*. The helper says that the old one is the new one now. On the page the character is there once, under its new name with *was Oldname*, with its note, Gameforge account and RoM account's name, and the button at the top counts one less. |
+| TG6 | After several characters of one account moved: log each of them in once and look at **Characters**, **Transfers**. | Each old name has the right new one beside it. Two that carry exactly the same can be swapped; the last column says so. |
+| TG7 | If you moved characters before this version: open the page once the helper has read everything. | The old copies that are known for certain are gone from the Bank; **Characters**, **Transfers** lists them as *Done*. If any are left in doubt, the top of the Bank says *N may be old copies*, and the log asks **Same character?** |
+| TG8 | Answer **Yes** for a pair that is the same and **No** for one that isn't. Reload the page. | The first old copy is gone from every list. The second pair stays as it was and isn't asked about again. |
+| TG9 | On **Characters**, right-click an old copy that nobody asked about, **Moved to another server…**, and pick who it is now. Then right-click the character it became, **Isn't … from …**. | The old copy goes, and comes back. |
+| TG10 | On **Mail**, look at gold or items that the character had sent before its transfer and nobody has taken out yet. | It still shows as waiting, from the old name. |
+
 ## Whispers, clock, health numbers, tooltips and macro icons (Cherry's Info 1.0.5, not yet released)
 
 `tests/test_cinfo_chat.py`, `test_cinfo_tooltips.py`, `test_cinfo_settings.py` and `test_cinfo_parts.py` run the whole addon with its windows against a stand-in for the game (`tests/cinfo_client.py`), built after the client source: whisper windows that fade and close, bars over heads that the game writes again in every frame, and its lists of buffs, quests, NPCs and macros. The options are in `/cinfo`.
@@ -446,7 +463,7 @@ Reload the extension first; the page's sidebar says Version 1.4.5.
 | CT6 | Right-click a character on **Characters** and pick **Details…**. | Gameforge account is a button that copies it, with Password saved, Password missing or the locked note beside it. |
 | CT7 | Turn on **Show single-character accounts only on tooltip**. | The characters alone on their RoM accounts move under one *Single-character accounts* heading inside each Gameforge account, without the RoM account names on their lines. |
 | CT8 | After a transfer that renamed a character, open the site's transfer page with that login, then log in with the character on its new server. | It shows under its new name with *was* and the old name, the old server's copy is gone, and **Transfers** lists it as *Oldname → Newname*, Done. |
-| CT9 | For a moved character the page didn't match, right-click it, pick **Renamed in its transfer…** and type the new name. | Its row shows the new name with the old one beside it; once that name logs in on the new server, the transfer is Done. **Not renamed to …** in its right-click menu takes it back. |
+| CT9 | For a moved character the page didn't match, right-click it, pick **Pick who it is on …** and choose the new one, or **Another name…** to type it before its first login. | Its row shows the new name with the old one beside it; once that name logs in on the new server, the transfer is Done. **Not renamed to …** in its right-click menu takes it back. |
 | CT10 | Open **Gold overview**. | The heading lists each server's gold, richest first, then **Total:** with all the gold and the full caps. Hovering a server shows its exact gold and how many characters it counts; a hidden server isn't listed. |
 
 ## Sent mail grouped by send (Global Bank 1.6.14, extension 1.4.4, not yet released)
@@ -472,7 +489,7 @@ Reload the extension first; the page's sidebar says Version 1.4.2.
 | TL1 | Open **Transfer log** under Roster in the page's menu. | It lists every character with a planned, due or moved transfer, with its route, registration time, maintenance and state, and no Forget buttons. The menu shows how many. With none, it says no character is being transferred. |
 | TL2 | Hover a row. | The same tooltip as the full log: both servers, history and the countdown to the maintenance. |
 | TL3 | Cancel a transfer on the site, or log in to confirm a moved one. | It leaves the Transfer log within a few seconds, and the menu count drops; the full log under Characters, Transfers still has it. |
-| TL4 | Under **Characters**, **Transfers**, look at a transfer whose maintenance has passed (due, moved or done). | It shows **Kept** instead of Forget, with a tooltip saying it can no longer be cleared. Planned ones before their maintenance, cancelled ones and ones that didn't move still have Forget. |
+| TL4 | Under **Characters**, **Transfers**, look at a transfer whose maintenance has passed (due, moved or done). | It shows **Kept** instead of Forget, with a tooltip saying it can no longer be cleared. One that was matched by what it carries has **Not the same…** instead. Planned ones before their maintenance, cancelled ones and ones that didn't move still have Forget. |
 
 ## Account names from the site (Global Bank 1.6.11, extension 1.4.1, not yet released)
 

@@ -76,9 +76,31 @@ class ArrivalCase(unittest.TestCase):
         self.play(new, to)
         return self.written
 
+    def stranger(self, name, fields, server="Muinin"):
+        """One that never was anybody else, and logs in for the first time: after the maintenance, when somebody waits for
+        it. fields: Lua, with z for Zuzu of Aruna."""
+        if not self.bank.g.left:
+            self.leave()
+        if self.bank.waiting:
+            self.bank.g.now = max(self.bank.g.now, DUE + 100 - 1700000000)
+        self.bank.run(f"local z = PersonAt('Zuzu', 'Aruna'); Person('{name}', '{server}', {{ classes = z.classes, level = 100, {fields} }})")
+        self.play(name, server)
+        return self.written
+
+    def count_reads(self):
+        """From here on g.read says how often the addon read the helper's database, or tried to."""
+        self.bank.run("read = 0; local file = dofile; dofile = function(path) if string.find(path, 'Database') then read = read + 1 end return file(path) end")
+
     @property
     def written(self):
         return Snapshot(self.bank.g.GlobalBank_Char)
+
+    def known(self, now, name, server="Aruna"):
+        self.assertEqual(now.former, [(name, server, now.since[0])])
+        self.assertEqual(now.since[1], "")
+
+    def unknown(self, now, state=""):
+        self.assertEqual((now.former, now.since[1]), ([], state))
 
     def names(self, server=None):
         """The characters in the window: of this server, or of the one named, '' for all of them."""
@@ -150,13 +172,6 @@ class WaitingTest(ArrivalCase):
 
 
 class ArrivalTest(ArrivalCase):
-    def known(self, now, name, server="Aruna"):
-        self.assertEqual(now.former, [(name, server, now.since[0])])
-        self.assertEqual(now.since[1], "")
-
-    def unknown(self, now, state=""):
-        self.assertEqual((now.former, now.since[1]), ([], state))
-
     def test_under_another_name(self):
         bank = self.bank
         self.plan("Zuzu", "Zaza")
@@ -264,11 +279,11 @@ class ArrivalTest(ArrivalCase):
         self.known(self.move("Zuzu", "Zizi", change="me.gold = 5"), "Zuzu")
 
     def test_below_level_85_nobody_moves(self):
-        self.bank.run("for _, name in ipairs({ 'Zuzu', 'Zaza' }) do PersonAt(name, 'Aruna').classes = { { 'Mage', 'MAGE', 84 } } end")
+        self.bank.run("for _, name in ipairs({ 'Zuzu', 'Zaza' }) do PersonAt(name, 'Aruna').classes = { { 'Mage', 'MAGE', 84 } } end; PersonAt('Zaza', 'Aruna').gold = 41778")
         self.play("Zuzu")
         self.play("Zaza")
         self.plan("Zuzu")
-        self.bank.run("read = 0; local file = dofile; dofile = function(path) if string.find(path, 'Database') then read = read + 1 end return file(path) end")
+        self.count_reads()
         self.unknown(self.move("Zuzu", "Zizi"))
         self.assertEqual(self.bank.g.read, 0, "nothing to look for")
         # one that is above it now, and an old copy that was not
@@ -298,9 +313,14 @@ class ArrivalTest(ArrivalCase):
         self.leave()
         bank.disk.clear()
         bank.g.Transfer("Zuzu", "Aruna", "Muinin", "Zizi")
+        self.count_reads()
         bank.enter("Zizi", "Muinin")
         bank.seconds(20)
         self.unknown(self.written, "n")
+        for _ in range(3):
+            bank.g.Loot("ore", 5)
+            bank.seconds(20)
+        self.assertEqual(bank.g.read, 1, "once in a session, and not with everything it picks up")
         came = self.written.since[0]
         bank.logout()
         bank.helper()
@@ -327,8 +347,15 @@ class ArrivalTest(ArrivalCase):
         self.leave()
         bank.g.FILES["Zuzu"] = bank.g.FILES["Zuzu"].split("`A~")[0] + bank.g.FILES["Zuzu"][bank.g.FILES["Zuzu"].index("`T~"):]
         bank.helper()
+        self.count_reads()
+        bank.g.clockUnknown = True
         bank.enter("Zuzu")
         bank.seconds(20)
+        self.assertIsNone(self.written.since, "since when isn't known yet")
+        bank.g.clockUnknown = False
+        bank.g.Loot("potion", 1)
+        bank.seconds(20)
+        self.assertEqual(bank.g.read, 0, "it isn't new here")
         self.assertEqual(self.written.since[1], "o")
         self.assertGreater(self.written.since[0], 1700000000)
         since = self.written.since
@@ -352,7 +379,7 @@ class ArrivalTest(ArrivalCase):
 
     def test_it_looks_at_the_others_once(self):
         bank = self.bank
-        bank.run("read = 0; local file = dofile; dofile = function(path) if string.find(path, 'Database') then read = read + 1 end return file(path) end")
+        self.count_reads()
         self.play("Alta")
         self.assertEqual(bank.g.read, 0, "never for one that was looked at already")
         self.move("Zaza", "Zoe", change="me.gold = 1")
@@ -363,6 +390,86 @@ class ArrivalTest(ArrivalCase):
         bank.reload()
         bank.seconds(20)
         self.assertEqual(bank.g.read, 1)
+
+
+class HowMuchIsEnoughTest(ArrivalCase):
+    """Nobody is taken for somebody else, and the one it is isn't missed for small things."""
+
+    def test_a_stranger_with_some_of_the_same_things(self):
+        self.plan("Zuzu")
+        self.unknown(self.stranger("Neu", "gold = 5, bag = { z.bag[1], z.bag[2], z.bag[3], z.bag[4], z.bag[5], z.bag[6], z.bag[7], z.bag[8] }, bank = z.bank"))
+        # a stack that one of them has forty times, and the other once
+        many = "(function() local bag = {}; for i = 1, 40 do bag[i] = { item = 'ore', count = 7 } end; return bag end)()"
+        for old, new in (many, "{ { item = 'ore', count = 7 } }"), ("{ { item = 'ore', count = 7 } }", many):
+            self.setUp()
+            self.leave()
+            self.bank.run(f"local z = PersonAt('Zuzu', 'Aruna'); z.gold, z.bank, z.worn, z.bag = 0, {{}}, {{}}, {old}")
+            self.play("Zuzu")
+            self.plan("Zuzu")
+            self.unknown(self.stranger("Neu", f"gold = 0, bag = {new}"))
+
+    def test_one_with_next_to_nothing(self):
+        empty = "gold = 0, classes = { { 'Mage', 'MAGE', 100 } }"
+        for name, known in ("Neu", False), ("Leer", True):
+            with self.subTest(name=name):
+                self.setUp()
+                self.stranger("Leer", empty, "Aruna")
+                self.plan("Leer")
+                now = self.stranger(name, empty)
+                self.known(now, "Leer") if known else self.unknown(now)  # its name is all there is to go by
+
+    def test_its_name_counts_when_it_changed_a_lot(self):
+        change = "me.gold = 5; for i = 1, 15 do me.bag[i].count = me.bag[i].count + 40 end"
+        self.plan("Zuzu")
+        self.known(self.move("Zuzu", change=change), "Zuzu")
+        self.setUp()
+        self.plan("Zuzu")
+        self.unknown(self.move("Zuzu", "Zizi", change=change))
+
+    def test_its_gold_alone_is_not_enough_when_nobody_saw_it(self):
+        self.leave()
+        self.bank.run("for slot = 4, 20 do PersonAt('Zuzu', 'Aruna').bag[slot] = nil end; PersonAt('Zuzu', 'Aruna').bank = {}")
+        self.play("Zuzu")
+        self.unknown(self.move("Zuzu", "Zizi"))
+
+    def test_two_old_copies_of_it(self):
+        # It moved twice, the first time before this version. Which of the two is the latest nobody can tell here.
+        self.stranger("Zoe", "gold = 3", "Siochain")
+        self.bank.run("local z, zoe = PersonAt('Zuzu', 'Aruna'), PersonAt('Zoe', 'Siochain'); zoe.gold, zoe.bag, zoe.bank, zoe.worn = z.gold, z.bag, z.bank, z.worn")
+        self.play("Zoe", "Siochain")
+        self.unknown(self.move("Zuzu", "Zizi"))
+
+    def test_rubies_and_diamonds_say_nothing(self):
+        # rubies stay behind, and the whole account has the same diamonds
+        self.leave()
+        self.bank.run("local z = PersonAt('Zuzu', 'Aruna'); z.bonus, z.account, z.bank, z.worn = 7, 12, {}, {}; for slot = 1, 20 do z.bag[slot] = slot <= 10 and { item = 'ore', count = 300 + slot } or nil end")
+        self.play("Zuzu")
+        self.known(self.move("Zuzu", "Zizi", change="me.account = 3; me.bag[1] = nil"), "Zuzu")
+
+    def test_gear_is_told_apart_by_what_was_made_of_it(self):
+        def swords(first):
+            return "gold = 0, bag = { %s }" % ", ".join(f"{{ item = 'sword', plus = {first + i}, stats = {{ {i % 4 + 1} }} }}" for i in range(8))
+        self.stranger("Ora", swords(1), "Aruna")
+        self.stranger("Orb", swords(11), "Aruna")
+        self.plan("Ora", "Orb")
+        self.known(self.move("Orb", "Zizi"), "Orb")
+
+    def test_its_bank_comes_a_little_later(self):
+        bank = self.bank
+        self.leave()
+        bank.g.Transfer("Zuzu", "Aruna", "Muinin", "Zizi")
+        bank.run("local me = PersonAt('Zizi', 'Muinin'); coming, size = me.bank, me.bankSize; me.bank, me.bankSize = {}, 0")
+        self.play("Zizi", "Muinin")
+        self.unknown(self.written, "n")  # only all of it is compared
+        bank.slash()
+        bank.run("GlobalBank.server = ''; GlobalBank.Changed()")
+        self.assertIn("Zuzu", bank.rows)
+        bank.run("Me().bank, Me().bankSize = coming, size")
+        bank.g.Loot("potion", 1)
+        bank.seconds(20)
+        self.assertEqual([was[:2] for was in self.written.former], [("Zuzu", "Aruna")])
+        # and the window that is open shows it
+        self.assertEqual(sorted(row for row in bank.rows if "No account" not in row), ["Alta", "Altb", "Cherry", "Zaza", "Zizi"])
 
 
 @unittest.skipUnless(updates.SHELL, "PowerShell required")

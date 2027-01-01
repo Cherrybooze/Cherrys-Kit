@@ -2277,6 +2277,10 @@ class NativeStatusTests(unittest.TestCase):
         self.assertTrue(self.send({'type':'transfers','list':mine,'stamp':'','transfers':[]})['ok'])
         self.assertEqual(self.send({'type':'clock','transfers':mine})['transfers'], '')
         self.assertEqual(self.send({'type':'clock','transfers':'.*'})['transfers'], '')
+        # One that can't be read right now doesn't count as gone
+        file.unlink()
+        file.mkdir()
+        self.assertIsNone(self.send({'type':'clock','transfers':mine})['transfers'])
 
     def test_every_message_refreshes_the_clock(self):
         self.send({'type':'helper-status'})

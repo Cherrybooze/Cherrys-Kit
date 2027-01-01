@@ -25,6 +25,7 @@ function Chrome($transfers, [string]$id = '') {
     if (-not $id) { $id = 'aaaaaaaa' }
     Save-GBTransferList $transfersFile $id 'x' $list
 }
+function Later([string]$who, [int]$seconds) { $file = Get-Item (Join-Path $SaveFolder "$who/SaveVariables.lua"); $file.LastWriteTime = $file.LastWriteTime.AddSeconds($seconds) }
 function Line([string]$kind) { return [string](Read-GBDatabaseHead $out)[$kind] }
 function Everyone { return (@((Read-GBDatabaseEntries $out).Keys | Sort-Object) -join ', ') }
 function OnPage { return (@(Page | ForEach-Object { "$($_.name) ($($_.server))" } | Sort-Object) -join ', ') }
@@ -66,6 +67,10 @@ $search = Tell 'search herb'
 if ($search -notmatch 'Herb: 2 on 1 character' -or $search -match 'Herb: 7' -or $search -notmatch 'Left out: 1 character') { throw "The search: $search" }
 $show = Tell 'show Zuzu'
 if ($show -notmatch 'Transfer\s+To Kadmos, in the next maintenance: left out of the lists' -or $show -notmatch 'Herb') { throw "Its own page: $show" }
+$class = Tell 'search mage >= 90'
+if ($class -notmatch 'Ann' -or $class -match '(?m)^\s*Zuzu' -or $class -notmatch 'Left out: 1 character') { throw "By class: $class" }
+$status = Tell 'status'
+if ($status -notmatch 'Characters\s+2, 1 in transfer left out' -or $status -notmatch 'Saved gold\s+50\b') { throw "The status: $status" }
 # It logs in on its old server in the meantime
 Save 'Zuzu' 'Gaia' 900 '2026-12-30 10:00' '`B~1~5~abc~Herb~icons/herb'
 Same (Turn 'Zuzu') '* Updated Zuzu: gold 700 -> 900 (+200)' 'still followed'
@@ -83,9 +88,12 @@ if ((Tell 'list') -match 'Left out') { throw 'Nobody is left out now' }
 $due = At '2026-12-24 09:00'
 $plan = @{ name = 'zuzu'; from = 'gaia (PvE)'; to = 'Kadmos (PvE)'; at = (At '2026-12-22 10:00'); due = $due; back = $due + 10800 }
 Save 'Zuzu' 'Gaia' 700 '2026-12-24 11:59'
-Chrome @($plan)
+Put 'Olda' @('GlobalBank_Char = "GB1~Olda~Mage~90~5~60~100~1~"') '2026-11-01 10:00'
+Chrome @($plan, @{ name = 'Olda'; from = 'Gaia'; to = 'Kadmos'; due = $due; back = $due + 10800 })
 [void](Turn)
-Same (Line 'away') "Zuzu (Gaia)~Kadmos (PvE)~$due" 'its maintenance has passed, and it was last saved too soon after to say'
+Same (Line 'away') "Olda~Kadmos~$due``Zuzu (Gaia)~Kadmos (PvE)~$due" 'its maintenance has passed, and it was last saved too soon after to say; one saved before servers were written down goes by its name'
+if ((Tell 'show Zuzu') -notmatch 'Transfer\s+To Kadmos \(PvE\), and not logged in since: left out of the lists') { throw (Tell 'show Zuzu') }
+Chrome @($plan)
 Save 'Zuzu' 'Gaia' 700 '2026-12-24 12:01'
 [void](Turn 'Zuzu')
 Same (Line 'away') '' 'it still logs in there'
@@ -129,11 +137,20 @@ $zizi = @(Page | Where-Object { $_.name -eq 'Zizi' })[0]
 Same $zizi.note 'herbs' 'its note came along'
 Same "$($zizi.former[0].name) $($zizi.former[0].server) $($zizi.former[0].at) $($zizi.since) $($zizi.before)" "Zuzu Gaia $came $came False" 'who it was'
 if ([IO.File]::ReadAllText($tipsFile) -match 'Zuzu') { throw 'The old copy still takes room among the tooltips' }
+# The time it came is no news, who it was is
+Save 'Zoe' 'Kadmos' 5 '2026-12-31 18:30' "``A~$came~n"
+[void](Turn 'Zoe')
+Save 'Zoe' 'Kadmos' 5 '2026-12-31 18:40' "``A~$came~"
+Same (Turn 'Zoe') '* Zoe saved; nothing changed.' 'compared, and nobody'
+Save 'Zoe' 'Kadmos' 5 '2026-12-31 18:50' "``A~$came~``F~Zou~Gaia~$came"
+Same (Turn 'Zoe') '* Updated Zoe: moved here from another server' 'found later'
+Remove-Item (Join-Path $SaveFolder 'Zoe') -Recurse
 # Its old save file is still there at every update, and Chrome's record of it says so too
 $plan.state = 'done'; $plan.renamed = 'Zizi'; $plan.done = At '2026-12-31 18:20'
 Chrome @($plan)
+[void](Turn)
 Same (Turn) '' 'nothing new'
-Same (Line 'moved') 'Zuzu (Gaia)~Zizi (Kadmos)~2026-12-31 18:05' 'the first word on it stands'
+Same ((Line 'moved').Split('`')[-1]) 'Zuzu (Gaia)~Zizi (Kadmos)~2026-12-31 18:05' 'the first word on it stands'
 # A note you cleared doesn't come back
 Save 'Ann' 'Gaia' 50 '2026-12-31 19:00' '' @('GlobalBank_Notes = "Zizi (Kadmos)~2~"')
 Same (Turn 'Ann') '* Ann saved; nothing changed. | * Note for Zizi (Kadmos) cleared' 'cleared'
@@ -151,6 +168,19 @@ $script:Excluded = @{}
 Save 'Zuzu' 'Gaia' 3 '2027-01-02 10:00'
 [void](Turn 'Zuzu')
 Same (Everyone) 'Ann (Gaia), Zuzu (Gaia)' 'a new Zuzu'
+''')
+
+    def test_its_note_is_handed_on_only_where_there_is_none(self):
+        self.run_ps(r'''
+Save 'Zuzu' 'Gaia' 700 '2026-12-31 08:30' '' @('GlobalBank_Notes = "Zuzu~3~herbs"')
+Save 'Mia' 'Gaia' 7 '2026-12-31 08:30' '' @('GlobalBank_Notes = "Mia (Gaia)~3~stones"')
+[void](Turn)
+$came = At '2026-12-31 18:05'
+# Notes of older versions go by the name alone
+Save 'Zizi' 'Kadmos' 700 '2026-12-31 18:20' "``F~Zuzu~Gaia~$came"
+Save 'Mimi' 'Kadmos' 7 '2026-12-31 18:20' "``F~Mia~Gaia~$came" @('GlobalBank_Notes = "Mimi~1~alchemy"')
+[void](Turn 'Zizi', 'Mimi')
+Same ((Page | ForEach-Object { "$($_.name) $($_.note)" } | Sort-Object) -join ', ') 'Mimi alchemy, Zizi herbs' 'its own note stays'
 ''')
 
     def test_the_same_name_on_its_new_server(self):
@@ -187,11 +217,16 @@ Chrome @(@{ name = 'Zuzu'; from = 'Gaia'; to = 'Kadmos'; state = 'moved'; ended 
 Same (Everyone) 'Zizi (Kadmos), Zuzu (Gaia)' 'as you said'
 Same (Line 'moved') 'Zaza (Gaia)~Zizi (Kadmos)~2026-12-31 18:20' 'and only that'
 Same (Line 'away') 'Zuzu (Gaia)~Kadmos~0' 'the other one has yet to log in'
+# The game's own word counts more than what the page had found
+Save 'Zaza' 'Gaia' 700 '2026-12-31 08:31'
+Save 'Zora' 'Kadmos' 700 '2026-12-31 18:30' "``F~Zaza~Gaia~$(At '2026-12-31 18:25')"
+[void](Turn 'Zora')
+Same (Line 'moved') 'Zaza (Gaia)~Zora (Kadmos)~2026-12-31 18:25' 'who it says'
 # Without that word, one that logs in on its old server again is its own
 Remove-Item $transfersFile
 Save 'Zuzu' 'Gaia' 701 '2026-12-31 18:06'
 [void](Turn 'Zuzu')
-Same (Everyone) 'Zizi (Kadmos), Zuzu (Gaia)' 'it was never gone'
+Same (Everyone) 'Zizi (Kadmos), Zora (Kadmos), Zuzu (Gaia)' 'it was never gone'
 ''')
 
     def test_moves_one_after_another_and_two_that_say_the_same(self):
@@ -214,8 +249,15 @@ $third = At '2027-02-04 18:00'
 Save 'One' 'Gaia' 4 '2027-02-04 19:00' "``F~Three~Kerub~$third``F~One~Gaia~$first"
 [void](Turn 'One')
 if ((Everyone) -notmatch 'One \(Gaia\)' -or (Everyone) -match 'Three') { throw (Everyone) }
+if ((Line 'moved') -match 'One \(Gaia\)~One') { throw "Nobody is its own old self: $(Line 'moved')" }
+# One that says when counts before one that can't
+Save 'Pia' 'Gaia' 9 '2026-12-31 08:00'
+Save 'Nix' 'Kerub' 9 '2026-12-31 19:00' '`F~Pia~Gaia~0'
+Save 'Zoe' 'Kerub' 9 '2026-12-31 19:00' "``F~Pia~Gaia~$second"
+[void](Turn)
+if ((Line 'moved') -notmatch 'Pia \(Gaia\)~Zoe \(Kerub\)') { throw (Line 'moved') }
 # A game that didn't know the time: the old copy goes as long as it is the older one of the two
-Save 'Nemo' 'Gaia' 5 '2026-12-31 08:00'
+Save 'Nemo' 'Gaia' 5 '2026-12-31 18:00'
 Save 'Nobody' 'Kadmos' 5 '2026-12-31 18:00' '`F~Nemo~Gaia~0'
 [void](Turn)
 if ((Everyone) -match 'Nemo') { throw (Everyone) }
@@ -243,6 +285,14 @@ Save 'Ann' 'Kerub' 9 '2026-12-25 10:00' '' (Other 'Gaia' 51)
 [void](Turn 'Ann')
 Same "$(Line 'late')|$(Undated)" 'Ann (Gaia)|Ann (Gaia)' 'only the latest it can be'
 Same (Line 'away') "Ann (Gaia)~Kadmos~$due" 'it still waits for its login on Kadmos'
+# She logs in there herself with the same things, in the same minute
+Save 'Ann' 'Gaia' 51 '2026-12-25 10:00' '' (Other 'Kerub' 9)
+Later 'Ann' 40
+[void](Turn 'Ann')
+Same "$(Line 'late')|$(Undated)|$(Line 'away')" '||' 'there after all'
+Save 'Ann' 'Kerub' 9 '2026-12-25 10:30' '' (Other 'Gaia' 52)
+[void](Turn 'Ann')
+Same "$(Line 'late')|$(Undated)" 'Ann (Gaia)|Ann (Gaia)' 'again only the latest it can be'
 # The helper starts anew
 $script:Marks = @{ away = @{}; moved = @{}; late = @{} }
 Load-Model
@@ -253,7 +303,7 @@ $came = At '2026-12-24 20:00'
 Save 'Anna' 'Kadmos' 50 '2026-12-24 20:30' "``A~$came~``F~Ann~Gaia~$came"
 [void](Turn 'Anna')
 Same "$(Everyone)|$(Line 'late')" 'Ann (Kerub), Anna (Kadmos)|' 'gone'
-Save 'Ann' 'Kerub' 10 '2026-12-28 10:00' '' (Other 'Gaia' 51)
+Save 'Ann' 'Kerub' 10 '2026-12-28 10:00' '' (Other 'Gaia' 52)
 [void](Turn 'Ann')
 Same (Everyone) 'Ann (Kerub), Anna (Kadmos)' 'and stays so'
 # A new character took the name on the old server since, and the one on Kerub logs in once more
@@ -265,6 +315,14 @@ Same (Everyone) 'Ann (Gaia), Ann (Kerub), Anna (Kadmos)' 'somebody new'
 Save 'Ann' 'Kerub' 10 '2027-01-04 10:00' '' (Other 'Gaia' 50 "``A~$made~o")
 [void](Turn 'Ann')
 Same (Everyone) 'Ann (Kerub), Anna (Kadmos)' 'the ghost'
+# Somebody new under the name of one that is still on its way: nobody waits under that name
+Chrome @(@{ name = 'Bea'; from = 'Gaia'; to = 'Kadmos'; at = (At '2026-12-22 11:00'); due = $due; back = $due + 10800 })
+Put 'Bea' @(('GlobalBank_Char = "' + (Snap 'Bea' 'Kerub' 1) + '"'), ('GlobalBank_Others = "' + (Snap 'Bea' 'Gaia' 1) + '"')) '2027-01-03 10:00'
+[void](Turn 'Bea')
+Same "$(Line 'late')|$(Line 'away')" "Bea (Gaia)|Bea (Gaia)~Kadmos~$due" 'who knows when that was'
+Put 'Bea' @(('GlobalBank_Char = "' + (Snap 'Bea' 'Kerub' 1) + '"'), ('GlobalBank_Others = "' + (Snap 'Bea' 'Gaia' 2 "``A~$made~") + '"')) '2027-01-03 11:00'
+[void](Turn 'Bea')
+Same "$(Line 'late')|$(Line 'away')" 'Bea (Gaia)|' 'first seen there after the maintenance'
 ''')
 
     def test_what_it_had_sent_can_still_wait_in_a_mailbox(self):
@@ -286,8 +344,12 @@ if ($null -ne $gone[0].mail.inbox) { throw 'What was in its own mailbox stayed b
 $script:Gone = @{}; $script:Marks = @{ away = @{}; moved = @{}; late = @{} }
 Load-Model
 [void](Write-Json)
-Same @((ConvertFrom-GBJson ([IO.File]::ReadAllText($json))).gone).Count 1 'after a restart'
+Same (ConvertFrom-GBJson ([IO.File]::ReadAllText($json))).gone[0].name 'Zuzu' 'after a restart'
 Same $script:Marks.moved['Zuzu (Gaia)'].to 'Zizi (Kadmos)' 'and who moved'
+# Somebody has its old name now: that mail is listed with this one, and not twice
+Put 'Zuzu' @(('GlobalBank_Char = "' + (Snap 'Zuzu' 'Gaia' 700) + '"'), $mail) '2027-01-02 08:30'
+[void](Turn 'Zuzu')
+if ([IO.File]::ReadAllText($json) -match '"gone"') { throw 'Listed twice' }
 ''')
 
     def test_two_chromes_have_a_list_each(self):
@@ -300,6 +362,11 @@ Chrome @(@{ name = 'Ann'; from = 'Gaia'; to = 'Kerub'; at = 7; due = $later; bac
 [void](Turn)
 Same (Line 'away') "Ann (Gaia)~Kerub~$later``Zuzu (Gaia)~Kadmos~$later" 'both'
 Same ((Read-GBTransfers $transfersFile | ForEach-Object { $_.name }) -join ' ') 'Ann Zuzu Old' 'the newest first, whoever saw it'
+# Both know of one, and not the same: the one that saw it last counts
+Chrome @(@{ name = 'Zuzu'; from = 'Gaia'; to = 'Siochain'; at = 3; due = $later; back = $later + 10800 }) 'cccccccc'
+[void](Turn)
+Same (Line 'away') "Ann (Gaia)~Kerub~$later``Zuzu (Gaia)~Kadmos~$later" 'the newest'
+Chrome @() 'cccccccc'
 # One of them changes: the other's stays, the same to the letter
 $lines = [IO.File]::ReadAllLines($transfersFile)
 Chrome @(@{ name = 'Zuzu'; from = 'Gaia'; to = 'Kadmos'; state = 'cancelled'; at = 5 }) 'aaaaaaaa'

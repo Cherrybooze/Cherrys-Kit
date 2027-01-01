@@ -41,6 +41,11 @@ to your time zone. Unknown means that no confirmation is saved for that characte
 whether a reward was collected. When two characters on different servers have the same name, write the
 server too, for example show Name (Server).
 
+A character that the extension saw planned for a server transfer is left out of list, search, goldtotal and the gold
+in status until it has logged in on its new server; a line under the answer says who and where to. show, note and
+gold <name> still find it, and daily lists it until the maintenance. Once it is there, its old copy goes, its note
+moves along, and its old save file can't bring the copy back unless that character logs in on the old server again.
+
 These are the same commands, with the same answers, in the helper window and on the extension's
 Terminal page. While the helper runs, both talk to that one helper, so status, heartbeat and exit mean
 it. With no helper running, the Terminal page uses saved data and says so, and heartbeat and exit report
@@ -138,6 +143,9 @@ Data for external tools (all files are in Interface\GlobalBankHelper):
   Two characters with one name each get the reward of their own server.
 - GlobalBankTips.txt: the game's own tooltips for gear and mana stones, for the extension's page. The game never loads it.
 - GlobalBankMail.txt: what each mailbox held when it was last open, and the mail each character sent.
+- Transfers.json: server transfers from the extension: schemaVersion 1 and a list for each Chrome that uses this
+  folder, with each character's name, servers, dates, what became of it and its new name. No account names.
+  GlobalBankDatabase.lua says who is left out because of them (away), and who each old copy is now (moved).
 - MacroLibrary.json: the macros your characters have, and your groups, for the Macros page. GlobalBankMacros.lua
   has the same for the game's macro window.
 - Backups: each character's macros and addon settings as they were, for the Macros and Addon settings pages.
