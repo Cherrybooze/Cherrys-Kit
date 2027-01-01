@@ -1,4 +1,4 @@
-[![Download the full kit install ZIP. Run !setup_cherryskit.bat after extracting.](docs/images/download-full-kit.svg)](https://github.com/Cherrybooze/Cherrys-Kit/releases/download/v0.11.121/CherrysKit-Full-0.11.121.zip)
+[![Download the full kit install ZIP. Run !setup_cherryskit.bat after extracting.](docs/images/download-full-kit.svg)](https://github.com/Cherrybooze/Cherrys-Kit/releases/download/v0.11.122/CherrysKit-Full-0.11.122.zip)
 
 <img width="226" height="167" alt="image" src="https://github.com/user-attachments/assets/ae948bbd-8894-4c24-82f5-a1fb8111cf20" />
 
@@ -13,23 +13,25 @@ Cherry's Kit combines original addons, rewrites and fixes to older favourites: o
 
 Pick the full kit, or install the hub and just the addons you want. Type **`/ck`** to open their settings from one window, switch kit addons on or off after Reload UI, and keep one button on your minimap. Every kit addon works with the hub alone; installing other addons adds the connections described below.
 
-> **Current release: 0.11.121.** The downloads below contain the latest hub, addons and Chrome extension. Setup and the Addons page check the release marked [Latest](https://github.com/Cherrybooze/Cherrys-Kit/releases/latest). Features still needing native-client confirmation are listed in [TESTING.md](docs/TESTING.md).
+> **Current release: 0.11.122.** The downloads below contain the latest hub, addons and Chrome extension. Setup and the Addons page check the release marked [Latest](https://github.com/Cherrybooze/Cherrys-Kit/releases/latest). Features still needing native-client confirmation are listed in [TESTING.md](docs/TESTING.md).
 
 ### Install or update in four steps
 
-1. **Choose your download.** Use the full-kit button above, or get the **Hub** ZIP and the addon ZIPs you want from the [release page](https://github.com/Cherrybooze/Cherrys-Kit/releases/tag/v0.11.121). [Compare the packages](#download-and-install) and [see what each addon does](#whats-included).
+1. **Choose your download.** Use the full-kit button above, or get the **Hub** ZIP and the addon ZIPs you want from the [release page](https://github.com/Cherrybooze/Cherrys-Kit/releases/tag/v0.11.122). [Compare the packages](#download-and-install) and [see what each addon does](#whats-included).
 2. **Close the game and extract the ZIPs.** Downloads is fine; your game's `Interface\AddOns\` is fine too. Let Windows merge their `CherrysKit` folders. The Full and Hub ZIPs put **`!setup_cherryskit.bat`** beside that folder. Keep them together.
 3. **Double-click `!setup_cherryskit.bat`.** Select your game folder if asked, choose a mailbox addon on first setup, and review updates, optional extras and older addon copies. The [prompt-by-prompt walkthrough and flowchart](#guided-setup-every-prompt) explain the inputs and their results. Chrome has a few [one-time steps of its own](#first-installation-in-chrome).
 4. **Start the game and type `/ck`.** Open the settings of the addons you installed. Later, close the game and rerun the same setup file to update, or use [Addons in the Chrome extension](#manage-addons-from-chrome).
 
 **Already using CurseForge?** Pick the addons you want; the app installs the hub with them. Run the guided setup afterwards to deal with old separate copies, LogNextChar's login screen or Chrome. **Already on 0.11.114 or older?** Extract a current Full or Hub ZIP once to get the setup launchers.
 
-**On this page:** [Addon descriptions](#whats-included) · [Downloads and folder layout](#download-and-install) · [Setup choices](#guided-setup-every-prompt) · [Chrome installation and updates](#optional-chrome-extension) · [Update, offload and restore in Chrome](#manage-addons-from-chrome) · [Troubleshooting](#common-questions) · [Recent changes](#whats-new-in-011121)
+**On this page:** [Addon descriptions](#whats-included) · [Downloads and folder layout](#download-and-install) · [Setup choices](#guided-setup-every-prompt) · [Chrome installation and updates](#optional-chrome-extension) · [Update, offload and restore in Chrome](#manage-addons-from-chrome) · [Troubleshooting](#common-questions) · [Recent changes](#whats-new-in-011122)
 
-## Coming in the next release
+## What's new in 0.11.122
 
-- **Ultimate Mail Mod 7.0.1-ck20**: on Compose, a small **+** beside the gold box keeps the amount as a sum of its own, shown as a tab that goes out in its own mail (its **-** takes it off again), and the name list opens beside the window instead of over the page. Simulated-client coverage only so far.
-- **Cherry's Chat 0.11.7 and Cherry's Info 1.0.6**: with **Show timestamps in chat** on, the time shows in front of each chat line instead of as a column of times under the chat text, and Cherry's Info's chat filters apply to the chat Cherry's Chat draws. Simulated-client coverage only so far.
+A small update: two changes in the mail window and a fix for chat timestamps. So far they have only run in a simulated client; the checks to do in the game are in [TESTING.md](docs/TESTING.md).
+
+- **Ultimate Mail Mod 7.0.1-ck20**: on Compose, a small **+** beside the gold box keeps the amount as a sum of its own, shown as a tab that goes out in its own mail (its **-** takes it off again), and the name list opens beside the window instead of over the page.
+- **Cherry's Chat 0.11.7 and Cherry's Info 1.0.6**: with **Show timestamps in chat** on, the time shows in front of each chat line instead of as a column of times under the chat text, and Cherry's Info's chat filters apply to the chat Cherry's Chat draws.
 
 ## What's new in 0.11.121
 
@@ -206,22 +208,22 @@ These are outside the Full ZIP. LogNextChar needs the hub and loads through it; 
 | [zMail](#zmail-the-other-mailbox) | pyrr's mailbox addon, as an alternative to Ultimate Mail Mod, in its own `Interface\AddOns\zmail` folder. The kit's copy is zMail 1.4 with three fixes for your gold: a right click or a drag in the mail list pays for no C.O.D. mail unasked, the gold of a mail that failed doesn't go along with the next one, and mails with gold over the gold cap are no longer opened, so they keep their 30 days. | Opens with the mailbox | 1.4-ck2 |
 | [Global Bank for RoM](extras/GlobalBankDailyRewards/README.md) | Chrome extension for Global Bank's page and popup: combined bank, gold overview, mail, stats, macros, addon management and the optional daily reward. Needs Global Bank and its Windows helper; see [Chrome installation](#optional-chrome-extension). | Chrome toolbar | 1.4.6 |
 
-Download it from this build: [LogNextChar-1.4.2.zip](https://github.com/Cherrybooze/Cherrys-Kit/releases/download/v0.11.121/LogNextChar-1.4.2.zip).
+Download it from this build: [LogNextChar-1.4.2.zip](https://github.com/Cherrybooze/Cherrys-Kit/releases/download/v0.11.122/LogNextChar-1.4.2.zip).
 
 ### zMail, the other mailbox
 
-The kit works with Ultimate Mail Mod (in the kit, and the one the kit is built and maintained with) or zMail by pyrr (on CurseForge). zMail is pyrr's project: Cherry's Kit has no connection with it other than distributing it, with pyrr's permission. zMail stays in its own folder, `Interface/AddOns/zmail`, so pyrr's own releases can replace it. The kit's copy, [zMail-1.4-ck2.zip](https://github.com/Cherrybooze/Cherrys-Kit/releases/download/v0.11.121/zMail-1.4-ck2.zip) (not in the Full ZIP), is zMail 1.4 with three fixes. Taking all mail no longer opens mails with gold it can't take because of the gold cap, so they keep their 30 days instead of 3. A right click or a drag in the mail list no longer pays for C.O.D. mails, unless **Auto pay for C.O.D.** is ticked and the price is within its maximum (Alt while dragging pays anyway; or open the mail and tick **Accept C.O.D.**). And the gold or C.O.D. price of a mail that failed no longer goes along with the next item you send.
+The kit works with Ultimate Mail Mod (in the kit, and the one the kit is built and maintained with) or zMail by pyrr (on CurseForge). zMail is pyrr's project: Cherry's Kit has no connection with it other than distributing it, with pyrr's permission. zMail stays in its own folder, `Interface/AddOns/zmail`, so pyrr's own releases can replace it. The kit's copy, [zMail-1.4-ck2.zip](https://github.com/Cherrybooze/Cherrys-Kit/releases/download/v0.11.122/zMail-1.4-ck2.zip) (not in the Full ZIP), is zMail 1.4 with three fixes. Taking all mail no longer opens mails with gold it can't take because of the gold cap, so they keep their 30 days instead of 3. A right click or a drag in the mail list no longer pays for C.O.D. mails, unless **Auto pay for C.O.D.** is ticked and the price is within its maximum (Alt while dragging pays anyway; or open the mail and tick **Accept C.O.D.**). And the gold or C.O.D. price of a mail that failed no longer goes along with the next item you send.
 
 Which one runs is set in `CherrysKit/Mailbox.txt`: `Mailbox = "auto"` (zMail when it is installed, otherwise Ultimate Mail Mod), `"UMM"` or `"zMail"`. The guided setup and Global Bank's Addons page set it for you. With zMail chosen, Ultimate Mail Mod stays off and the hub says so; zMail can't be switched off from the kit, so choosing Ultimate Mail Mod moves the `zmail` folder to `Interface\offloaded_addons`. With zMail, Global Bank also records each character's mailbox from zMail's own list: how many mails, gold waiting, mails with items and when the first of them expires.
 
 ## Download and install
 
-**[Download the full-kit install ZIP](https://github.com/Cherrybooze/Cherrys-Kit/releases/download/v0.11.121/CherrysKit-Full-0.11.121.zip)** · [Hub and individual addon downloads](https://github.com/Cherrybooze/Cherrys-Kit/releases/tag/v0.11.121)
+**[Download the full-kit install ZIP](https://github.com/Cherrybooze/Cherrys-Kit/releases/download/v0.11.122/CherrysKit-Full-0.11.122.zip)** · [Hub and individual addon downloads](https://github.com/Cherrybooze/Cherrys-Kit/releases/tag/v0.11.122)
 
 | What you want | What to download | What to expect |
 | --- | --- | --- |
-| The complete collection | **CherrysKit-Full-0.11.121.zip** | The hub, the addons in [What's included](#whats-included), and both setup launchers. LoadTimes is included but switched off. |
-| Only selected addons | **CherrysKit-Hub-0.11.121.zip** plus their individual ZIPs | The same hub and setup, with only the addons you choose. Every individual kit addon needs the hub; keep the hub current when updating one. |
+| The complete collection | **CherrysKit-Full-0.11.122.zip** | The hub, the addons in [What's included](#whats-included), and both setup launchers. LoadTimes is included but switched off. |
+| Only selected addons | **CherrysKit-Hub-0.11.122.zip** plus their individual ZIPs | The same hub and setup, with only the addons you choose. Every individual kit addon needs the hub; keep the hub current when updating one. |
 | Character switching and the login screen | **LogNextChar-1.4.2.zip**, plus the hub if you do not have it | A separate package, outside the Full ZIP. Setup can install its login screen after you extract the addon. |
 | Global Bank in Chrome | Global Bank and the hub, plus the optional **Global Bank for RoM** extension package when needed | A Windows helper and Chrome extension. Having the files does not load the extension into Chrome: finish the [Chrome steps](#first-installation-in-chrome). |
 | zMail instead of Ultimate Mail Mod | Choose **zMail** in setup, or use the separate zMail ZIP | pyrr's mailbox addon stays in `Interface\AddOns\zmail`. It is outside the Full ZIP and can also be managed with pyrr's own releases. |
@@ -413,7 +415,7 @@ That also prevents release downloads needed for missing addons; extract the pack
 
 ## Optional Chrome extension
 
-[**Download Global Bank for RoM for Chrome, 1.4.6**](https://github.com/Cherrybooze/Cherrys-Kit/releases/download/v0.11.121/CherrysKit-GlobalBankDailyRewards-1.4.6.zip) · [Detailed extension guide](extras/GlobalBankDailyRewards/README.md)
+[**Download Global Bank for RoM for Chrome, 1.4.6**](https://github.com/Cherrybooze/Cherrys-Kit/releases/download/v0.11.122/CherrysKit-GlobalBankDailyRewards-1.4.6.zip) · [Detailed extension guide](extras/GlobalBankDailyRewards/README.md)
 
 This optional Windows extension opens Global Bank in a Chrome tab: a searchable bank across your characters, equipment and mail, currencies, gold, favourites, item depot, locally encrypted Gameforge accounts, macros and addon-settings backups, plus the helper's terminal and auction cache. The [Addons page](#manage-addons-from-chrome) manages installed folders and kit updates. The extension can keep the helper running while Chrome is open and supplies the kit's clock.
 
